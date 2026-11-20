@@ -1,9 +1,15 @@
+using Microsoft.EntityFrameworkCore;
+using TripLanka.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
 // 1. Register Services
 // ==========================================
+
+// Register PostgreSQL & ApplicationDbContext
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Add API Controllers
 builder.Services.AddControllers();
