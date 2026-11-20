@@ -1,0 +1,34 @@
+
+*.pdf
+
+# .NET build output
+**/bin/
+**/obj/
+
+# Next.js
+node_modules/
+.next/
+out/
+dist/
+
+# ASP.NET Core
+.vs/
+*.user
+*.suo
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+appsettings.Development.json
