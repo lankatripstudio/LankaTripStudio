@@ -1,51 +1,95 @@
-import Image from "next/image";
+"use client";
+
 import Link from "next/link";
+import Image from "next/image";
+import { useAuth } from "@/context/AuthContext";
 
 export function Navbar() {
+  const { user, isLoading, logout } = useAuth();
+  const primaryRole = user?.roles?.[0] ?? "Traveler";
+
   return (
-    <header className="w-full bg-[#0c0f12] text-white border-b border-[#1c242b]">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+    <header className="sticky top-0 z-50 border-b border-[#d8e3e2]/15 bg-[#0c0f12] text-[#d8e3e2]">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        {/* Brand Logo & Wordmark */}
         <Link href="/" className="flex items-center gap-3">
           <Image
             src="/images/logo.jpeg"
             alt="Lanka Trip Studio"
-            width={40}
-            height={40}
-            className="rounded-md object-contain"
-            priority
+            width={36}
+            height={36}
+            className="rounded-lg object-cover"
           />
-          <div className="leading-tight">
-            <span className="block text-sm font-bold tracking-wider text-white">
-              LANKA TRIP
-            </span>
-            <span className="block text-[10px] tracking-[0.25em] text-[#b6fce1]">
-              STUDIO
-            </span>
-          </div>
+          <span className="text-base font-bold tracking-tight text-white">
+            Lanka Trip <span className="text-[#b6fce1]">Studio</span>
+          </span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-[#d8e3e2]">
-          <Link href="/explore" className="hover:text-white transition-colors">
-            Explore
+        {/* Primary Navigation Links */}
+        <nav className="hidden items-center gap-6 text-sm font-medium md:flex">
+          <Link
+            href="/explore"
+            className="text-[#d8e3e2]/80 transition hover:text-[#b6fce1]"
+          >
+            Explore Sri Lanka
           </Link>
-          <Link href="/plan" className="hover:text-white transition-colors">
-            Plan
-          </Link>
-          <Link href="/my-trips" className="hover:text-white transition-colors">
-            My trips
-          </Link>
-          <Link href="/help" className="hover:text-white transition-colors">
-            Help
+          <Link
+            href="/plan"
+            className="text-[#d8e3e2]/80 transition hover:text-[#b6fce1]"
+          >
+            Trip Planner
           </Link>
         </nav>
 
-        <Link
-          href="/basket"
-          className="rounded-full bg-[#f6ff52] px-4 py-2 text-xs font-semibold text-[#0c0f12] hover:opacity-90 transition-opacity"
-        >
-          Trip basket
-        </Link>
+        {/* Right Controls: Trip Basket + Auth State */}
+        <div className="flex items-center gap-3">
+          <Link
+            href="/basket"
+            className="rounded-lg bg-[#f6ff52] px-3.5 py-2 text-xs font-bold text-[#0c0f12] transition hover:brightness-95"
+          >
+            Trip basket
+          </Link>
+
+          {!isLoading && (
+            <>
+              {user ? (
+                <div className="flex items-center gap-2.5 border-l border-[#d8e3e2]/15 pl-3">
+                  <span className="rounded-full bg-[#b6fce1] px-2.5 py-0.5 text-xs font-bold text-[#0c0f12]">
+                    {primaryRole}
+                  </span>
+                  <span className="hidden max-w-[160px] truncate text-xs text-[#d8e3e2]/90 sm:inline">
+                    {user.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="rounded-lg border border-[#d8e3e2]/25 px-3 py-1.5 text-xs font-medium text-[#d8e3e2] transition hover:border-[#b6fce1] hover:text-[#b6fce1]"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 border-l border-[#d8e3e2]/15 pl-3">
+                  <Link
+                    href="/login"
+                    className="rounded-lg px-3 py-1.5 text-xs font-medium text-[#d8e3e2] transition hover:text-[#b6fce1]"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="rounded-lg bg-[#b6fce1] px-3 py-1.5 text-xs font-bold text-[#0c0f12] transition hover:brightness-95"
+                  >
+                    Get started
+                  </Link>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </header>
   );
 }
+
+export default Navbar;

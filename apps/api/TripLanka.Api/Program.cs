@@ -1,24 +1,57 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using TripLanka.Infrastructure.Persistence;
+using TripLanka.Infrastructure.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ==========================================
-// 1. Register Services
-// ==========================================
-
-// Register PostgreSQL & ApplicationDbContext
+// 1. Database
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Add API Controllers
-builder.Services.AddControllers();
+// 2. ASP.NET Core Identity
+builder.Services.AddIdentityCore<IdentityUser<Guid>>(options =>
+    {
+        options.Password.RequireDigit = true;
+        options.Password.RequiredLength = 8;
+        options.Password.RequireNonAlphanumeric = false;
+        options.User.RequireUniqueEmail = true;
+    })
+    .AddRoles<IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddDefaultTokenProviders();
 
-// Configure Swagger / OpenAPI
+// 3. JWT Bearer Authentication
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtSecret = jwtSection["Secret"] ?? throw new InvalidOperationException("Jwt:Secret is missing.");
+
+builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSection["Issuer"],
+            ValidAudience = jwtSection["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+        };
+    });
+
+builder.Services.AddAuthorization();
+builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Configure CORS for Next.js frontend
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("NextJsPolicy", policy =>
@@ -29,40 +62,24 @@ builder.Services.AddCors(options =>
     });
 });
 
-// ==========================================
-// 2. Build Application
-// ==========================================
-
 var app = builder.Build();
 
-// ==========================================
-// 3. Configure HTTP Request Pipeline
-// ==========================================
+// Seed the 6 platform roles on startup
+await RoleSeeder.SeedRolesAsync(app.Services);
 
-// Enable Swagger in development
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint(
-            "/swagger/v1/swagger.json",
-            "Trip Lanka API v1"
-        );
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Trip Lanka API v1");
     });
 }
 
-// Redirect HTTP to HTTPS
 app.UseHttpsRedirection();
-
-// Enable CORS
 app.UseCors("NextJsPolicy");
-
-// Authorization middleware
+app.UseAuthentication();
 app.UseAuthorization();
-
-// Map API Controllers
 app.MapControllers();
 
-// Start Application
 app.Run();
