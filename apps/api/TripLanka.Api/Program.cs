@@ -66,6 +66,7 @@ var app = builder.Build();
 
 // Seed the 6 platform roles on startup
 await RoleSeeder.SeedRolesAsync(app.Services);
+await CatalogSeeder.SeedCatalogAsync(app.Services);
 
 if (app.Environment.IsDevelopment())
 {
