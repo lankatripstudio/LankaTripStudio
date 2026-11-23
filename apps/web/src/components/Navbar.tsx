@@ -44,6 +44,24 @@ export function Navbar() {
             > 
             My Bookings
           </Link>
+
+          {user?.roles.some((r) => r === "Supplier" || r === "Admin") && (
+          <Link
+            href="/partner/supplier"
+            className="text-[#b6fce1] transition hover:text-[#f6ff52]"
+          >
+            Supplier Portal
+          </Link>
+          )}
+
+          {user?.roles.some((r) => r === "Planner" || r === "Agency" || r === "Admin") && (
+          <Link
+            href="/partner/planner"
+            className="text-[#b6fce1] transition hover:text-[#f6ff52]"
+          >
+          Planner Workbench
+          </Link>
+          )}  
         </nav>
 
         {/* Right Controls: Trip Basket + Auth State */}
