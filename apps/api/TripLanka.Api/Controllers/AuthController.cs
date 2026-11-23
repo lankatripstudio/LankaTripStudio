@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using TripLanka.Application.DTOs;
 using TripLanka.Infrastructure.Persistence;
-using TripLanka.Infrastructure.Seeding;
 
 namespace TripLanka.Api.Controllers;
 
@@ -40,7 +39,7 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = "Invalid or restricted role selection." });
         }
 
-        var normalizedRole = RoleSeeder.PlatformRoles
+        var normalizedRole = selfAssignableRoles
             .First(r => r.Equals(requestedRole, StringComparison.OrdinalIgnoreCase));
 
         var user = new IdentityUser<Guid>
