@@ -1,0 +1,96 @@
+namespace TripLanka.Application.DTOs;
+
+public record UpsertSupplierProfileRequest(
+    string BusinessName,
+    string PrimaryCategory,
+    string CityDistrict,
+    string ContactEmail,
+    string ContactPhone,
+    string? SltdaLicenseNumber,
+    DateOnly? LicenseExpiryDate,
+    string? BankAccountMasked
+);
+
+public record SupplierProfileResponse(
+    Guid Id,
+    string SupplierCode,
+    Guid OwnerUserId,
+    string BusinessName,
+    string PrimaryCategory,
+    string CityDistrict,
+    string ContactEmail,
+    string ContactPhone,
+    string? SltdaLicenseNumber,
+    DateOnly? LicenseExpiryDate,
+    string VerificationStatus,
+    decimal CommissionRate,
+    string? BankAccountMasked
+);
+
+public record CreatePartnerListingRequest(
+    string Title,
+    string Category,
+    string Destination,
+    int? StarRating,
+    decimal BasePriceUsd,
+    string PricingUnit,
+    bool RequiresManualCheck,
+    bool AllowsDeposit,
+    string CancellationPolicyText,
+    int? FreeCancellationDaysBefore
+);
+
+public record PartnerListingDto(
+    Guid Id,
+    string Title,
+    string Category,
+    string Destination,
+    int? StarRating,
+    decimal BasePriceUsd,
+    string PricingUnit,
+    bool RequiresManualCheck,
+    bool AllowsDeposit,
+    string CancellationPolicyText,
+    bool IsPublished
+);
+
+public record SupplierAvailabilityRequestDto(
+    Guid ItineraryItemId,
+    string TripReferenceCode,
+    string LeadFullName,
+    string ListingTitle,
+    string Destination,
+    DateOnly ServiceDate,
+    int Quantity,
+    decimal EstimatedPriceUsd,
+    decimal? ConfirmedPriceUsd,
+    string SupplierStatus,
+    DateTime? SupplierReplyDeadlineUtc
+);
+
+public record RespondAvailabilityRequest(
+    string Decision, // "Confirmed", "Declined", "NeedsReplacement"
+    decimal? ConfirmedPriceUsd
+);
+
+public record PlannerTripSummaryDto(
+    Guid Id,
+    string ReferenceCode,
+    string LeadFullName,
+    string LeadEmail,
+    string DestinationsCsv,
+    DateOnly? StartDate,
+    int Nights,
+    int Adults,
+    int Children,
+    string SelectedPath,
+    string Status,
+    Guid? AssignedStaffOrAgencyId,
+    int ItemsCount,
+    decimal EstimatedTotalUsd
+);
+
+public record UpdatePlannerItemRequest(
+    decimal ConfirmedPriceUsd,
+    string SupplierStatus
+);
