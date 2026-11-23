@@ -19,6 +19,7 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser<Guid>, Identi
     public DbSet<PaymentLedger> PaymentLedgers => Set<PaymentLedger>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<PartnerAgreement> PartnerAgreements => Set<PartnerAgreement>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

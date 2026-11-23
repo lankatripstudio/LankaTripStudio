@@ -165,3 +165,20 @@ public class AuditLog
     public string? AfterJson { get; set; }
     public string Source { get; set; } = "API"; // Admin console, Partner portal, Webhook
 }
+
+public class PartnerAgreement
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public string PartnerRole { get; set; } = "Supplier"; // "Supplier" or "Agency"
+    public string BusinessName { get; set; } = string.Empty;
+    public string ContactEmail { get; set; } = string.Empty;
+    public string SltdaLicenseNumber { get; set; } = string.Empty;
+    public decimal CommissionRate { get; set; } = 0.12m;
+    public string AgreementVersion { get; set; } = "v2026.1";
+    public string SignatoryName { get; set; } = string.Empty;
+    public string SignatoryTitle { get; set; } = string.Empty;
+    public string SignatureDataUrl { get; set; } = string.Empty; // PNG base64 from canvas
+    public DateTime SignedAtUtc { get; set; } = DateTime.UtcNow;
+    public bool EmailSent { get; set; }
+}

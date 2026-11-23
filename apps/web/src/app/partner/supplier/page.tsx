@@ -16,6 +16,7 @@ import {
   upsertSupplierProfile,
 } from "@/lib/partnerApi";
 import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
+import { PartnerAgreementPanel } from "@/components/PartnerAgreementPanel";
 
 const CALENDAR_DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 
@@ -251,6 +252,7 @@ export default function SupplierPortalPage() {
     { id: "bookings", label: "Bookings", badge: pendingCount },
     { id: "payouts", label: "Payouts" },
     { id: "profile", label: "Business profile" },
+    { id: "agreement", label: "Agreement" },
   ];
 
   return (
@@ -278,6 +280,7 @@ export default function SupplierPortalPage() {
                 "Booking requests • respond before 4h SLA"}
               {section === "payouts" && "Payouts & Settlement Statements"}
               {section === "profile" && "Business profile & SLTDA verification"}
+              {section === "agreement" && "Agreement"}
             </h1>
           </div>
 
@@ -835,6 +838,15 @@ export default function SupplierPortalPage() {
               {busy ? "Saving..." : "Save Profile & Verification"}
             </button>
           </form>
+        )}
+
+        {section === "agreement" && (
+          <PartnerAgreementPanel
+            partnerRole="Supplier"
+            defaultBusinessName={businessName}
+            defaultEmail={contactEmail || user?.email || ""}
+            defaultLicense={sltdaLicense}
+          />
         )}
       </main>
     </div>
