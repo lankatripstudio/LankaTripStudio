@@ -636,17 +636,24 @@ export default function TripPlannerPage() {
                   Linked to {user.email}
                 </p>
                 <p className="text-xs text-[#123a4a]">
-                  Your itinerary is saved and ready for Phase 05 Trip Basket &
-                  Quote Checkout.
+                  Your itinerary is saved and ready for quote generation and checkout.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="rounded-xl bg-[#0c0f12] px-5 py-2.5 text-xs font-bold text-[#f6ff52]"
-              >
-                ← Edit Day Items
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="rounded-xl border border-[#0c0f12]/20 bg-white px-5 py-2.5 text-xs font-bold text-[#0c0f12]"
+                >
+                  ← Edit Day Items
+                </button>
+                <Link
+                  href="/basket"
+                  className="rounded-xl bg-[#0c0f12] px-5 py-2.5 text-xs font-bold text-[#f6ff52]"
+                >
+                  Proceed to Checkout →
+                </Link>
+              </div>
             </div>
           )}
         </div>

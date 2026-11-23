@@ -39,6 +39,11 @@ export function Navbar() {
           >
             Trip Planner
           </Link>
+          <Link className="text-[#d8e3e2]/80 transition hover:text-[#b6fce1]" 
+            href="/bookings"
+            > 
+            My Bookings
+          </Link>
         </nav>
 
         {/* Right Controls: Trip Basket + Auth State */}
