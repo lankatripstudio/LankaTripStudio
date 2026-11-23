@@ -4,200 +4,212 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SidebarNavItem, WorkspaceSidebar } from "@/components/WorkspaceSidebar";
+import { useTimeGreeting } from "@/lib/greeting";
 import {
   createPartnerListing,
   fetchAvailabilityRequests,
-  fetchPartnerListings,
   fetchSupplierProfile,
-  PartnerListing,
   respondToAvailability,
   SupplierAvailabilityRequest,
   SupplierProfile,
   upsertSupplierProfile,
 } from "@/lib/partnerApi";
+import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
 
-const CATEGORIES = [
-  "Stay",
-  "Activity",
-  "CarRental",
-  "Restaurant",
-  "LocalTransport",
-  "ShowOrEvent",
-  "ClubOrPub",
-];
+const CALENDAR_DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 
-export default function SupplierWorkspacePage() {
+function requestTotal(request: SupplierAvailabilityRequest): number {
+  return (request.confirmedPriceUsd ?? request.estimatedPriceUsd) * request.quantity;
+}
+
+export default function SupplierPortalPage() {
   const { user, isLoading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"requests" | "listings" | "profile">("requests");
+  const greeting = useTimeGreeting(undefined, user?.email);
+  const [section, setSection] = useState("overview");
   const [profile, setProfile] = useState<SupplierProfile | null>(null);
-  const [listings, setListings] = useState<PartnerListing[]>([]);
-  const [requests, setRequests] = useState<SupplierAvailabilityRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [bookings, setBookings] = useState<SupplierAvailabilityRequest[]>([]);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Profile Form State
+  // Onboarding / Verification form state
   const [businessName, setBusinessName] = useState("");
-  const [primaryCategory, setPrimaryCategory] = useState("Activity");
-  const [cityDistrict, setCityDistrict] = useState("Colombo");
+  const [primaryCategory, setPrimaryCategory] = useState("Stay");
+  const [cityDistrict, setCityDistrict] = useState("Ella");
+  const [sltdaLicense, setSltdaLicense] = useState("");
+  const [bankMasked, setBankMasked] = useState("");
   const [contactEmail, setContactEmail] = useState("");
-  const [contactPhone, setContactPhone] = useState("+94 ");
-  const [sltdaLicenseNumber, setSltdaLicenseNumber] = useState("");
-  const [licenseExpiryDate, setLicenseExpiryDate] = useState("");
-  const [bankAccountMasked, setBankAccountMasked] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
 
-  // New Listing Form State
+  // New Listing form state
   const [title, setTitle] = useState("");
-  const [listingCategory, setListingCategory] = useState("Activity");
-  const [destination, setDestination] = useState("Sigiriya");
-  const [starRating, setStarRating] = useState(5);
-  const [basePriceUsd, setBasePriceUsd] = useState(75);
-  const [pricingUnit, setPricingUnit] = useState("person");
-  const [requiresManualCheck, setRequiresManualCheck] = useState(true);
-  const [allowsDeposit, setAllowsDeposit] = useState(true);
-  const [cancellationPolicyText, setCancellationPolicyText] = useState(
-    "Free cancellation up to 48 hours prior to service."
+  const [category, setCategory] = useState("Stay");
+  const [destination, setDestination] = useState("Ella");
+  const [description, setDescription] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [priceUsd, setPriceUsd] = useState(120);
+  const [pricingUnit, setPricingUnit] = useState("night");
+  const [instantConfirm, setInstantConfirm] = useState(false);
+
+  // Per-row price override for booking responses
+  const [rateOverrides, setRateOverrides] = useState<Record<string, string>>(
+    {}
   );
 
-  // Per-item confirmed price inputs
-  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
+  // Availability calendar day status (Available / High demand / Closed)
+  const [dayStates, setDayStates] = useState<
+    Record<number, "Available" | "High demand" | "Closed">
+  >({
+    4: "High demand",
+    5: "High demand",
+    12: "Closed",
+    13: "Closed",
+    19: "High demand",
+  });
 
-  const isAuthorized =
-    user?.roles.includes("Supplier") || user?.roles.includes("Admin");
+  const isAuthorized = Boolean(
+    user?.roles.includes("Supplier") || user?.roles.includes("Admin")
+  );
+  const loading = authLoading || (isAuthorized && loadedUserId !== user?.userId);
+
+  const loadSupplierData = async () => {
+    const [prof, reqs] = await Promise.all([
+      fetchSupplierProfile(),
+      fetchAvailabilityRequests(),
+    ]);
+    return { prof, reqs };
+  };
+
+  const applySupplierData = (
+    prof: SupplierProfile | null,
+    reqs: SupplierAvailabilityRequest[]
+  ) => {
+    setProfile(prof);
+    if (prof) {
+      setBusinessName(prof.businessName);
+      setPrimaryCategory(prof.primaryCategory);
+      setCityDistrict(prof.cityDistrict);
+      setSltdaLicense(prof.sltdaLicenseNumber ?? "");
+      setBankMasked(prof.bankAccountMasked ?? "");
+      setContactEmail(prof.contactEmail);
+      setContactPhone(prof.contactPhone);
+    } else if (user) {
+      setContactEmail(user.email);
+    }
+
+    setBookings(reqs);
+  };
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!isAuthorized) {
-      setLoading(false);
-      return;
-    }
+    if (!isAuthorized) return;
 
-    async function loadAll() {
-      try {
-        const [prof, list, reqs] = await Promise.all([
-          fetchSupplierProfile(),
-          fetchPartnerListings(),
-          fetchAvailabilityRequests(),
-        ]);
-
-        if (prof) {
-          setProfile(prof);
-          setBusinessName(prof.businessName);
-          setPrimaryCategory(prof.primaryCategory);
-          setCityDistrict(prof.cityDistrict);
-          setContactEmail(prof.contactEmail);
-          setContactPhone(prof.contactPhone);
-          setSltdaLicenseNumber(prof.sltdaLicenseNumber ?? "");
-          setLicenseExpiryDate(prof.licenseExpiryDate ?? "");
-          setBankAccountMasked(prof.bankAccountMasked ?? "");
-        } else {
-          setContactEmail(user?.email ?? "");
-          setTab("profile");
-        }
-
-        setListings(list);
-        setRequests(reqs);
-      } catch (err: unknown) {
+    loadSupplierData()
+      .then(({ prof, reqs }) => applySupplierData(prof, reqs))
+      .catch((err: unknown) =>
         setError(
-          err instanceof Error ? err.message : "Failed to load supplier data."
-        );
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadAll();
-  }, [authLoading, isAuthorized, user]);
+          err instanceof Error ? err.message : "Failed to load supplier portal."
+        )
+      )
+      .finally(() => setLoadedUserId(user?.userId ?? null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthorized, user?.userId]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const saved = await upsertSupplierProfile({
+      const updated = await upsertSupplierProfile({
         businessName,
         primaryCategory,
         cityDistrict,
+        sltdaLicenseNumber: sltdaLicense,
+        bankAccountMasked: bankMasked,
         contactEmail,
         contactPhone,
-        sltdaLicenseNumber: sltdaLicenseNumber || undefined,
-        licenseExpiryDate: licenseExpiryDate || null,
-        bankAccountMasked: bankAccountMasked || undefined,
       });
-      setProfile(saved);
-      setMessage(`Supplier profile ${saved.supplierCode} saved.`);
+      setProfile(updated);
+      setMessage(
+        "Supplier profile & SLTDA details saved. Awaiting Admin verification."
+      );
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not save profile.");
+      setError(err instanceof Error ? err.message : "Save failed.");
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
 
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const created = await createPartnerListing({
+      await createPartnerListing({
         title,
-        category: listingCategory,
+        description: description.trim(),
+        category,
         destination,
-        starRating,
-        basePriceUsd,
+        starRating: null,
+        basePriceUsd: Number(priceUsd),
         pricingUnit,
-        requiresManualCheck,
-        allowsDeposit,
-        cancellationPolicyText,
+        requiresManualCheck: !instantConfirm,
+        allowsDeposit: false,
+        cancellationPolicyText:
+          "Free cancellation up to 48 hours before service date.",
         freeCancellationDaysBefore: 2,
+        imageUrl: imageUrl.trim(),
       });
-      setListings((prev) => [created, ...prev]);
       setTitle("");
-      setMessage(`Published "${created.title}" to the live Sri Lanka catalog.`);
+      setDescription("");
+      setImageUrl("");
+      setMessage("New catalog listing published and live on Explore.");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not publish listing.");
+      setError(err instanceof Error ? err.message : "Listing creation failed.");
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
 
-  const handleRespond = async (
-    item: SupplierAvailabilityRequest,
-    decision: "Confirmed" | "Declined" | "NeedsReplacement"
+  const handleBookingAction = async (
+    itemId: string,
+    status: "Confirmed" | "Declined"
   ) => {
-    setSaving(true);
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const rawOverride = priceOverrides[item.itineraryItemId];
-      const confirmedPrice = rawOverride
-        ? Number(rawOverride)
-        : item.estimatedPriceUsd;
-
-      await respondToAvailability(
-        item.itineraryItemId,
-        decision,
-        decision === "Confirmed" ? confirmedPrice : undefined
-      );
-
-      const refreshed = await fetchAvailabilityRequests();
-      setRequests(refreshed);
-      setMessage(
-        `Updated ${item.tripReferenceCode} (${item.listingTitle}) to ${decision}.`
-      );
+      const rawRate = rateOverrides[itemId];
+      const override = rawRate ? Number(rawRate) : undefined;
+      await respondToAvailability(itemId, status, override);
+      const { prof, reqs } = await loadSupplierData();
+      applySupplierData(prof, reqs);
+      setMessage(`Booking item marked as ${status}.`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Action failed.");
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
 
-  if (authLoading || loading) {
+  const cycleDayState = (day: number) => {
+    const current = dayStates[day] ?? "Available";
+    const next =
+      current === "Available"
+        ? "High demand"
+        : current === "High demand"
+          ? "Closed"
+          : "Available";
+    setDayStates((prev) => ({ ...prev, [day]: next }));
+  };
+
+  if (loading) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-12">
-        <p className="text-sm text-[#46636c]">Loading Supplier Workspace...</p>
+        <p className="text-sm text-[#46636c]">Loading Supplier Portal...</p>
       </main>
     );
   }
@@ -205,18 +217,18 @@ export default function SupplierWorkspacePage() {
   if (!isAuthorized) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-10 shadow-sm">
-          <h1 className="text-2xl font-bold text-[#0c0f12]">
+        <div className="rounded-3xl border border-[#123a4a]/10 bg-white p-10 shadow-sm">
+          <h1 className="font-editorial text-2xl font-bold text-[#0c0f12]">
             Supplier Role Required
           </h1>
-          <p className="mt-2 text-sm text-[#46636c]">
+          <p className="mt-2 text-xs text-[#46636c]">
             Sign in with a <strong>Supplier</strong> or <strong>Admin</strong>{" "}
-            account to manage SLTDA onboarding, listings, and 4-hour SLA
-            availability checks.
+            account to manage SLTDA verification, catalog listings, and booking
+            requests.
           </p>
           <Link
             href="/register"
-            className="mt-6 inline-block rounded-xl bg-[#0c0f12] px-5 py-2.5 text-xs font-bold text-[#f6ff52]"
+            className="mt-6 inline-block rounded-full bg-[#f6ff52] px-6 py-3 text-xs font-extrabold text-[#0c0f12]"
           >
             Register as a Supplier
           </Link>
@@ -225,183 +237,193 @@ export default function SupplierWorkspacePage() {
     );
   }
 
+  const pendingCount = bookings.filter(
+    (b) => b.supplierStatus !== "Confirmed" && b.supplierStatus !== "Declined"
+  ).length;
+  const confirmedTotal = bookings
+    .filter((b) => b.supplierStatus === "Confirmed")
+    .reduce((sum, b) => sum + requestTotal(b), 0);
+
+  const navItems: SidebarNavItem[] = [
+    { id: "overview", label: "Overview" },
+    { id: "listings", label: "My listings" },
+    { id: "availability", label: "Availability" },
+    { id: "bookings", label: "Bookings", badge: pendingCount },
+    { id: "payouts", label: "Payouts" },
+    { id: "profile", label: "Business profile" },
+  ];
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-[#f6ff52] px-3 py-1 text-xs font-bold text-[#0c0f12]">
-              {profile ? profile.supplierCode : "New Supplier Onboarding"}
+    <div className="flex min-h-screen flex-col bg-[#d8e3e2] lg:flex-row">
+      <WorkspaceSidebar
+        workspaceLabel="Supplier Portal"
+        items={navItems}
+        activeId={section}
+        onSelect={setSection}
+      />
+
+      <main className="flex-1 px-4 py-8 sm:px-8 lg:py-10">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span className="text-[11px] font-extrabold tracking-widest text-[#46636c] uppercase">
+              {profile?.businessName || "Supplier Partner"} • Sri Lanka Time
+              (UTC+5:30)
             </span>
-            {profile && <StatusBadge status={profile.verificationStatus} />}
+            <h1 className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
+              {section === "overview" &&
+                greeting}
+              {section === "listings" && "Manage & Publish Listings"}
+              {section === "availability" && "Availability & Rate Calendar"}
+              {section === "bookings" &&
+                "Booking requests • respond before 4h SLA"}
+              {section === "payouts" && "Payouts & Settlement Statements"}
+              {section === "profile" && "Business profile & SLTDA verification"}
+            </h1>
           </div>
-          <h1 className="mt-2 text-3xl font-bold text-[#0c0f12]">
-            {profile ? profile.businessName : "Supplier Partner Portal"}
-          </h1>
-        </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-2">
-          {[
-            { id: "requests", label: `4h SLA Queue (${requests.length})` },
-            { id: "listings", label: `Listings (${listings.length})` },
-            { id: "profile", label: "Business & SLTDA Profile" },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id as "requests" | "listings" | "profile")}
-              className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-                tab === t.id
-                  ? "bg-[#0c0f12] text-[#f6ff52]"
-                  : "border border-[#123a4a]/15 bg-white text-[#123a4a]"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {message && (
-        <div className="mt-4 rounded-xl bg-[#0c0f12] px-4 py-3 text-sm text-[#b6fce1]">
-          {message}
-        </div>
-      )}
-      {error && (
-        <div className="mt-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {error}
-        </div>
-      )}
-
-      {/* TAB 1: 4H SLA AVAILABILITY REQUESTS */}
-      {tab === "requests" && (
-        <div className="mt-8 space-y-4">
-          {requests.length === 0 ? (
-            <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-8 text-center">
-              <p className="font-semibold text-[#0c0f12]">
-                No availability checks in your queue right now.
-              </p>
-              <p className="mt-1 text-xs text-[#46636c]">
-                When travelers or planners add your listings to an itinerary,
-                they appear here for 4-hour SLA confirmation.
-              </p>
+          {profile && (
+            <div className="flex items-center gap-3 rounded-2xl border border-[#123a4a]/10 bg-white px-4 py-2.5 text-xs">
+              <span className="font-mono font-bold text-[#123a4a]">
+                {profile.supplierCode}
+              </span>
+              <StatusBadge status={profile.verificationStatus} />
             </div>
-          ) : (
-            requests.map((req) => (
-              <div
-                key={req.itineraryItemId}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#123a4a]/10 bg-white p-6 shadow-sm"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-[#b6fce1] px-2.5 py-0.5 text-xs font-bold text-[#0c0f12]">
-                      {req.tripReferenceCode}
-                    </span>
-                    <StatusBadge status={req.supplierStatus} />
-                  </div>
-                  <h2 className="mt-2 text-lg font-bold text-[#0c0f12]">
-                    {req.listingTitle}
-                  </h2>
-                  <p className="mt-1 text-xs text-[#46636c]">
-                    Lead: {req.leadFullName} • {req.destination} • Date:{" "}
-                    {req.serviceDate} • Qty: {req.quantity}
-                  </p>
-                  <p className="mt-1 text-xs text-[#123a4a]">
-                    Estimated Rate: ${req.estimatedPriceUsd.toFixed(2)} USD
-                    {req.confirmedPriceUsd
-                      ? ` • Confirmed: $${req.confirmedPriceUsd.toFixed(2)} USD`
-                      : ""}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder={req.estimatedPriceUsd.toFixed(2)}
-                    value={priceOverrides[req.itineraryItemId] ?? ""}
-                    onChange={(e) =>
-                      setPriceOverrides((prev) => ({
-                        ...prev,
-                        [req.itineraryItemId]: e.target.value,
-                      }))
-                    }
-                    className="w-28 rounded-lg border border-[#46636c]/30 px-3 py-2 text-xs text-[#0c0f12]"
-                    title="Confirmed USD unit rate"
-                  />
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => handleRespond(req, "Confirmed")}
-                    className="rounded-xl bg-[#0c0f12] px-4 py-2 text-xs font-bold text-[#f6ff52]"
-                  >
-                    Confirm
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => handleRespond(req, "NeedsReplacement")}
-                    className="rounded-xl border border-[#123a4a]/20 bg-[#d8e3e2]/50 px-3 py-2 text-xs font-bold text-[#123a4a]"
-                  >
-                    Alt Needed
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => handleRespond(req, "Declined")}
-                    className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ))
           )}
         </div>
-      )}
 
-      {/* TAB 2: MANAGE & PUBLISH LISTINGS */}
-      {tab === "listings" && (
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <form
-            onSubmit={handleCreateListing}
-            className="space-y-4 rounded-2xl border border-[#123a4a]/10 bg-white p-6 shadow-sm lg:col-span-5"
-          >
-            <h2 className="text-lg font-bold text-[#0c0f12]">
-              Publish New Listing
-            </h2>
+        {message && (
+          <div className="mt-5 rounded-2xl bg-[#0c0f12] px-5 py-3 text-xs text-[#b6fce1]">
+            {message}
+          </div>
+        )}
+        {error && (
+          <div className="mt-5 rounded-2xl border border-red-300 bg-red-50 px-5 py-3 text-xs text-red-800">
+            {error}
+          </div>
+        )}
 
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                Service Title
-              </label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Minneriya Elephant Gathering Jeep Safari"
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3 py-2 text-sm text-[#0c0f12]"
-              />
+        {/* 1. OVERVIEW */}
+        {section === "overview" && (
+          <div className="mt-6 space-y-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
+                <p className="text-xs text-[#46636c]">Requests to confirm</p>
+                <p className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
+                  {pendingCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
+                <p className="text-xs text-[#46636c]">Confirmed bookings</p>
+                <p className="font-editorial mt-1 text-3xl font-bold text-[#123a4a]">
+                  {
+                    bookings.filter((b) => b.supplierStatus === "Confirmed")
+                      .length
+                  }
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
+                <p className="text-xs text-[#46636c]">Confirmed volume</p>
+                <p className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
+                  ${confirmedTotal.toFixed(2)}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#0c0f12] p-5 text-white">
+                <p className="text-xs text-[#d8e3e2]/70">Response SLA</p>
+                <p className="font-editorial mt-1 text-3xl font-bold text-[#f6ff52]">
+                  98% &lt; 4h
+                </p>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm">
+              <div className="flex items-center justify-between">
+                <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">
+                  Pending SLA Queue
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setSection("bookings")}
+                  className="text-xs font-bold text-[#123a4a] underline"
+                >
+                  Open full queue →
+                </button>
+              </div>
+              {bookings.length === 0 ? (
+                <p className="mt-4 text-xs text-[#46636c]">
+                  No incoming booking requests yet.
+                </p>
+              ) : (
+                <div className="mt-4 divide-y divide-[#123a4a]/10 text-xs">
+                  {bookings.slice(0, 4).map((b) => (
+                    <div
+                      key={b.itineraryItemId}
+                      className="flex flex-wrap items-center justify-between gap-2 py-3.5"
+                    >
+                      <div>
+                        <span className="font-mono font-bold text-[#0c0f12]">
+                          {b.tripReferenceCode}
+                        </span>{" "}
+                        • <strong>{b.listingTitle}</strong> ({b.serviceDate} •
+                        Qty {b.quantity})
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-[#0c0f12]">
+                          ${requestTotal(b).toFixed(2)}
+                        </span>
+                        <StatusBadge status={b.supplierStatus} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 2. MY LISTINGS */}
+        {section === "listings" && (
+          <form
+            onSubmit={handleCreateListing}
+            className="mt-6 max-w-3xl space-y-5 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8"
+          >
+            <div>
+              <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">
+                Publish Service Listing
+              </h2>
+              <p className="mt-1 text-xs text-[#46636c]">
+                Listings appear immediately in the traveler Explore catalog.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Listing Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Nine Arch Boutique Mountain Suite"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#123a4a]">
                   Category
                 </label>
                 <select
-                  value={listingCategory}
-                  onChange={(e) => setListingCategory(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#46636c]/30 bg-white px-3 py-2 text-sm text-[#0c0f12]"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3.5 py-2.5 text-sm text-[#0c0f12]"
                 >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
+                  <option value="Stay">Stays</option>
+                  <option value="Restaurant">Restaurants</option>
+                  <option value="Activity">Activities</option>
+                  <option value="ShowOrEvent">Shows</option>
+                  <option value="LocalTransport">Transport</option>
                 </select>
               </div>
 
@@ -411,276 +433,410 @@ export default function SupplierWorkspacePage() {
                 </label>
                 <input
                   type="text"
+                  list="supplier-destination-options"
                   required
                   value={destination}
                   onChange={(e) => setDestination(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3 py-2 text-sm text-[#0c0f12]"
+                  placeholder="Choose or enter a destination"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3.5 py-2.5 text-sm text-[#0c0f12]"
                 />
+                <datalist id="supplier-destination-options">
+                  {Object.values(SRI_LANKA_PLACES).map((place) => (
+                    <option key={place.name} value={place.name} />
+                  ))}
+                </datalist>
               </div>
-            </div>
 
-            <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#123a4a]">
-                  Rate (USD)
+                  Base Price (USD)
                 </label>
                 <input
                   type="number"
-                  min={1}
                   step="0.01"
                   required
-                  value={basePriceUsd}
-                  onChange={(e) => setBasePriceUsd(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3 py-2 text-sm text-[#0c0f12]"
+                  value={priceUsd}
+                  onChange={(e) => setPriceUsd(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[#123a4a]">
-                  Unit
+                  Pricing Unit
                 </label>
-                <select
+                <input
+                  type="text"
                   value={pricingUnit}
                   onChange={(e) => setPricingUnit(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#46636c]/30 bg-white px-3 py-2 text-sm text-[#0c0f12]"
-                >
-                  <option value="person">person</option>
-                  <option value="night">night</option>
-                  <option value="trip">trip</option>
-                  <option value="seats">seats</option>
-                </select>
+                  placeholder="night / person / day"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-[#123a4a]">
-                  Stars
+                  Description & Inclusions
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={2000}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Private balcony overlooking Ella Gap, organic Sri Lankan breakfast included."
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Destination / place image URL
                 </label>
                 <input
-                  type="number"
-                  min={1}
-                  max={5}
-                  value={starRating}
-                  onChange={(e) => setStarRating(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3 py-2 text-sm text-[#0c0f12]"
+                  type="url"
+                  required
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="https://example.com/your-place-photo.jpg"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
                 />
+                <p className="mt-1 text-[11px] text-[#46636c]">
+                  Add a photo for this destination or place. New destinations
+                  can be entered above.
+                </p>
+                {imageUrl && (
+                  <img
+                    src={imageUrl}
+                    alt={`Preview for ${destination || "new destination"}`}
+                    className="mt-3 h-40 w-full rounded-xl object-cover"
+                    loading="lazy"
+                  />
+                )}
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                Cancellation Policy
-              </label>
-              <input
-                type="text"
-                required
-                value={cancellationPolicyText}
-                onChange={(e) => setCancellationPolicyText(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3 py-2 text-sm text-[#0c0f12]"
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-4 text-xs text-[#123a4a]">
-              <label className="inline-flex items-center gap-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#0c0f12] sm:col-span-2">
                 <input
                   type="checkbox"
-                  checked={requiresManualCheck}
-                  onChange={(e) => setRequiresManualCheck(e.target.checked)}
+                  checked={instantConfirm}
+                  onChange={(e) => setInstantConfirm(e.target.checked)}
                 />
-                4h manual availability check
-              </label>
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={allowsDeposit}
-                  onChange={(e) => setAllowsDeposit(e.target.checked)}
-                />
-                Eligible for 25% deposit
+                Enable Instant Confirmation (no manual 4h SLA hold required)
               </label>
             </div>
 
             <button
               type="submit"
-              disabled={saving || !profile}
-              className="w-full rounded-xl bg-[#0c0f12] px-4 py-3 text-xs font-bold text-[#f6ff52] disabled:opacity-50"
+              disabled={busy}
+              className="rounded-full bg-[#f6ff52] px-6 py-3 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50"
             >
-              {profile
-                ? "Publish Listing"
-                : "Save Business Profile First to Publish"}
+              {busy ? "Publishing..." : "Publish Listing →"}
             </button>
           </form>
+        )}
 
-          <div className="space-y-4 lg:col-span-7">
-            {listings.length === 0 ? (
-              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-8 text-center">
-                <p className="text-sm font-semibold text-[#0c0f12]">
-                  No listings published under your supplier code yet.
+        {/* 3. AVAILABILITY CALENDAR */}
+        {section === "availability" && (
+          <div className="mt-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">
+                  30-Day Inventory & Blackout Dates
+                </h2>
+                <p className="text-xs text-[#46636c]">
+                  Click any day to cycle status between Available, High demand,
+                  and Closed.
                 </p>
               </div>
-            ) : (
-              listings.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-[#123a4a]/10 bg-white p-5 shadow-sm"
-                >
-                  <div>
-                    <span className="rounded-full bg-[#b6fce1] px-2.5 py-0.5 text-[11px] font-bold text-[#0c0f12]">
-                      {item.destination} • {item.category}
-                    </span>
-                    <h3 className="mt-1.5 text-base font-bold text-[#0c0f12]">
-                      {item.title}
-                    </h3>
-                    <p className="mt-1 text-xs text-[#46636c]">
-                      {item.cancellationPolicyText}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-extrabold text-[#0c0f12]">
-                      ${item.basePriceUsd.toFixed(2)}
-                    </p>
-                    <p className="text-[11px] text-[#46636c]">
-                      per {item.pricingUnit}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: SUPPLIER BUSINESS & SLTDA PROFILE */}
-      {tab === "profile" && (
-        <form
-          onSubmit={handleSaveProfile}
-          className="mt-8 max-w-3xl space-y-4 rounded-2xl border border-[#123a4a]/10 bg-white p-8 shadow-sm"
-        >
-          <h2 className="text-xl font-bold text-[#0c0f12]">
-            Supplier Onboarding & SLTDA Compliance
-          </h2>
-          <p className="text-xs text-[#46636c]">
-            Complete your company profile to receive your `S-XXXX` supplier
-            code and publish experiences on Lanka Trip Studio.
-          </p>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                Registered Business Name
-              </label>
-              <input
-                type="text"
-                required
-                value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
-                placeholder="Sigiriya Eco Trails (Pvt) Ltd"
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              />
+              <div className="flex gap-3 text-[11px] font-bold">
+                <span className="rounded-full bg-[#b6fce1] px-3 py-1 text-[#0c0f12]">
+                  Available
+                </span>
+                <span className="rounded-full bg-[#f6ff52] px-3 py-1 text-[#0c0f12]">
+                  High demand
+                </span>
+                <span className="rounded-full bg-[#0c0f12] px-3 py-1 text-white">
+                  Closed
+                </span>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                Primary Category
-              </label>
-              <select
-                value={primaryCategory}
-                onChange={(e) => setPrimaryCategory(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 bg-white px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                City / District
-              </label>
-              <input
-                type="text"
-                required
-                value={cityDistrict}
-                onChange={(e) => setCityDistrict(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                SLTDA License Number
-              </label>
-              <input
-                type="text"
-                value={sltdaLicenseNumber}
-                onChange={(e) => setSltdaLicenseNumber(e.target.value)}
-                placeholder="SLTDA/TA/2026/1042"
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                Operations Email
-              </label>
-              <input
-                type="email"
-                required
-                value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                Operations Phone / WhatsApp
-              </label>
-              <input
-                type="tel"
-                required
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                License Expiry Date
-              </label>
-              <input
-                type="date"
-                value={licenseExpiryDate}
-                onChange={(e) => setLicenseExpiryDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#123a4a]">
-                Payout Bank Account (Masked)
-              </label>
-              <input
-                type="text"
-                value={bankAccountMasked}
-                onChange={(e) => setBankAccountMasked(e.target.value)}
-                placeholder="Commercial Bank •••• 7812"
-                className="mt-1 w-full rounded-lg border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
-              />
+            <div className="mt-6 grid grid-cols-5 gap-2.5 sm:grid-cols-6 lg:grid-cols-10">
+              {CALENDAR_DAYS.map((day) => {
+                const st = dayStates[day] ?? "Available";
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => cycleDayState(day)}
+                    className={`rounded-2xl border p-3 text-left transition ${
+                      st === "Closed"
+                        ? "border-[#0c0f12] bg-[#0c0f12] text-white"
+                        : st === "High demand"
+                          ? "border-[#0c0f12]/20 bg-[#f6ff52] text-[#0c0f12]"
+                          : "border-[#123a4a]/10 bg-[#b6fce1]/45 text-[#0c0f12]"
+                    }`}
+                  >
+                    <p className="text-xs font-extrabold">Day {day}</p>
+                    <p className="mt-1 text-[10px] opacity-85">{st}</p>
+                  </button>
+                );
+              })}
             </div>
           </div>
+        )}
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-[#0c0f12] px-6 py-3 text-xs font-bold text-[#f6ff52]"
+        {/* 4. BOOKINGS */}
+        {section === "bookings" && (
+          <div className="mt-6 overflow-x-auto rounded-3xl border border-[#123a4a]/10 bg-white shadow-sm">
+            <table className="min-w-full divide-y divide-[#123a4a]/10 text-left text-xs">
+              <thead className="bg-[#0c0f12] text-[#d8e3e2]">
+                <tr>
+                  <th className="px-4 py-3.5 font-semibold">
+                    Trip / Traveller
+                  </th>
+                  <th className="px-4 py-3.5 font-semibold">Service & Date</th>
+                  <th className="px-4 py-3.5 font-semibold">Qty</th>
+                  <th className="px-4 py-3.5 font-semibold">Line Total</th>
+                  <th className="px-4 py-3.5 font-semibold">SLA Status</th>
+                  <th className="px-4 py-3.5 font-semibold">
+                    Rate Override & Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#123a4a]/10">
+                {bookings.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-4 py-8 text-center text-[#46636c]"
+                    >
+                      No incoming booking requests yet.
+                    </td>
+                  </tr>
+                ) : (
+                  bookings.map((b) => (
+                    <tr key={b.itineraryItemId} className="hover:bg-[#d8e3e2]/25">
+                      <td className="px-4 py-3.5">
+                        <p className="font-mono font-bold text-[#0c0f12]">
+                          {b.tripReferenceCode}
+                        </p>
+                        <p className="text-[#46636c]">{b.leadFullName}</p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-semibold text-[#0c0f12]">
+                          {b.listingTitle}
+                        </p>
+                        <p className="text-[#46636c]">{b.serviceDate}</p>
+                      </td>
+                      <td className="px-4 py-3.5">{b.quantity}</td>
+                      <td className="px-4 py-3.5 font-bold text-[#0c0f12]">
+                        ${requestTotal(b).toFixed(2)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <StatusBadge status={b.supplierStatus} />
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            step="0.01"
+                            placeholder={b.estimatedPriceUsd.toFixed(2)}
+                            value={rateOverrides[b.itineraryItemId] ?? ""}
+                            onChange={(e) =>
+                              setRateOverrides((prev) => ({
+                                ...prev,
+                                [b.itineraryItemId]: e.target.value,
+                              }))
+                            }
+                            className="w-20 rounded-xl border border-[#46636c]/30 px-2.5 py-1 text-xs text-[#0c0f12]"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleBookingAction(b.itineraryItemId, "Confirmed")
+                            }
+                            className="rounded-full bg-[#f6ff52] px-3.5 py-1 text-[11px] font-extrabold text-[#0c0f12]"
+                          >
+                            Confirm booking
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleBookingAction(b.itineraryItemId, "Declined")
+                            }
+                            className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-[11px] font-bold text-red-700"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* 5. PAYOUTS */}
+        {section === "payouts" && (
+          <div className="mt-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl bg-[#0c0f12] p-5 text-white">
+                <p className="text-xs text-[#d8e3e2]/70">
+                  Confirmed payout pool
+                </p>
+                <p className="font-editorial mt-1 text-3xl font-bold text-[#f6ff52]">
+                  ${(confirmedTotal * 0.88).toFixed(2)}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#b6fce1]/40 p-5">
+                <p className="text-xs text-[#123a4a]">Platform commission</p>
+                <p className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
+                  12.0%
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#123a4a]/15 p-5">
+                <p className="text-xs text-[#46636c]">Settlement account</p>
+                <p className="mt-2 font-mono text-sm font-bold text-[#0c0f12]">
+                  {bankMasked || "BOC •••• 4812"}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 6. BUSINESS PROFILE & SLTDA VERIFICATION */}
+        {section === "profile" && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="mt-6 max-w-3xl space-y-5 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8"
           >
-            {saving ? "Saving..." : "Save Supplier Profile"}
-          </button>
-        </form>
-      )}
-    </main>
+            <div>
+              <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">
+                SLTDA Onboarding & Bank Settlement Details
+              </h2>
+              <p className="mt-1 text-xs text-[#46636c]">
+                Operations Admin verifies SLTDA credentials before applying the
+                Verified Partner badge.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Business Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                  placeholder="Ella Cloud Nine Boutique"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Primary Category
+                </label>
+                <select
+                  value={primaryCategory}
+                  onChange={(e) => setPrimaryCategory(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                >
+                  <option value="Stay">Stays</option>
+                  <option value="Restaurant">Restaurants</option>
+                  <option value="Activity">Activities</option>
+                  <option value="ShowOrEvent">Shows</option>
+                  <option value="LocalTransport">Transport</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  City / District
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cityDistrict}
+                  onChange={(e) => setCityDistrict(e.target.value)}
+                  placeholder="Ella, Badulla District"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  SLTDA License Number
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={sltdaLicense}
+                  onChange={(e) => setSltdaLicense(e.target.value)}
+                  placeholder="SLTDA/HTL/2026/08812"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Settlement Bank Account (Masked)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={bankMasked}
+                  onChange={(e) => setBankMasked(e.target.value)}
+                  placeholder="BOC •••• 4812"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Operations Phone
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  placeholder="+94 77 123 4567"
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Operations Contact Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-full bg-[#f6ff52] px-6 py-3 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50"
+            >
+              {busy ? "Saving..." : "Save Profile & Verification"}
+            </button>
+          </form>
+        )}
+      </main>
+    </div>
   );
 }

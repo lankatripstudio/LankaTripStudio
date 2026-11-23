@@ -1,24 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
-import { Navbar } from "@/components/Navbar";
 import { AuthProvider } from "@/context/AuthContext";
+import { Navbar } from "@/components/Navbar";
 
-const geistSans = Geist({
+const editorialSerif = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-editorial",
+  weight: ["600", "700"],
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
   variable: "--font-sans",
-  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
-export const metadata: Metadata = {
-  title: "Lanka Trip Studio — Curated Sri Lanka Itineraries & Bookings",
-  description:
-    "Plan custom Sri Lanka journeys, compare verified local supplier quotes, and unlock digital vouchers.",
-};
 
 export default function RootLayout({
   children,
@@ -28,7 +26,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-[#d8e3e2] text-[#123a4a] antialiased`}
+        className={`${editorialSerif.variable} ${plusJakarta.variable} min-h-screen bg-[#d8e3e2] text-[#123a4a] antialiased`}
       >
         <AuthProvider>
           <Navbar />
@@ -38,3 +36,12 @@ export default function RootLayout({
     </html>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Lanka Trip Studio — Curated Sri Lanka",
+  description: "Stays, food, adventures, shows and transport in one plan.",
+  icons: {
+    icon: "/images/logo.jpeg",
+    apple: "/images/logo.jpeg",
+  },
+};

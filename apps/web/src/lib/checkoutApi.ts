@@ -1,5 +1,6 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 const TOKEN_KEY = "lts_jwt_token";
+export const LAST_BOOKING_REF_KEY = "lts_last_booking_reference";
 
 export interface Quote {
   id: string;
@@ -35,6 +36,8 @@ export interface Voucher {
   itemTitle: string;
   destination: string;
   serviceDate: string;
+  quantity: number;
+  status: string;
   supplierConfirmationRef: string;
   issuedAtUtc: string;
 }
@@ -52,6 +55,12 @@ export interface Booking {
   currency: string;
   payments: PaymentLedgerEntry[];
   vouchers: Voucher[];
+  leadFullName: string;
+  leadEmail: string;
+  leadPhone: string;
+  destinationsCsv: string;
+  nights: number;
+  adults: number;
 }
 
 export interface CheckoutPayload {
@@ -105,7 +114,11 @@ export async function submitCheckout(payload: CheckoutPayload): Promise<Booking>
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || "Checkout failed.");
   }
-  return res.json();
+  const booking: Booking = await res.json();
+  if (typeof window !== "undefined") {
+    localStorage.setItem(LAST_BOOKING_REF_KEY, booking.bookingReference);
+  }
+  return booking;
 }
 
 export async function fetchBookingByReference(

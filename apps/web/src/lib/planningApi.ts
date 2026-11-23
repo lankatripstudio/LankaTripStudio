@@ -5,6 +5,7 @@ const TOKEN_KEY = "lts_jwt_token";
 export interface ListingSummary {
   id: string;
   title: string;
+  description: string;
   destination: string;
   category: string;
   starRating: number | null;
@@ -14,6 +15,8 @@ export interface ListingSummary {
   cancellationPolicyText: string;
   supplierName: string;
   isVerifiedSupplier: boolean;
+  requiresManualCheck: boolean;
+  imageUrl: string;
 }
 
 export interface ItineraryItem {
@@ -51,6 +54,8 @@ export interface TripDraft {
   status: string;
   estimatedTotalUsd: number;
   items: ItineraryItem[];
+  interestsJson: string;
+  specialRequests: string | null;
 }
 
 export interface CreateTripDraftPayload {
@@ -65,6 +70,8 @@ export interface CreateTripDraftPayload {
   adults: number;
   children: number;
   pace: string;
+  interestsJson?: string;
+  specialRequests?: string;
   selectedPath: string;
 }
 
@@ -133,12 +140,13 @@ export async function addItineraryItem(
   draftId: string,
   listingId: string,
   dayNumber: number,
-  quantity: number = 1
+  quantity: number = 1,
+  serviceDate?: string
 ): Promise<TripDraft> {
   const res = await fetch(`${API_BASE}/api/trip-drafts/${draftId}/items`, {
     method: "POST",
     headers: getAuthHeaders(),
-    body: JSON.stringify({ listingId, dayNumber, quantity }),
+    body: JSON.stringify({ listingId, dayNumber, quantity, serviceDate }),
   });
   if (!res.ok) throw new Error("Could not add item to itinerary.");
   return res.json();

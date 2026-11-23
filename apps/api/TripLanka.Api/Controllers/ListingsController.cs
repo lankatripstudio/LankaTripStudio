@@ -54,6 +54,7 @@ public class ListingsController : ControllerBase
             .Select(l => new ListingSummaryDto(
                 l.Id,
                 l.Title,
+                l.Description,
                 l.Destination,
                 l.Category.ToString(),
                 l.StarRating,
@@ -62,7 +63,9 @@ public class ListingsController : ControllerBase
                 l.AllowsDeposit,
                 l.CancellationPolicyText,
                 l.Supplier != null ? l.Supplier.BusinessName : "Lanka Trip Studio Partner",
-                l.Supplier != null && l.Supplier.VerificationStatus == VerificationStatus.Verified
+                l.Supplier != null && l.Supplier.VerificationStatus == VerificationStatus.Verified,
+                l.RequiresManualCheck,
+                l.ImageUrl
             ))
             .ToListAsync();
 

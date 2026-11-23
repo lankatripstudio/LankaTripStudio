@@ -178,7 +178,9 @@ public class TripDraftsController : ControllerBase
             draft.SelectedPath.ToString(),
             draft.Status.ToString(),
             total,
-            items
+            items,
+            draft.InterestsJson,
+            draft.SpecialRequests
         );
     }
 }

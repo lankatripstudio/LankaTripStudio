@@ -42,6 +42,8 @@ public record VoucherDto(
     string ItemTitle,
     string Destination,
     DateOnly ServiceDate,
+    int Quantity,
+    string Status,
     string SupplierConfirmationRef,
     DateTime IssuedAtUtc
 );
@@ -58,5 +60,11 @@ public record BookingResponse(
     decimal BalanceDueUsd,
     string Currency,
     List<PaymentLedgerDto> Payments,
-    List<VoucherDto> Vouchers
+    List<VoucherDto> Vouchers,
+    string LeadFullName,
+    string LeadEmail,
+    string LeadPhone,
+    string DestinationsCsv,
+    int Nights,
+    int Adults
 );

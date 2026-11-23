@@ -42,6 +42,7 @@ public static class CatalogSeeder
             {
                 Id = Guid.NewGuid(),
                 SupplierId = supplier.Id,
+                ImageUrl = "/images/sigiriya.jpg",
                 Title = "Sigiriya Lion Rock Sunrise Guided Ascent",
                 Category = ListingCategory.Activity,
                 Destination = "Sigiriya",
@@ -58,6 +59,7 @@ public static class CatalogSeeder
             {
                 Id = Guid.NewGuid(),
                 SupplierId = supplier.Id,
+                ImageUrl = "/images/ella.jpg",
                 Title = "Nine Arches & Pekoe Trail Tea Estate Walk",
                 Category = ListingCategory.Activity,
                 Destination = "Ella",
@@ -74,6 +76,7 @@ public static class CatalogSeeder
             {
                 Id = Guid.NewGuid(),
                 SupplierId = supplier.Id,
+                ImageUrl = "/images/coast.jpg",
                 Title = "Galle Fort Boutique Heritage Villa",
                 Category = ListingCategory.Stay,
                 Destination = "Galle",
@@ -90,6 +93,7 @@ public static class CatalogSeeder
             {
                 Id = Guid.NewGuid(),
                 SupplierId = supplier.Id,
+                ImageUrl = "/images/coast.jpg",
                 Title = "Yala Block 1 Private 4x4 Leopard Safari",
                 Category = ListingCategory.Activity,
                 Destination = "Yala",
@@ -106,6 +110,7 @@ public static class CatalogSeeder
             {
                 Id = Guid.NewGuid(),
                 SupplierId = supplier.Id,
+                ImageUrl = "/images/kandy.jpg",
                 Title = "Kandy Temple of the Tooth & Royal Botanical Gardens",
                 Category = ListingCategory.Activity,
                 Destination = "Kandy",
@@ -122,6 +127,7 @@ public static class CatalogSeeder
             {
                 Id = Guid.NewGuid(),
                 SupplierId = supplier.Id,
+                ImageUrl = "/images/coast.jpg",
                 Title = "Private Chauffeur-Guide Air-Conditioned Van",
                 Category = ListingCategory.CarRental,
                 Destination = "Colombo",

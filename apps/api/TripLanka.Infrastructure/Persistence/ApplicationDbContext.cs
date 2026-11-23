@@ -29,6 +29,7 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser<Guid>, Identi
         builder.Entity<TripDraft>().HasIndex(t => t.ReferenceCode).IsUnique();
         builder.Entity<Booking>().HasIndex(b => b.BookingReference).IsUnique();
         builder.Entity<Voucher>().HasIndex(v => v.VoucherCode).IsUnique();
+        builder.Entity<Listing>().Property(l => l.Description).HasMaxLength(2000);
 
         // Guard against duplicate payment gateway callbacks
         builder.Entity<PaymentLedger>()

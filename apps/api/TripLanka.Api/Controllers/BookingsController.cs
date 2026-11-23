@@ -205,6 +205,8 @@ public class BookingsController : ControllerBase
                     item?.Listing?.Title ?? item?.CustomTitle ?? "Confirmed Service",
                     item?.Listing?.Destination ?? "Sri Lanka",
                     item?.ServiceDate ?? DateOnly.FromDateTime(DateTime.UtcNow),
+                    item?.Quantity ?? 1,
+                    item?.SupplierStatus.ToString() ?? "Confirmed",
                     v.SupplierConfirmationRef,
                     v.IssuedAtUtc
                 );
@@ -223,7 +225,13 @@ public class BookingsController : ControllerBase
             Math.Max(0, booking.TotalAmountUsd - booking.PaidAmountUsd),
             booking.Currency,
             payments,
-            vouchers
+            vouchers,
+            booking.TripDraft.LeadFullName,
+            booking.TripDraft.LeadEmail,
+            booking.TripDraft.LeadPhone,
+            booking.TripDraft.DestinationsCsv,
+            booking.TripDraft.Nights,
+            booking.TripDraft.Adults
         );
     }
 }

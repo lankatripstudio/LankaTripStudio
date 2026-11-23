@@ -107,6 +107,7 @@ public class SupplierPortalController : ControllerBase
             .Select(l => new PartnerListingDto(
                 l.Id,
                 l.Title,
+                l.Description,
                 l.Category.ToString(),
                 l.Destination,
                 l.StarRating,
@@ -115,7 +116,8 @@ public class SupplierPortalController : ControllerBase
                 l.RequiresManualCheck,
                 l.AllowsDeposit,
                 l.CancellationPolicyText,
-                l.IsPublished
+                l.IsPublished,
+                l.ImageUrl
             ))
             .ToList();
 
@@ -133,6 +135,12 @@ public class SupplierPortalController : ControllerBase
         if (supplier is null)
             return BadRequest(new { message = "Complete your supplier profile before adding listings." });
 
+        if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 2000)
+            return BadRequest(new { message = "Description is required and must be 2000 characters or fewer." });
+
+        if (!IsSupportedImageUrl(request.ImageUrl))
+            return BadRequest(new { message = "A valid HTTPS image URL or local /images/ path is required." });
+
         var category = Enum.TryParse<ListingCategory>(request.Category, ignoreCase: true, out var parsedCat)
             ? parsedCat
             : supplier.PrimaryCategory;
@@ -141,7 +149,9 @@ public class SupplierPortalController : ControllerBase
         {
             Id = Guid.NewGuid(),
             SupplierId = supplier.Id,
+            ImageUrl = request.ImageUrl.Trim(),
             Title = request.Title.Trim(),
+            Description = request.Description.Trim(),
             Category = category,
             Destination = request.Destination.Trim(),
             StarRating = request.StarRating,
@@ -160,6 +170,7 @@ public class SupplierPortalController : ControllerBase
         return Ok(new PartnerListingDto(
             listing.Id,
             listing.Title,
+            listing.Description,
             listing.Category.ToString(),
             listing.Destination,
             listing.StarRating,
@@ -168,7 +179,8 @@ public class SupplierPortalController : ControllerBase
             listing.RequiresManualCheck,
             listing.AllowsDeposit,
             listing.CancellationPolicyText,
-            listing.IsPublished
+            listing.IsPublished,
+            listing.ImageUrl
         ));
     }
 
@@ -250,6 +262,18 @@ public class SupplierPortalController : ControllerBase
 
         await _dbContext.SaveChangesAsync();
         return Ok(new { message = $"Item updated to {status}." });
+    }
+
+    private static bool IsSupportedImageUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 2048)
+            return false;
+
+        if (value.StartsWith("/images/", StringComparison.Ordinal))
+            return !value.Contains("..", StringComparison.Ordinal);
+
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttps;
     }
 
     private static SupplierProfileResponse MapProfile(Supplier s) => new(
