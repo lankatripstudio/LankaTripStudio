@@ -30,8 +30,10 @@ public class Supplier : BaseEntity
 public class Listing : BaseEntity
 {
     public Guid SupplierId { get; set; }
+    public string ImageUrl { get; set; } = string.Empty;
     public Supplier Supplier { get; set; } = null!;
     public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
     public ListingCategory Category { get; set; }
     public string Destination { get; set; } = string.Empty; // e.g., Ella, Kandy, Sigiriya
     public int? StarRating { get; set; }

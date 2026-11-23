@@ -1,135 +1,148 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { fetchTripDraft, GUEST_DRAFT_KEY } from "@/lib/planningApi";
 
 export function Navbar() {
-  const { user, isLoading, logout } = useAuth();
-  const primaryRole = user?.roles?.[0] ?? "Traveler";
+  const pathname = usePathname();
+  const { user, logout } = useAuth();
+  const [basketCount, setBasketCount] = useState(0);
+
+  // Hide top traveler bar on dark-rail workspace routes
+  const isWorkspaceRoute =
+    pathname?.startsWith("/partner") ||
+    pathname?.startsWith("/admin") ||
+    pathname?.startsWith("/finance");
+
+  useEffect(() => {
+    async function loadCount() {
+      const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
+      if (!draftId) {
+        setBasketCount(0);
+        return;
+      }
+      try {
+        const draft = await fetchTripDraft(draftId);
+        setBasketCount(draft?.items.length ?? 0);
+      } catch {
+        setBasketCount(0);
+      }
+    }
+    loadCount();
+  }, [pathname]);
+
+  if (isWorkspaceRoute) return null;
+
+  const navLinkClass = (href: string) =>
+    `text-xs font-semibold transition ${
+      pathname === href
+        ? "text-[#f6ff52]"
+        : "text-[#d8e3e2]/85 hover:text-[#b6fce1]"
+    }`;
+
+  // Resolve a single primary workspace link per role (no multi-pill clutter for Admin)
+  const primaryWorkspace = user?.roles.includes("Admin")
+    ? { href: "/admin", label: "Admin Console", accent: true }
+    : user?.roles.includes("Finance")
+      ? { href: "/finance", label: "Finance Console", accent: false }
+      : user?.roles.includes("Planner")
+        ? { href: "/partner/planner", label: "Planner Desk", accent: false }
+        : user?.roles.includes("Agency")
+          ? { href: "/partner/agency", label: "Agency Portal", accent: false }
+          : user?.roles.includes("Supplier")
+            ? { href: "/partner/supplier", label: "Supplier Portal", accent: false }
+            : null;
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#d8e3e2]/15 bg-[#0c0f12] text-[#d8e3e2]">
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0c0f12] text-[#d8e3e2]">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Brand Logo & Wordmark */}
-        <Link href="/" className="flex items-center gap-3">
-          <Image
-            src="/images/logo.jpeg"
-            alt="Lanka Trip Studio"
-            width={36}
-            height={36}
-            className="rounded-lg object-cover"
-          />
-          <span className="text-base font-bold tracking-tight text-white">
-            Lanka Trip <span className="text-[#b6fce1]">Studio</span>
+        {/* Brand Mark */}
+        <Link href="/" className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f6ff52] text-xs font-black text-[#0c0f12]">
+            LT
           </span>
+          <div className="leading-none">
+            <span className="block text-xs font-extrabold tracking-widest text-white uppercase">
+              Lanka Trip
+            </span>
+            <span className="block text-[10px] font-semibold tracking-widest text-[#b6fce1] uppercase">
+              Studio
+            </span>
+          </div>
         </Link>
 
-        {/* Primary Navigation Links */}
-        <nav className="hidden items-center gap-6 text-sm font-medium md:flex">
-          <Link
-            href="/explore"
-            className="text-[#d8e3e2]/80 transition hover:text-[#b6fce1]"
-          >
-            Explore Sri Lanka
+        {/* Primary Traveler Navigation */}
+        <nav className="hidden items-center gap-7 md:flex">
+          <Link href="/explore" className={navLinkClass("/explore")}>
+            Explore
           </Link>
-          <Link
-            href="/plan"
-            className="text-[#d8e3e2]/80 transition hover:text-[#b6fce1]"
-          >
-            Trip Planner
+          <Link href="/plan" className={navLinkClass("/plan")}>
+            Plan
           </Link>
-          <Link className="text-[#d8e3e2]/80 transition hover:text-[#b6fce1]" 
-            href="/bookings"
-            > 
-            My Bookings
+          <Link href="/bookings" className={navLinkClass("/bookings")}>
+            My trips
+          </Link>
+          <Link href="/#how-it-works" className={navLinkClass("/#how-it-works")}>
+            Help
           </Link>
 
-          {user?.roles.some((r) => r === "Supplier" || r === "Admin") && (
-          <Link
-            href="/partner/supplier"
-            className="text-[#b6fce1] transition hover:text-[#f6ff52]"
-          >
-            Supplier Portal
-          </Link>
+          {primaryWorkspace && (
+            <Link
+              href={primaryWorkspace.href}
+              className={`rounded-full bg-[#1c242b] px-3.5 py-1.5 text-[11px] font-bold transition ${
+                primaryWorkspace.accent
+                  ? "text-[#f6ff52] hover:bg-[#2c3843]"
+                  : "text-[#b6fce1] hover:text-[#f6ff52]"
+              }`}
+            >
+              {primaryWorkspace.label}
+            </Link>
           )}
-
-          {user?.roles.some((r) => r === "Planner" || r === "Agency" || r === "Admin") && (
-          <Link
-            href="/partner/planner"
-            className="text-[#b6fce1] transition hover:text-[#f6ff52]"
-          >
-          Planner Workbench
-          </Link>
-          )}
-
-          {user?.roles.includes("Admin") && (
-  <Link
-    href="/admin"
-    className="text-[#b6fce1] transition hover:text-[#f6ff52]"
-  >
-    Admin Ops
-  </Link>
-)}
-{user?.roles.some((r) => r === "Finance" || r === "Admin") && (
-  <Link
-    href="/finance"
-    className="text-[#b6fce1] transition hover:text-[#f6ff52]"
-  >
-    Finance
-  </Link>
-)}  
         </nav>
 
-        {/* Right Controls: Trip Basket + Auth State */}
+        {/* Right Actions: Trip Basket + Auth */}
         <div className="flex items-center gap-3">
           <Link
             href="/basket"
-            className="rounded-lg bg-[#f6ff52] px-3.5 py-2 text-xs font-bold text-[#0c0f12] transition hover:brightness-95"
+            className="rounded-full bg-[#f6ff52] px-4 py-1.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95"
           >
-            Trip basket
+            Trip basket{basketCount > 0 ? ` • ${basketCount}` : ""}
           </Link>
 
-          {!isLoading && (
-            <>
-              {user ? (
-                <div className="flex items-center gap-2.5 border-l border-[#d8e3e2]/15 pl-3">
-                  <span className="rounded-full bg-[#b6fce1] px-2.5 py-0.5 text-xs font-bold text-[#0c0f12]">
-                    {primaryRole}
-                  </span>
-                  <span className="hidden max-w-[160px] truncate text-xs text-[#d8e3e2]/90 sm:inline">
-                    {user.email}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={logout}
-                    className="rounded-lg border border-[#d8e3e2]/25 px-3 py-1.5 text-xs font-medium text-[#d8e3e2] transition hover:border-[#b6fce1] hover:text-[#b6fce1]"
-                  >
-                    Sign out
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 border-l border-[#d8e3e2]/15 pl-3">
-                  <Link
-                    href="/login"
-                    className="rounded-lg px-3 py-1.5 text-xs font-medium text-[#d8e3e2] transition hover:text-[#b6fce1]"
-                  >
-                    Sign in
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="rounded-lg bg-[#b6fce1] px-3 py-1.5 text-xs font-bold text-[#0c0f12] transition hover:brightness-95"
-                  >
-                    Get started
-                  </Link>
-                </div>
-              )}
-            </>
+          {user ? (
+            <div className="flex items-center gap-2.5">
+              <span className="hidden rounded-full bg-[#b6fce1]/15 px-2.5 py-1 text-[11px] font-bold text-[#b6fce1] sm:inline-block">
+                {user.roles[0]}
+              </span>
+              <button
+                type="button"
+                onClick={logout}
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-[#d8e3e2] hover:bg-white/10"
+              >
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Link
+                href="/login"
+                className="px-2.5 py-1.5 text-xs font-semibold text-[#d8e3e2] hover:text-white"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/register"
+                className="rounded-lg border border-[#b6fce1]/40 px-3 py-1.5 text-xs font-bold text-[#b6fce1] hover:bg-[#b6fce1]/10"
+              >
+                Join
+              </Link>
+            </div>
           )}
         </div>
       </div>
     </header>
   );
 }
-
-export default Navbar;

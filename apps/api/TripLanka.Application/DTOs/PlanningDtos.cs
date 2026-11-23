@@ -3,6 +3,7 @@ namespace TripLanka.Application.DTOs;
 public record ListingSummaryDto(
     Guid Id,
     string Title,
+    string Description,
     string Destination,
     string Category,
     int? StarRating,
@@ -11,7 +12,9 @@ public record ListingSummaryDto(
     bool AllowsDeposit,
     string CancellationPolicyText,
     string SupplierName,
-    bool IsVerifiedSupplier
+    bool IsVerifiedSupplier,
+    bool RequiresManualCheck,
+    string ImageUrl
 );
 
 public record CreateTripDraftRequest(
@@ -72,5 +75,7 @@ public record TripDraftResponse(
     string SelectedPath,
     string Status,
     decimal EstimatedTotalUsd,
-    List<ItineraryItemDto> Items
+    List<ItineraryItemDto> Items,
+    string InterestsJson,
+    string? SpecialRequests
 );

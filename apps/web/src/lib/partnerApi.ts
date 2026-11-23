@@ -31,6 +31,7 @@ export interface UpsertSupplierProfilePayload {
 export interface PartnerListing {
   id: string;
   title: string;
+  description: string;
   category: string;
   destination: string;
   starRating: number | null;
@@ -40,10 +41,12 @@ export interface PartnerListing {
   allowsDeposit: boolean;
   cancellationPolicyText: string;
   isPublished: boolean;
+  imageUrl: string;
 }
 
 export interface CreatePartnerListingPayload {
   title: string;
+  description: string;
   category: string;
   destination: string;
   starRating: number | null;
@@ -53,6 +56,7 @@ export interface CreatePartnerListingPayload {
   allowsDeposit: boolean;
   cancellationPolicyText: string;
   freeCancellationDaysBefore: number | null;
+  imageUrl: string;
 }
 
 export interface SupplierAvailabilityRequest {

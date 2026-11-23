@@ -29,6 +29,7 @@ public record SupplierProfileResponse(
 
 public record CreatePartnerListingRequest(
     string Title,
+    string Description,
     string Category,
     string Destination,
     int? StarRating,
@@ -37,12 +38,14 @@ public record CreatePartnerListingRequest(
     bool RequiresManualCheck,
     bool AllowsDeposit,
     string CancellationPolicyText,
-    int? FreeCancellationDaysBefore
+    int? FreeCancellationDaysBefore,
+    string ImageUrl
 );
 
 public record PartnerListingDto(
     Guid Id,
     string Title,
+    string Description,
     string Category,
     string Destination,
     int? StarRating,
@@ -51,7 +54,8 @@ public record PartnerListingDto(
     bool RequiresManualCheck,
     bool AllowsDeposit,
     string CancellationPolicyText,
-    bool IsPublished
+    bool IsPublished,
+    string ImageUrl
 );
 
 public record SupplierAvailabilityRequestDto(
