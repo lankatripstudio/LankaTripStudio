@@ -16,11 +16,7 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700", "800"],
 });
 
-export const metadata: Metadata = {
-  title: "Lanka Trip Studio — Curated Sri Lanka Itineraries & Bookings",
-  description:
-    "Plan, customize, and book verified Sri Lanka stays, safaris, scenic trains, and local experiences.",
-};
+
 
 export default function RootLayout({
   children,
@@ -40,3 +36,12 @@ export default function RootLayout({
     </html>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Lanka Trip Studio — Curated Sri Lanka",
+  description: "Stays, food, adventures, shows and transport in one plan.",
+  icons: {
+    icon: "/images/logo.jpeg",
+    apple: "/images/logo.jpeg",
+  },
+};

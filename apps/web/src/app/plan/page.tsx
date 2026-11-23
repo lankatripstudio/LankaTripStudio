@@ -134,6 +134,8 @@ function TripPlannerContent() {
             localStorage.removeItem(GUEST_DRAFT_KEY);
           }
         }
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Could not load trip planner.");
       } finally {
         setLoading(false);
       }

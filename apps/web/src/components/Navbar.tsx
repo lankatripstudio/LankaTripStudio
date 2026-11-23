@@ -61,9 +61,11 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Brand Mark */}
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f6ff52] text-xs font-black text-[#0c0f12]">
-            LT
-          </span>
+          <img
+            src="/images/logo.jpeg"
+            alt="Lanka Trip Studio"
+            className="h-9 w-9 rounded-lg object-contain"
+          />
           <div className="leading-none">
             <span className="block text-xs font-extrabold tracking-widest text-white uppercase">
               Lanka Trip

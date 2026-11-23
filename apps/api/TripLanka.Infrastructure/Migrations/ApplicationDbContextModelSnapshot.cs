@@ -410,6 +410,10 @@ namespace TripLanka.Infrastructure.Migrations
                     b.Property<int?>("FreeCancellationDaysBefore")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
 
