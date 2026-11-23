@@ -72,6 +72,24 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <p className="text-xs font-extrabold tracking-widest text-[#123a4a] uppercase">Your journey, your choice</p>
+        <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Choose how you wish to travel</h2>
+        <div className="mt-6 grid gap-5 md:grid-cols-3">
+          {[
+            { title: "Model A — Travel Agency", description: "Plan your trip through a verified Sri Lankan travel agency (ready-made packages or custom interest-based plans).", href: "/agencies", action: "Explore agencies" },
+            { title: "Model B — Plan with Lanka Trip Studio", description: "Build your own complete day-by-day Sri Lankan itinerary under the guidance of Lanka Trip Studio and book every stop.", href: "/plan?model=B", action: "Build my itinerary" },
+            { title: "Model C — Book Specific Locations Only", description: "Browse and book individual places directly—hotels, restaurants, night clubs, pubs, adventures, and transport.", href: "/explore?model=C", action: "Browse locations" },
+          ].map((model) => (
+            <Link key={model.href} href={model.href} className="flex flex-col rounded-3xl border border-[#123a4a]/15 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+              <h3 className="font-editorial text-xl font-bold text-[#0c0f12]">{model.title}</h3>
+              <p className="mt-3 flex-1 text-sm leading-relaxed text-[#123a4a]">{model.description}</p>
+              <span className="mt-6 self-start rounded-full bg-[#f6ff52] px-5 py-2 text-xs font-extrabold text-[#0c0f12]">{model.action} →</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* MINT EXPLORE STRIP */}
       <div className="border-y border-[#123a4a]/10 bg-[#b6fce1]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2.5 px-4 py-3.5 sm:px-6 lg:px-8">

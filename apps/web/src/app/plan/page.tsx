@@ -49,12 +49,13 @@ const PACE_OPTIONS = [
   { id: "FullDays", label: "Full days", sub: "See as much as possible" },
 ];
 
-const CALL_SLOTS = ["09:30", "11:00", "13:30", "14:00", "15:30", "16:00"];
-
 function TripPlannerContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const [model, setModel] = useState<"A" | "B">(searchParams.get("model") === "A" ? "A" : "B");
+  const agencyId = searchParams.get("agencyId");
+  const agencyName = searchParams.get("agencyName");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [viewMode, setViewMode] = useState<"itinerary" | "map">("itinerary");
@@ -96,14 +97,8 @@ function TripPlannerContent() {
   const [specialNotes, setSpecialNotes] = useState("");
   const [selectedDay, setSelectedDay] = useState(1);
 
-  // Step 3: 3 Ways to Book (Planner Call / Agency Modal State)
-  const [supportModal, setSupportModal] = useState<"planner" | "agency" | null>(
-    searchParams.get("path") === "Planner" ? "planner" : null
-  );
-  const [selectedSlot, setSelectedSlot] = useState("11:00");
-  const [agencyNote, setAgencyNote] = useState("");
-
   useEffect(() => {
+    setModel(searchParams.get("model") === "A" ? "A" : "B");
     async function init() {
       try {
         const [listings, existingId] = await Promise.all([
@@ -114,7 +109,8 @@ function TripPlannerContent() {
 
         if (existingId) {
           const loaded = await fetchTripDraft(existingId);
-          if (loaded) {
+          const requestedPath = searchParams.get("model") === "A" ? "PartnerAgency" : "InHousePlanner";
+          if (loaded && loaded.selectedPath === requestedPath) {
             setDraft(loaded);
             const parts = loaded.destinationsCsv
               .split(",")
@@ -131,7 +127,7 @@ function TripPlannerContent() {
             if (loaded.leadPhone) setLeadPhone(loaded.leadPhone);
             if (loaded.items.length > 0) setStep(3);
           } else {
-            localStorage.removeItem(GUEST_DRAFT_KEY);
+            setDraft(null);
           }
         }
       } catch (err: unknown) {
@@ -141,7 +137,7 @@ function TripPlannerContent() {
       }
     }
     init();
-  }, []);
+  }, [searchParams]);
 
   const toggleDestination = (place: string) => {
     setSelectedDestinations((prev) =>
@@ -160,9 +156,30 @@ function TripPlannerContent() {
   };
 
   const destinationsCsv = selectedDestinations.join(", ");
+  const selectedPath = model === "A" ? "PartnerAgency" : "InHousePlanner";
+  const agencyBrief = model === "A" && agencyId
+    ? `AgencyGuided custom plan. Agency: ${agencyName ?? "Selected agency"} (${agencyId}). ${specialNotes}`
+    : specialNotes;
+
+  const itineraryDays = Array.from({ length: Math.max(1, nights) }, (_, index) => {
+    const destination = selectedDestinations[index % selectedDestinations.length] ?? "Sri Lanka";
+    const matches = catalog.filter((listing) => listing.destination.toLowerCase() === destination.toLowerCase());
+    return {
+      day: index + 1,
+      destination,
+      stay: matches.find((listing) => listing.category === "Stay"),
+      meal: matches.find((listing) => listing.category === "Restaurant"),
+      activity: matches.find((listing) => ["Activity", "ShowOrEvent", "ClubOrPub"].includes(listing.category)),
+      transport: matches.find((listing) => ["LocalTransport", "CarRental"].includes(listing.category)),
+    };
+  });
 
   const handleSaveBasicsAndContinue = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (model === "A" && !agencyId) {
+      setError("Choose a verified travel agency before starting an agency-guided plan.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -180,8 +197,8 @@ function TripPlannerContent() {
           children,
           pace,
           interestsJson: JSON.stringify(interests),
-          specialRequests: specialNotes || undefined,
-          selectedPath: "SelfService",
+          specialRequests: agencyBrief || undefined,
+          selectedPath,
         });
         localStorage.setItem(GUEST_DRAFT_KEY, created.id);
         setDraft(created);
@@ -194,7 +211,11 @@ function TripPlannerContent() {
     }
   };
 
-  const handleAddCatalogItem = async (listing: ListingSummary) => {
+  const handleAddCatalogItem = async (listing: ListingSummary, day = selectedDay) => {
+    if (model === "A" && !agencyId) {
+      setError("Choose a verified travel agency before adding locations.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -213,14 +234,14 @@ function TripPlannerContent() {
           children,
           pace,
           interestsJson: JSON.stringify(interests),
-          specialRequests: specialNotes || undefined,
-          selectedPath: "SelfService",
+          specialRequests: agencyBrief || undefined,
+          selectedPath,
         });
         localStorage.setItem(GUEST_DRAFT_KEY, currentDraft.id);
       }
 
       const baseDate = startDate ? new Date(startDate) : new Date();
-      baseDate.setDate(baseDate.getDate() + (selectedDay - 1));
+      baseDate.setDate(baseDate.getDate() + (day - 1));
       const serviceDate = baseDate.toISOString().split("T")[0];
 
       const qty =
@@ -233,13 +254,13 @@ function TripPlannerContent() {
       const updated = await addItineraryItem(
         currentDraft.id,
         listing.id,
-        selectedDay,
+        day,
         qty,
         serviceDate
       );
 
       setDraft(updated);
-      setToast(`Added "${listing.title}" to Day ${selectedDay}.`);
+      setToast(`Added "${listing.title}" to Day ${day}.`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not add item.");
     } finally {
@@ -332,6 +353,25 @@ function TripPlannerContent() {
       </section>
 
       <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+        <section className="mb-8 rounded-3xl bg-[#0c0f12] p-6 text-white">
+          <h2 className="font-editorial text-2xl font-bold">Choose your planning model</h2>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {(["A", "B"] as const).map((choice) => (
+              <button key={choice} type="button" onClick={() => {
+                if (choice !== model) {
+                  setModel(choice);
+                  setDraft(null);
+                  setStep(1);
+                  router.replace(choice === "A" && agencyId ? `/plan?model=A&agencyId=${encodeURIComponent(agencyId)}&agencyName=${encodeURIComponent(agencyName ?? "")}` : `/plan?model=${choice}`);
+                }
+              }} className={`rounded-full px-5 py-2.5 text-xs font-extrabold ${model === choice ? "bg-[#f6ff52] text-[#0c0f12]" : "border border-white/30 text-white"}`}>
+                {choice === "A" ? "Model A · Sri Lankan Travel Agency" : "Model B · Plan Yourself with Lanka Trip Studio"}
+              </button>
+            ))}
+          </div>
+          {model === "A" && <p className="mt-4 text-xs text-[#b6fce1]">{agencyName ? `Planning with ${agencyName}.` : "Choose a verified agency to guide your custom trip."} <Link href="/agencies" className="underline">View agencies</Link></p>}
+          <p className="mt-4 text-xs text-[#d8e3e2]">Only booking a single hotel or venue? <Link href="/explore?model=C" className="font-bold text-[#b6fce1] underline">Browse individual locations</Link>.</p>
+        </section>
         {error && (
           <div className="mb-5 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800">
             {error}
@@ -805,6 +845,35 @@ function TripPlannerContent() {
         {/* ========================================================= */}
         {step === 3 && (
           <div className="space-y-10">
+            <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-extrabold tracking-widest text-[#123a4a] uppercase">{model === "A" ? "Agency guided route" : "Model B · Complete travel itinerary"}</p>
+                  <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Your day-by-day route</h2>
+                  <p className="mt-2 text-xs text-[#46636c]">Choose bookable stays, meals, experiences and transport for each destination. Prices and availability are checked in the basket.</p>
+                </div>
+                <Link href="/plan/summary" className="rounded-full border border-[#123a4a]/20 px-5 py-2.5 text-xs font-extrabold text-[#0c0f12]">View saved trip summary →</Link>
+              </div>
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                {itineraryDays.map(({ day, destination, stay, meal, activity, transport }) => (
+                  <article key={day} className="rounded-2xl border border-[#123a4a]/15 bg-[#d8e3e2]/30 p-5">
+                    <h3 className="font-editorial text-xl font-bold text-[#0c0f12]">Day {day} · {destination}</h3>
+                    <p className="mt-1 text-xs text-[#46636c]">Destination stop {day} of {nights}</p>
+                    <div className="mt-4 space-y-3">
+                      {([ ["Stay", stay], ["Meal", meal], ["Activity", activity], ["Transport", transport] ] as const).map(([label, listing]) => (
+                        <div key={label} className="rounded-xl bg-white p-3">
+                          <p className="text-[10px] font-extrabold tracking-wider text-[#123a4a] uppercase">{label}</p>
+                          {listing ? <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                            <div><p className="text-xs font-bold text-[#0c0f12]">{listing.title}</p><p className="text-[11px] text-[#46636c]">{listing.destination} · ${listing.basePriceUsd} / {listing.pricingUnit}</p></div>
+                            <button type="button" disabled={saving} onClick={() => handleAddCatalogItem(listing, day)} className="rounded-full bg-[#f6ff52] px-3 py-2 text-[11px] font-extrabold text-[#0c0f12] disabled:opacity-50">Add to Trip Basket / Book Location</button>
+                          </div> : <p className="mt-1 text-xs text-[#46636c]">No bookable {label.toLowerCase()} listed in {destination} yet.</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
               {/* Left: Itinerary / OpenStreetMap Toggle Card */}
               <div className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8 lg:col-span-8">
@@ -989,195 +1058,21 @@ function TripPlannerContent() {
             </div>
 
             {/* ========================================================= */}
-            {/* 07 / THREE WAYS TO BOOK (SELF-SERVICE / PLANNER / AGENCY) */}
-            {/* ========================================================= */}
             <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
-              <span className="inline-block rounded-full bg-[#b6fce1] px-3 py-1 text-[11px] font-extrabold text-[#0c0f12]">
-                Your plan is ready to move forward
-              </span>
-              <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">
-                How would you like to travel?
-              </h2>
-              <p className="mt-1 text-xs text-[#46636c]">
-                Your dates, budget and itinerary stay with you whichever path you
-                choose.
-              </p>
-
-              <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
-                {/* Option 01: Self-Service */}
-                <div className="flex flex-col justify-between rounded-2xl border border-[#123a4a]/15 p-6">
-                  <div>
-                    <span className="text-[10px] font-extrabold tracking-widest text-[#46636c] uppercase">
-                      Option 01 • Self Service
-                    </span>
-                    <h3 className="font-editorial mt-2 text-xl font-bold text-[#0c0f12]">
-                      I’ll plan it myself.
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#46636c]">
-                      Browse, compare and book stays, meals, activities and
-                      transport directly in one trip basket.
-                    </p>
-                    <ul className="mt-4 space-y-1.5 text-xs text-[#123a4a]">
-                      <li>✓ See each supplier’s price and policy</li>
-                      <li>✓ Keep one trip basket and one total</li>
-                      <li>✓ Pay securely; get vouchers after confirmation</li>
-                    </ul>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => router.push("/basket")}
-                    className="mt-6 w-full rounded-full bg-[#f6ff52] py-3 text-xs font-extrabold text-[#0c0f12]"
-                  >
-                    Continue to booking →
-                  </button>
+              <h2 className="font-editorial text-3xl font-bold text-[#0c0f12]">Choose how to continue</h2>
+              <div className="mt-5 grid gap-4 md:grid-cols-2">
+                <div className={`rounded-2xl border p-6 ${model === "A" ? "border-[#0c0f12] bg-[#b6fce1]/30" : "border-[#123a4a]/15"}`}>
+                  <h3 className="font-editorial text-xl font-bold">Model A · Sri Lankan Travel Agency</h3>
+                  <p className="mt-2 text-xs text-[#123a4a]">Plan with a verified agency using your interests and route.</p>
+                  <Link href="/agencies" className="mt-5 inline-block rounded-full bg-[#0c0f12] px-5 py-2.5 text-xs font-extrabold text-[#f6ff52]">Choose an agency →</Link>
                 </div>
-
-                {/* Option 02: Our Trip Planner */}
-                <div className="flex flex-col justify-between rounded-2xl border border-[#123a4a]/15 p-6">
-                  <div>
-                    <span className="text-[10px] font-extrabold tracking-widest text-[#46636c] uppercase">
-                      Option 02 • Our Trip Planner
-                    </span>
-                    <h3 className="font-editorial mt-2 text-xl font-bold text-[#0c0f12]">
-                      Plan it with us.
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#46636c]">
-                      Meet a local Sri Lanka planner online for a free
-                      15-minute call. Shape the route together and confirm
-                      suppliers.
-                    </p>
-                    <ul className="mt-4 space-y-1.5 text-xs text-[#123a4a]">
-                      <li>✓ Free 15-minute consultation</li>
-                      <li>✓ Live itinerary and basket building</li>
-                      <li>✓ Supplier checks before your quote</li>
-                    </ul>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSupportModal("planner")}
-                    className="mt-6 w-full rounded-full border border-[#0c0f12] bg-white py-3 text-xs font-extrabold text-[#0c0f12] hover:bg-[#0c0f12] hover:text-white"
-                  >
-                    Choose a call time
-                  </button>
-                </div>
-
-                {/* Option 03: Verified Agency */}
-                <div className="flex flex-col justify-between rounded-2xl border border-[#123a4a]/15 p-6">
-                  <div>
-                    <span className="text-[10px] font-extrabold tracking-widest text-[#46636c] uppercase">
-                      Option 03 • Verified Agency
-                    </span>
-                    <h3 className="font-editorial mt-2 text-xl font-bold text-[#0c0f12]">
-                      Have a local agency manage it.
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#46636c]">
-                      A verified SLTDA partner plans and runs your trip,
-                      including private chauffeur-guide options.
-                    </p>
-                    <ul className="mt-4 space-y-1.5 text-xs text-[#123a4a]">
-                      <li>✓ Matched to your region and travel style</li>
-                      <li>✓ Online meeting with the agency</li>
-                      <li>✓ Pay the disclosed deposit on platform</li>
-                    </ul>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSupportModal("agency")}
-                    className="mt-6 w-full rounded-full border border-[#0c0f12] bg-white py-3 text-xs font-extrabold text-[#0c0f12] hover:bg-[#0c0f12] hover:text-white"
-                  >
-                    Request an agency
-                  </button>
+                <div className={`rounded-2xl border p-6 ${model === "B" ? "border-[#0c0f12] bg-[#b6fce1]/30" : "border-[#123a4a]/15"}`}>
+                  <h3 className="font-editorial text-xl font-bold">Model B · Lanka Trip Studio</h3>
+                  <p className="mt-2 text-xs text-[#123a4a]">Book each stop from your complete day-by-day route.</p>
+                  <button type="button" onClick={() => router.push("/basket")} className="mt-5 rounded-full bg-[#f6ff52] px-5 py-2.5 text-xs font-extrabold text-[#0c0f12]">Review Trip Basket →</button>
                 </div>
               </div>
-
-              {/* Inline Planner Call / Agency Request Panel */}
-              {supportModal === "planner" && (
-                <div className="mt-6 rounded-2xl bg-[#0c0f12] p-6 text-white">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-editorial text-xl font-bold text-[#f6ff52]">
-                      Book your free 15-min planning call (Sri Lanka UTC+5:30)
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => setSupportModal(null)}
-                      className="text-xs text-[#d8e3e2]/70 hover:text-white"
-                    >
-                      Close ✕
-                    </button>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {CALL_SLOTS.map((slot) => (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => setSelectedSlot(slot)}
-                        className={`rounded-full px-4 py-2 text-xs font-bold ${
-                          selectedSlot === slot
-                            ? "bg-[#f6ff52] text-[#0c0f12]"
-                            : "bg-[#1c242b] text-[#d8e3e2]"
-                        }`}
-                      >
-                        {slot} UTC+5:30
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setToast(
-                        `Free 15-min planner call confirmed for ${selectedSlot} UTC+5:30. Your draft ${
-                          draft?.referenceCode ?? ""
-                        } is queued for our planner team.`
-                      );
-                      setSupportModal(null);
-                    }}
-                    className="mt-4 rounded-full bg-[#b6fce1] px-6 py-2.5 text-xs font-extrabold text-[#0c0f12]"
-                  >
-                    Confirm free call
-                  </button>
-                </div>
-              )}
-
-              {supportModal === "agency" && (
-                <div className="mt-6 rounded-2xl bg-[#0c0f12] p-6 text-white">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-editorial text-xl font-bold text-[#f6ff52]">
-                      Request a verified SLTDA partner agency
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => setSupportModal(null)}
-                      className="text-xs text-[#d8e3e2]/70 hover:text-white"
-                    >
-                      Close ✕
-                    </button>
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={agencyNote}
-                    onChange={(e) => setAgencyNote(e.target.value)}
-                    placeholder="Private driver + guide, family-friendly pace, boutique stays..."
-                    className="mt-3 w-full rounded-xl bg-[#1c242b] p-3 text-xs text-white placeholder-[#d8e3e2]/50"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setToast(
-                        `Agency match request submitted for ${
-                          draft?.referenceCode ?? "your trip"
-                        }. A verified Sri Lanka partner agency will send a quote.`
-                      );
-                      setSupportModal(null);
-                    }}
-                    className="mt-3 rounded-full bg-[#b6fce1] px-6 py-2.5 text-xs font-extrabold text-[#0c0f12]"
-                  >
-                    Send agency request →
-                  </button>
-                </div>
-              )}
+              <p className="mt-5 text-xs text-[#46636c]">Only need one hotel, restaurant or venue? <Link href="/explore?model=C" className="font-bold underline">Book a location directly</Link>.</p>
             </section>
           </div>
         )}

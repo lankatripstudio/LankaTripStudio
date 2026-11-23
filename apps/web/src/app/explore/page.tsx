@@ -14,13 +14,27 @@ import { getDestinationImageUrl } from "@/lib/sriLankaLocations";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 
 const FILTER_PILLS = [
-  { label: "All experiences", value: "" },
-  { label: "Stays", value: "Stay" },
-  { label: "Adventure", value: "Activity" },
-  { label: "Food", value: "Restaurant" },
-  { label: "Shows & Events", value: "ShowOrEvent" },
-  { label: "Transport", value: "CarRental" },
+  { label: "All", value: "" },
+  { label: "Hotels (Stays)", value: "Stays" },
+  { label: "Restaurants (Food)", value: "Food" },
+  { label: "Night Clubs", value: "Night Clubs" },
+  { label: "Pubs", value: "Pubs" },
+  { label: "Adventures", value: "Adventures" },
+  { label: "Shows", value: "Shows" },
+  { label: "Transport", value: "Transport" },
 ];
+
+const matchesCategory = (listing: ListingSummary, filter: string) => {
+  if (!filter) return true;
+  if (["Stays", "Stay", "Hotels"].includes(filter)) return listing.category === "Stay";
+  if (["Food", "Restaurant", "Restaurants"].includes(filter)) return listing.category === "Restaurant";
+  if (["Adventure", "Adventures", "Activity"].includes(filter)) return listing.category === "Activity";
+  if (["Shows", "ShowOrEvent"].includes(filter)) return listing.category === "ShowOrEvent";
+  if (filter === "Transport") return ["CarRental", "LocalTransport"].includes(listing.category);
+  if (filter === "Night Clubs") return listing.category === "ClubOrPub" && !/\bpub\b/i.test(`${listing.title} ${listing.description}`);
+  if (filter === "Pubs") return listing.category === "ClubOrPub" && /\bpub\b/i.test(`${listing.title} ${listing.description}`);
+  return listing.category === filter;
+};
 
 function ExploreContent() {
   const router = useRouter();
@@ -38,23 +52,21 @@ function ExploreContent() {
   const [showMap, setShowMap] = useState(false);
   const [loading, setLoading] = useState(true);
   const [addingId, setAddingId] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState(2);
-  const [dayNumber, setDayNumber] = useState(1);
-  const [toast, setToast] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState(1);
   const [addError, setAddError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     fetchListings({
       destination: destination || undefined,
-      category: category || undefined,
       q: searchText || undefined,
     })
       .then((data) => {
         if (!active) return;
-        setListings(data);
+        const filtered = data.filter((item) => matchesCategory(item, category));
+        setListings(filtered);
         setSelectedListing((current) =>
-          data.find((item) => item.id === current?.id) ?? data[0] ?? null
+          filtered.find((item) => item.id === current?.id) ?? filtered[0] ?? null
         );
       })
       .catch(() => {
@@ -73,13 +85,12 @@ function ExploreContent() {
 
   const handleAddToTrip = async (listing: ListingSummary) => {
     setAddingId(listing.id);
-    setToast(null);
     setAddError(null);
     try {
       const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
       let draft = draftId ? await fetchTripDraft(draftId) : null;
 
-      if (!draft) {
+      if (!draft || draft.selectedPath !== "SelfService" || draft.nights !== 1) {
         draft = await createTripDraft({
           leadFullName: "Guest Traveller",
           leadEmail: "guest@lankatripstudio.lk",
@@ -87,7 +98,7 @@ function ExploreContent() {
           leadCountry: "Sri Lanka",
           destinationsCsv: listing.destination,
           startDate: null,
-          nights: 5,
+          nights: 1,
           datesFlexible: true,
           adults: 2,
           children: 0,
@@ -97,11 +108,9 @@ function ExploreContent() {
         localStorage.setItem(GUEST_DRAFT_KEY, draft.id);
       }
 
-      await addItineraryItem(draft.id, listing.id, dayNumber, quantity);
+      await addItineraryItem(draft.id, listing.id, 1, quantity);
 
-      setToast(
-        `Added "${listing.title}" (Day ${dayNumber}) to trip ${draft.referenceCode}.`
-      );
+      router.push("/basket");
     } catch (error) {
       setAddError(error instanceof Error ? error.message : "Could not add item to trip.");
     } finally {
@@ -122,8 +131,9 @@ function ExploreContent() {
             Sri Lanka • {listings.length} Experiences
           </p>
           <h1 className="font-editorial mt-2 text-3xl font-bold text-white sm:text-5xl">
-            Find your kind of island.
+            Book individual locations across Sri Lanka.
           </h1>
+          <p className="mt-3 text-sm text-[#d8e3e2]">Model C · Choose one or more places and add them directly to your Trip Basket. No multi-day itinerary needed.</p>
 
           {/* Search Bar */}
           <div className="mt-6 grid grid-cols-1 gap-2 rounded-2xl bg-white p-2 text-[#0c0f12] shadow-lg sm:grid-cols-12">
@@ -205,18 +215,6 @@ function ExploreContent() {
           </button>
         </div>
 
-        {toast && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0c0f12] px-5 py-3.5 text-xs text-[#b6fce1]">
-            <span>{toast}</span>
-            <button
-              type="button"
-              onClick={() => router.push("/basket")}
-              className="rounded-full bg-[#f6ff52] px-4 py-1.5 font-extrabold text-[#0c0f12]"
-            >
-              Open Trip Basket →
-            </button>
-          </div>
-        )}
         {addError && (
           <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-5 py-3 text-xs text-red-800">
             {addError}
@@ -242,6 +240,7 @@ function ExploreContent() {
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Cards Grid */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
+              {listings.length === 0 && <p className="rounded-2xl bg-white p-6 text-sm text-[#123a4a]">No locations match this search. Try another category or destination.</p>}
               {listings.map((item) => {
                 const isSelected = selectedListing?.id === item.id;
                 const imageUrl =
@@ -373,21 +372,8 @@ function ExploreContent() {
                     </span>
                   </div>
 
-                  {/* Day & Quantity Controls */}
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-bold text-[#46636c] uppercase">
-                        Trip Day
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={21}
-                        value={dayNumber}
-                        onChange={(e) => setDayNumber(Number(e.target.value))}
-                        className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-xs font-bold text-[#0c0f12]"
-                      />
-                    </div>
+                  {/* Quantity Control */}
+                  <div className="mt-4">
                     <div>
                       <label className="block text-[11px] font-bold text-[#46636c] uppercase">
                         Quantity ({selectedListing.pricingUnit})
@@ -419,7 +405,7 @@ function ExploreContent() {
                   >
                     {addingId === selectedListing.id
                       ? "Adding to Trip..."
-                      : "Add to trip"}
+                      : "Add to Trip Basket / Book Location"}
                   </button>
                 </div>
               ) : (
