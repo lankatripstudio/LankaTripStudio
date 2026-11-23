@@ -61,7 +61,24 @@ export function Navbar() {
           >
           Planner Workbench
           </Link>
-          )}  
+          )}
+
+          {user?.roles.includes("Admin") && (
+  <Link
+    href="/admin"
+    className="text-[#b6fce1] transition hover:text-[#f6ff52]"
+  >
+    Admin Ops
+  </Link>
+)}
+{user?.roles.some((r) => r === "Finance" || r === "Admin") && (
+  <Link
+    href="/finance"
+    className="text-[#b6fce1] transition hover:text-[#f6ff52]"
+  >
+    Finance
+  </Link>
+)}  
         </nav>
 
         {/* Right Controls: Trip Basket + Auth State */}
