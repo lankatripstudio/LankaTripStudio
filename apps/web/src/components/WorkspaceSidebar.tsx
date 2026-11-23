@@ -30,7 +30,7 @@ export function WorkspaceSidebar({
         {/* Brand Header */}
         <div className="border-b border-white/10 px-6 py-5">
           <Link href="/" className="flex items-center gap-2.5">
-            <img src="/images/logo.png" alt="Lanka Trip Studio" className="h-8 w-8 rounded-lg object-contain" />
+            <img src="/images/logo.jpeg" alt="Lanka Trip Studio" className="h-8 w-8 rounded-lg object-contain" />
             <div className="leading-none">
               <span className="block text-xs font-extrabold tracking-widest text-white uppercase">
                 Lanka Trip

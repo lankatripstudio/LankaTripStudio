@@ -98,3 +98,28 @@ public record UpdatePlannerItemRequest(
     decimal ConfirmedPriceUsd,
     string SupplierStatus
 );
+
+public record SignPartnerAgreementRequest(
+    string PartnerRole, // "Supplier" or "Agency"
+    string BusinessName,
+    string ContactEmail,
+    string SltdaLicenseNumber,
+    string SignatoryName,
+    string SignatoryTitle,
+    string SignatureDataUrl
+);
+
+public record PartnerAgreementDto(
+    Guid Id,
+    string PartnerRole,
+    string BusinessName,
+    string ContactEmail,
+    string SltdaLicenseNumber,
+    decimal CommissionRate,
+    string AgreementVersion,
+    string SignatoryName,
+    string SignatoryTitle,
+    string SignatureDataUrl,
+    DateTime SignedAtUtc,
+    bool EmailSent
+);

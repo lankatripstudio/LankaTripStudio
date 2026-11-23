@@ -12,6 +12,7 @@ import {
   fetchPlannerTrips,
   PlannerTripSummary,
 } from "@/lib/partnerApi";
+import { PartnerAgreementPanel } from "@/components/PartnerAgreementPanel";
 
 export default function AgencyPortalPage() {
   const { user, isLoading: authLoading } = useAuth();
@@ -111,6 +112,7 @@ export default function AgencyPortalPage() {
     { id: "plans", label: "Trip plans" },
     { id: "suppliers", label: "Suppliers" },
     { id: "deposits", label: "Deposits and balance" },
+    { id: "agreement", label: "Agreement" },
     { id: "reviews", label: "Reviews" },
   ];
 
@@ -138,6 +140,7 @@ export default function AgencyPortalPage() {
               {section === "suppliers" && "Suppliers confirm each trip service"}
               {section === "deposits" && "Deposits & balance milestones"}
               {section === "reviews" && "Reviews & trip feedback"}
+              {section === "agreement" && "Agency Agreement"}
             </h1>
           </div>
 
@@ -522,6 +525,13 @@ export default function AgencyPortalPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {section === "agreement" && (
+            <PartnerAgreementPanel
+                partnerRole="Agency"
+                defaultEmail={user?.email || ""}
+            />
         )}
       </main>
     </div>
