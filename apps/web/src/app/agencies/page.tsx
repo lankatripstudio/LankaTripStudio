@@ -4,15 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addItineraryItem, createTripDraft, fetchListings, GUEST_DRAFT_KEY, ListingSummary } from "@/lib/planningApi";
-
-type AgencyPackage = {
-  packageId: string;
-  title: string;
-  durationNights: number;
-  destinationsCsv: string;
-  priceFromUsd: number;
-  highlights: string;
-};
+import { AgencyPackage, fetchAgencyPackages, fetchCities, optimizeModelARoute } from "@/lib/expertApi";
 
 type Agency = {
   id: string;
@@ -21,8 +13,13 @@ type Agency = {
   sltdaLicenseNumber: string | null;
   isVerified: boolean;
   summary: string;
-  packages: AgencyPackage[];
 };
+
+const SAMPLE_PACKAGES: AgencyPackage[] = [{
+  id: "sample-culture", supplierId: "sample", title: "Culture and Hill Country",
+  durationNights: 9, destinationsCsv: "Sigiriya, Kandy, Ella", priceFromUsd: 990,
+  highlights: ["Heritage sites", "Tea country", "Scenic rail travel"],
+}];
 
 const SAMPLE_AGENCIES: Agency[] = [{
   id: "sample",
@@ -31,7 +28,6 @@ const SAMPLE_AGENCIES: Agency[] = [{
   sltdaLicenseNumber: null,
   isVerified: false,
   summary: "A preview of how verified agency packages will appear when partners are available.",
-  packages: [{ packageId: "sample-culture", title: "Culture and Hill Country", durationNights: 5, destinationsCsv: "Sigiriya, Kandy, Ella", priceFromUsd: 640, highlights: "Heritage sites, tea country and scenic rail travel" }],
 }];
 
 export default function AgenciesPage() {
@@ -41,6 +37,7 @@ export default function AgenciesPage() {
   const [sample, setSample] = useState(false);
   const [loading, setLoading] = useState(true);
   const [bookingId, setBookingId] = useState<string | null>(null);
+  const [packages, setPackages] = useState<AgencyPackage[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -69,22 +66,26 @@ export default function AgenciesPage() {
 
   const selected = agencies.find((agency) => agency.id === selectedId);
 
+  useEffect(() => {
+    if (!selectedId) return;
+    if (selectedId === "sample") return;
+    let active = true;
+    fetchAgencyPackages(selectedId)
+      .then((items) => { if (active) setPackages(items); })
+      .catch(() => { if (active) setError("Could not load this agency's packages."); });
+    return () => { active = false; };
+  }, [selectedId]);
+  const visiblePackages = selectedId === "sample" ? SAMPLE_PACKAGES : packages;
+
   const addPackage = async (agency: Agency, travelPackage: AgencyPackage) => {
-    setBookingId(travelPackage.packageId);
+    setBookingId(travelPackage.id);
     setError(null);
     try {
       const catalog = await fetchListings();
+      const cities = await fetchCities();
       const destinations = travelPackage.destinationsCsv.split(",").map((value) => value.trim()).filter(Boolean);
-      const stops: { listing: ListingSummary; day: number }[] = [];
-      Array.from({ length: travelPackage.durationNights }, (_, index) => destinations[index % destinations.length]).forEach((destination, index) => {
-        const matches = catalog.filter((listing) => listing.destination.toLowerCase() === destination.toLowerCase());
-        for (const category of ["Stay", "Restaurant", "Activity", "ShowOrEvent", "LocalTransport", "CarRental"]) {
-          const listing = matches.find((item) => item.category === category);
-          if (listing) stops.push({ listing, day: index + 1 });
-        }
-      });
-      if (stops.length === 0) throw new Error("No bookable locations are available for this package yet.");
-
+      if (destinations.length === 0 || travelPackage.durationNights < destinations.length * 3)
+        throw new Error("This package needs at least 3 nights in each destination.");
       // The draft API stores agency bookings as PartnerAgency; the selected agency is recorded in the brief.
       const draft = await createTripDraft({
         leadFullName: "Guest Traveller",
@@ -99,9 +100,28 @@ export default function AgenciesPage() {
         children: 0,
         pace: "Balanced",
         selectedPath: "PartnerAgency",
-        specialRequests: `AgencyGuided package ${travelPackage.packageId}: ${travelPackage.title}. Agency: ${agency.businessName} (${agency.id}).`,
+        specialRequests: `AgencyGuided package ${travelPackage.id}: ${travelPackage.title}. Agency: ${agency.businessName} (${agency.id}).`,
       });
       localStorage.setItem(GUEST_DRAFT_KEY, draft.id);
+      const routeCities = destinations.map((name) => cities.find((city) => city.name.toLowerCase() === name.toLowerCase()));
+      if (routeCities.some((city) => !city)) throw new Error("A package destination is not in the city catalog.");
+      const route = await optimizeModelARoute({
+        tripDraftId: draft.id,
+        agencySupplierId: agency.id,
+        destinations: routeCities.map((city, index) => ({ cityId: city!.id,
+          stayNights: index === 0 ? travelPackage.durationNights - (destinations.length - 1) * 3 : 3,
+          stayPriority: Math.max(1, 3 - index) })),
+        interests: travelPackage.highlights,
+      });
+      const stops: { listing: ListingSummary; day: number }[] = [];
+      route.days.forEach((routeDay) => {
+        const matches = catalog.filter((listing) => listing.destination.toLowerCase() === routeDay.city.toLowerCase());
+        for (const category of ["Stay", "Restaurant", "Activity", "ShowOrEvent", "LocalTransport", "CarRental"]) {
+          const listing = matches.find((item) => item.category === category);
+          if (listing) stops.push({ listing, day: routeDay.dayNumber });
+        }
+      });
+      if (stops.length === 0) throw new Error("No bookable locations are available for this package yet.");
       for (const stop of stops) {
         await addItineraryItem(draft.id, stop.listing.id, stop.day, 1);
       }
@@ -128,7 +148,7 @@ export default function AgenciesPage() {
         {error && <p role="alert" className="mb-5 rounded-2xl bg-white p-4 text-sm text-red-700">{error}</p>}
         <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
           <div className="space-y-3">
-            {agencies.map((agency) => <button key={agency.id} type="button" onClick={() => setSelectedId(agency.id)} className={`w-full rounded-2xl border p-5 text-left ${selectedId === agency.id ? "border-[#0c0f12] bg-[#b6fce1]" : "border-[#123a4a]/15 bg-white"}`}>
+            {agencies.map((agency) => <button key={agency.id} type="button" onClick={() => { if (selectedId !== agency.id) { setSelectedId(agency.id); setPackages([]); } }} className={`w-full rounded-2xl border p-5 text-left ${selectedId === agency.id ? "border-[#0c0f12] bg-[#b6fce1]" : "border-[#123a4a]/15 bg-white"}`}>
               <span className="text-xs font-extrabold">{agency.businessName}</span>
               <span className="mt-1 block text-xs text-[#123a4a]">{agency.cityDistrict} · {agency.isVerified ? "Verified" : "Sample"}</span>
             </button>)}
@@ -143,13 +163,14 @@ export default function AgenciesPage() {
               <h3 className="font-editorial text-2xl font-bold">Available Packages (Ready-Made Travel Plans)</h3>
               <p className="mt-2 text-xs text-[#46636c]">Curated example routes. The agency confirms availability, final inclusions and price before booking.</p>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                {selected.packages.map((travelPackage) => <div key={travelPackage.packageId} className="flex flex-col rounded-2xl border border-[#123a4a]/15 p-5">
+                {visiblePackages.map((travelPackage) => <div key={travelPackage.id} className="flex flex-col rounded-2xl border border-[#123a4a]/15 p-5">
                   <h4 className="text-lg font-extrabold">{travelPackage.title}</h4>
                   <p className="mt-2 text-sm text-[#123a4a]">{travelPackage.durationNights} nights · {travelPackage.destinationsCsv}</p>
-                  <p className="mt-2 flex-1 text-sm text-[#123a4a]">{travelPackage.highlights}</p>
+                  <p className="mt-2 flex-1 text-sm text-[#123a4a]">{travelPackage.highlights.join(", ")}</p>
                   <p className="mt-4 text-sm font-extrabold">From ${travelPackage.priceFromUsd} USD <span className="font-normal text-[#46636c]">· indicative; basket prices may differ</span></p>
-                  <button type="button" disabled={!selected.isVerified || bookingId !== null} onClick={() => addPackage(selected, travelPackage)} className="mt-4 rounded-full bg-[#f6ff52] px-5 py-3 text-xs font-extrabold disabled:opacity-50">{bookingId === travelPackage.packageId ? "Adding..." : "Add Package / Book Now"}</button>
+                  <button type="button" disabled={!selected.isVerified || bookingId !== null} onClick={() => addPackage(selected, travelPackage)} className="mt-4 rounded-full bg-[#f6ff52] px-5 py-3 text-xs font-extrabold disabled:opacity-50">{bookingId === travelPackage.id ? "Adding..." : "Add Package / Book Now"}</button>
                 </div>)}
+                {visiblePackages.length === 0 && <p className="text-sm text-[#46636c]">This agency has no active packages yet. You can plan based on your interests below.</p>}
               </div>
             </section>
             <section className="rounded-3xl bg-[#0c0f12] p-6 text-white">

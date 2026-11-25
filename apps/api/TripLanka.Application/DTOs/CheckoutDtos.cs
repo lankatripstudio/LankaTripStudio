@@ -23,8 +23,17 @@ public record CreateBookingRequest(
     string? MaskedCardLast4 = "4242"
 );
 
+public record CreateItemBookingRequest(
+    Guid TripDraftId,
+    Guid QuoteId,
+    Guid ItineraryItemId,
+    string GatewayProvider,
+    string? MaskedCardLast4 = "4242"
+);
+
 public record PaymentLedgerDto(
     Guid Id,
+    Guid? ItineraryItemId,
     string GatewayProvider,
     string GatewayTransactionRef,
     string EntryType,
@@ -66,5 +75,6 @@ public record BookingResponse(
     string LeadPhone,
     string DestinationsCsv,
     int Nights,
-    int Adults
+    int Adults,
+    List<string> CancellationRequestedItemIds
 );

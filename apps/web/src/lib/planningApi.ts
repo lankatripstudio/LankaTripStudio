@@ -13,10 +13,15 @@ export interface ListingSummary {
   pricingUnit: string;
   allowsDeposit: boolean;
   cancellationPolicyText: string;
+  freeCancellationDaysBefore: number | null;
   supplierName: string;
   isVerifiedSupplier: boolean;
   requiresManualCheck: boolean;
   imageUrl: string;
+  vehicleType: string;
+  vehicleCapacity: number | null;
+  driverName: string;
+  driverStatus: string;
 }
 
 export interface ItineraryItem {
@@ -56,6 +61,9 @@ export interface TripDraft {
   items: ItineraryItem[];
   interestsJson: string;
   specialRequests: string | null;
+  assignedStaffOrAgencyId: string | null;
+  agencyHotelCheckAssistanceRequested: boolean;
+  agencyInquirySubmittedAtUtc: string | null;
 }
 
 export interface CreateTripDraftPayload {
@@ -163,6 +171,9 @@ export async function removeItineraryItem(
       headers: getAuthHeaders(),
     }
   );
-  if (!res.ok) throw new Error("Could not remove item from itinerary.");
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.message || "Could not remove item from itinerary.");
+  }
   return res.json();
 }

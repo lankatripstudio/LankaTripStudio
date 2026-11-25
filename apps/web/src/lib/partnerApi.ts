@@ -40,8 +40,37 @@ export interface PartnerListing {
   requiresManualCheck: boolean;
   allowsDeposit: boolean;
   cancellationPolicyText: string;
+  freeCancellationDaysBefore: number | null;
   isPublished: boolean;
   imageUrl: string;
+  vehicleType: string;
+  vehicleCapacity: number | null;
+  driverName: string;
+  driverStatus: string;
+}
+
+export function resolveListingImageUrl(imageUrl: string): string {
+  return imageUrl.startsWith("/uploads/")
+    ? `${API_BASE.replace(/\/$/, "")}${imageUrl}`
+    : imageUrl;
+}
+
+export async function uploadListingImage(file: File): Promise<string> {
+  const token =
+    typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/catalog/upload-image`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || "Could not upload the image.");
+  }
+  const data: { imageUrl: string } = await res.json();
+  return data.imageUrl;
 }
 
 export interface CreatePartnerListingPayload {
@@ -57,6 +86,10 @@ export interface CreatePartnerListingPayload {
   cancellationPolicyText: string;
   freeCancellationDaysBefore: number | null;
   imageUrl: string;
+  vehicleType?: string;
+  vehicleCapacity?: number | null;
+  driverName?: string;
+  driverStatus?: string;
 }
 
 export interface SupplierAvailabilityRequest {
@@ -135,7 +168,7 @@ export async function fetchPartnerListings(): Promise<PartnerListing[]> {
   return res.json();
 }
 
-export async function createPartnerListing(
+export async function createSupplierListing(
   payload: CreatePartnerListingPayload
 ): Promise<PartnerListing> {
   const res = await fetch(`${API_BASE}/api/partner/supplier/listings`, {

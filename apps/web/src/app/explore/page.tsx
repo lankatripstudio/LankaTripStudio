@@ -11,7 +11,7 @@ import {
   ListingSummary,
 } from "@/lib/planningApi";
 import { getDestinationImageUrl } from "@/lib/sriLankaLocations";
-import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
+import { resolveListingImageUrl } from "@/lib/partnerApi";
 
 const FILTER_PILLS = [
   { label: "All", value: "" },
@@ -49,7 +49,6 @@ function ExploreContent() {
     searchParams.get("destination") ?? ""
   );
   const [category, setCategory] = useState(searchParams.get("category") ?? "");
-  const [showMap, setShowMap] = useState(false);
   const [loading, setLoading] = useState(true);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -59,6 +58,7 @@ function ExploreContent() {
     let active = true;
     fetchListings({
       destination: destination || undefined,
+      category: ["Stays", "Stay", "Hotels"].includes(category) ? "Stay" : undefined,
       q: searchText || undefined,
     })
       .then((data) => {
@@ -118,10 +118,6 @@ function ExploreContent() {
     }
   };
 
-  const uniqueDestinationsCsv = Array.from(
-    new Set(listings.map((l) => l.destination))
-  ).join(", ");
-
   return (
     <main className="min-h-screen bg-[#d8e3e2]">
       {/* Dark Search Header */}
@@ -173,7 +169,7 @@ function ExploreContent() {
         </div>
       </section>
 
-      {/* Filter Pills + Map Toggle */}
+      {/* Direct booking filters */}
       <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -202,33 +198,12 @@ function ExploreContent() {
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowMap((v) => !v)}
-            className={`rounded-full px-4 py-2 text-xs font-extrabold transition ${
-              showMap
-                ? "bg-[#0c0f12] text-[#f6ff52]"
-                : "border border-[#123a4a]/20 bg-white text-[#0c0f12]"
-            }`}
-          >
-            {showMap ? "Hide OpenStreetMap" : "Map view (OSM)"}
-          </button>
         </div>
 
         {addError && (
           <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-5 py-3 text-xs text-red-800">
             {addError}
           </p>
-        )}
-
-        {/* Collapsible OpenStreetMap */}
-        {showMap && (
-          <div className="mt-6">
-            <SriLankaRouteMap
-              destinationsCsv={uniqueDestinationsCsv || "Colombo, Kandy, Ella, Galle"}
-              heightClass="h-[340px]"
-            />
-          </div>
         )}
 
         {/* Split Grid: Cards Left + Listing Inspector Right */}
@@ -244,7 +219,7 @@ function ExploreContent() {
               {listings.map((item) => {
                 const isSelected = selectedListing?.id === item.id;
                 const imageUrl =
-                  item.imageUrl || getDestinationImageUrl(item.destination);
+                  item.imageUrl ? resolveListingImageUrl(item.imageUrl) : getDestinationImageUrl(item.destination);
                 return (
                   <div
                     key={item.id}
@@ -326,7 +301,7 @@ function ExploreContent() {
                   <div className="relative flex h-44 flex-col justify-between overflow-hidden rounded-2xl bg-[#123a4a] p-5 text-white">
                     <img
                       src={
-                        selectedListing.imageUrl ||
+                        (selectedListing.imageUrl && resolveListingImageUrl(selectedListing.imageUrl)) ||
                         getDestinationImageUrl(selectedListing.destination)
                       }
                       alt={selectedListing.title}
@@ -405,7 +380,7 @@ function ExploreContent() {
                   >
                     {addingId === selectedListing.id
                       ? "Adding to Trip..."
-                      : "Add to Trip Basket / Book Location"}
+                      : "Add to Cart"}
                   </button>
                 </div>
               ) : (

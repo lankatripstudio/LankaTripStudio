@@ -54,6 +54,7 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddScoped<PartnerAgreementPdfService>();
+builder.Services.AddScoped<AgencyInquiryEmailService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -67,11 +68,14 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Create the web root before the host builds its static-file provider.
+Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "uploads"));
 var app = builder.Build();
 
 // Seed the 6 platform roles on startup
 await RoleSeeder.SeedRolesAsync(app.Services);
 await CatalogSeeder.SeedCatalogAsync(app.Services);
+await ExpertSystemSeeder.SeedAsync(app.Services);
 
 if (app.Environment.IsDevelopment())
 {
@@ -83,6 +87,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 app.UseCors("NextJsPolicy");
 app.UseAuthentication();
 app.UseAuthorization();

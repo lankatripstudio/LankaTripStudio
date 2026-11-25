@@ -116,8 +116,13 @@ public class SupplierPortalController : ControllerBase
                 l.RequiresManualCheck,
                 l.AllowsDeposit,
                 l.CancellationPolicyText,
+                l.FreeCancellationDaysBefore,
                 l.IsPublished,
-                l.ImageUrl
+                l.ImageUrl,
+                l.VehicleType,
+                l.VehicleCapacity,
+                l.DriverName,
+                l.DriverStatus
             ))
             .ToList();
 
@@ -135,15 +140,13 @@ public class SupplierPortalController : ControllerBase
         if (supplier is null)
             return BadRequest(new { message = "Complete your supplier profile before adding listings." });
 
-        if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 2000)
-            return BadRequest(new { message = "Description is required and must be 2000 characters or fewer." });
-
         if (!IsSupportedImageUrl(request.ImageUrl))
-            return BadRequest(new { message = "A valid HTTPS image URL or local /images/ path is required." });
+            return BadRequest(new { message = "ImageUrl is required. Upload a photo or provide a valid HTTPS or local image URL." });
 
-        var category = Enum.TryParse<ListingCategory>(request.Category, ignoreCase: true, out var parsedCat)
-            ? parsedCat
-            : supplier.PrimaryCategory;
+        if (!Enum.TryParse<ListingCategory>(request.Category, true, out var category) || !Enum.IsDefined(category))
+            return BadRequest(new { message = "Choose a valid supplier category." });
+        var validationError = ValidateBusinessCriteria(request, supplier, category);
+        if (validationError is not null) return BadRequest(new { message = validationError });
 
         var listing = new Listing
         {
@@ -161,6 +164,10 @@ public class SupplierPortalController : ControllerBase
             AllowsDeposit = request.AllowsDeposit,
             CancellationPolicyText = request.CancellationPolicyText.Trim(),
             FreeCancellationDaysBefore = request.FreeCancellationDaysBefore,
+            VehicleType = IsTransport(category) ? request.VehicleType?.Trim() ?? "" : "",
+            VehicleCapacity = IsTransport(category) ? request.VehicleCapacity : null,
+            DriverName = IsTransport(category) ? request.DriverName?.Trim() ?? "" : "",
+            DriverStatus = IsTransport(category) ? (string.IsNullOrWhiteSpace(request.DriverStatus) ? "Pending assignment" : request.DriverStatus.Trim()) : "",
             IsPublished = true
         };
 
@@ -179,9 +186,57 @@ public class SupplierPortalController : ControllerBase
             listing.RequiresManualCheck,
             listing.AllowsDeposit,
             listing.CancellationPolicyText,
+            listing.FreeCancellationDaysBefore,
             listing.IsPublished,
-            listing.ImageUrl
+            listing.ImageUrl,
+            listing.VehicleType,
+            listing.VehicleCapacity,
+            listing.DriverName,
+            listing.DriverStatus
         ));
+    }
+
+    [HttpPut("listings/{listingId:guid}")]
+    public async Task<ActionResult<PartnerListingDto>> UpdateListing(
+        Guid listingId, [FromBody] CreatePartnerListingRequest request)
+    {
+        var userId = GetCurrentUserId();
+        var listing = await _dbContext.Listings
+            .Include(l => l.Supplier)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.Supplier.OwnerUserId == userId);
+        if (listing is null) return NotFound();
+
+        if (!IsSupportedImageUrl(request.ImageUrl))
+            return BadRequest(new { message = "ImageUrl is required. Upload a photo or provide a valid HTTPS or local image URL." });
+        if (!Enum.TryParse<ListingCategory>(request.Category, true, out var category) || !Enum.IsDefined(category))
+            return BadRequest(new { message = "Unknown listing category." });
+        var validationError = ValidateBusinessCriteria(request, listing.Supplier, category);
+        if (validationError is not null) return BadRequest(new { message = validationError });
+
+        listing.Title = request.Title.Trim();
+        listing.Description = request.Description.Trim();
+        listing.Category = category;
+        listing.Destination = request.Destination.Trim();
+        listing.StarRating = request.StarRating;
+        listing.BasePriceUsd = request.BasePriceUsd;
+        listing.PricingUnit = string.IsNullOrWhiteSpace(request.PricingUnit) ? "person" : request.PricingUnit.Trim();
+        listing.RequiresManualCheck = request.RequiresManualCheck;
+        listing.AllowsDeposit = request.AllowsDeposit;
+        listing.CancellationPolicyText = request.CancellationPolicyText.Trim();
+        listing.FreeCancellationDaysBefore = request.FreeCancellationDaysBefore;
+        listing.ImageUrl = request.ImageUrl.Trim();
+        listing.VehicleType = IsTransport(category) ? request.VehicleType?.Trim() ?? "" : "";
+        listing.VehicleCapacity = IsTransport(category) ? request.VehicleCapacity : null;
+        listing.DriverName = IsTransport(category) ? request.DriverName?.Trim() ?? "" : "";
+        listing.DriverStatus = IsTransport(category) ? (string.IsNullOrWhiteSpace(request.DriverStatus) ? "Pending assignment" : request.DriverStatus.Trim()) : "";
+        await _dbContext.SaveChangesAsync();
+
+        return Ok(new PartnerListingDto(
+            listing.Id, listing.Title, listing.Description, listing.Category.ToString(),
+            listing.Destination, listing.StarRating, listing.BasePriceUsd, listing.PricingUnit,
+            listing.RequiresManualCheck, listing.AllowsDeposit, listing.CancellationPolicyText,
+            listing.FreeCancellationDaysBefore, listing.IsPublished, listing.ImageUrl,
+            listing.VehicleType, listing.VehicleCapacity, listing.DriverName, listing.DriverStatus));
     }
 
     [HttpGet("availability-requests")]
@@ -215,7 +270,7 @@ public class SupplierPortalController : ControllerBase
                 i.EstimatedPriceUsd,
                 i.ConfirmedPriceUsd,
                 i.SupplierStatus.ToString(),
-                i.SupplierReplyDeadlineUtc ?? i.CreatedAtUtc.AddHours(4)
+                i.SupplierReplyDeadlineUtc
             ))
             .ToListAsync();
 
@@ -272,8 +327,35 @@ public class SupplierPortalController : ControllerBase
         if (value.StartsWith("/images/", StringComparison.Ordinal))
             return !value.Contains("..", StringComparison.Ordinal);
 
+        if (value.StartsWith("/uploads/", StringComparison.Ordinal))
+            return !value.Contains("..", StringComparison.Ordinal);
+
         return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
             uri.Scheme == Uri.UriSchemeHttps;
+    }
+
+    private static bool IsTransport(ListingCategory category) =>
+        category is ListingCategory.CarRental or ListingCategory.LocalTransport;
+
+    private static string? ValidateBusinessCriteria(CreatePartnerListingRequest request, Supplier supplier,
+        ListingCategory category)
+    {
+        if (supplier.VerificationStatus != VerificationStatus.Verified ||
+            string.IsNullOrWhiteSpace(supplier.SltdaLicenseNumber) ||
+            supplier.LicenseExpiryDate is null || supplier.LicenseExpiryDate < DateOnly.FromDateTime(DateTime.UtcNow))
+            return "A verified supplier profile with a current SLTDA licence is required before publishing.";
+        if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Destination) || request.BasePriceUsd <= 0)
+            return "Title, destination, and a positive price are required.";
+        if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 2000)
+            return "Description is required and must be 2000 characters or fewer.";
+        if (category == ListingCategory.Stay && request.StarRating is not (3 or 5))
+            return "Hotel listings must select the 3-star or 5-star tier.";
+        if (string.IsNullOrWhiteSpace(request.CancellationPolicyText) ||
+            request.FreeCancellationDaysBefore is null or < 0 or > 365)
+            return "A cancellation policy and valid free-cancellation days are required.";
+        if (IsTransport(category) && (string.IsNullOrWhiteSpace(request.VehicleType) || request.VehicleCapacity is null or < 1))
+            return "Transport listings need a vehicle type and capacity.";
+        return null;
     }
 
     private static SupplierProfileResponse MapProfile(Supplier s) => new(

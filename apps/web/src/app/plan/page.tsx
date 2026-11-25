@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
+import { City, fetchCities, fetchCitiesByActivities, fetchModelARoute, ModelARoute, optimizeModelARoute, submitAgencyInquiry } from "@/lib/expertApi";
 import {
   addItineraryItem,
   createTripDraft,
@@ -53,14 +54,24 @@ function TripPlannerContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
-  const [model, setModel] = useState<"A" | "B">(searchParams.get("model") === "A" ? "A" : "B");
+  const model: "A" | "B" = searchParams.get("model") === "A" ? "A" : "B";
   const agencyId = searchParams.get("agencyId");
   const agencyName = searchParams.get("agencyName");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [viewMode, setViewMode] = useState<"itinerary" | "map">("itinerary");
   const [draft, setDraft] = useState<TripDraft | null>(null);
+  const effectiveAgencyId = agencyId ?? (draft?.selectedPath === "PartnerAgency" ? draft.assignedStaffOrAgencyId : null);
   const [catalog, setCatalog] = useState<ListingSummary[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [discoveredCities, setDiscoveredCities] = useState<City[]>([]);
+  const [activityFirst, setActivityFirst] = useState(false);
+  const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
+  const [stayNights, setStayNights] = useState<Record<string, number>>({ Kandy: 3, Sigiriya: 3, Ella: 3 });
+  const [stayPriority, setStayPriority] = useState<Record<string, number>>({ Kandy: 3, Sigiriya: 2, Ella: 1 });
+  const [route, setRoute] = useState<ModelARoute | null>(null);
+  const [hotelHelp, setHotelHelp] = useState(false);
+  const [inquirySubmitted, setInquirySubmitted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +87,7 @@ function TripPlannerContent() {
     const d = new Date(Date.now() + 14 * 86400000);
     return d.toISOString().split("T")[0];
   });
-  const [nights, setNights] = useState(6);
+  const [nights, setNights] = useState(searchParams.get("model") === "A" ? 9 : 6);
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
   const [budgetTier, setBudgetTier] = useState("Upscale");
@@ -98,14 +109,15 @@ function TripPlannerContent() {
   const [selectedDay, setSelectedDay] = useState(1);
 
   useEffect(() => {
-    setModel(searchParams.get("model") === "A" ? "A" : "B");
     async function init() {
       try {
-        const [listings, existingId] = await Promise.all([
+        const [listings, cityCatalog, existingId] = await Promise.all([
           fetchListings(),
+          searchParams.get("model") === "A" ? fetchCities() : Promise.resolve([]),
           Promise.resolve(localStorage.getItem(GUEST_DRAFT_KEY)),
         ]);
         setCatalog(listings);
+        setCities(cityCatalog);
 
         if (existingId) {
           const loaded = await fetchTripDraft(existingId);
@@ -126,6 +138,17 @@ function TripPlannerContent() {
             if (loaded.leadEmail) setLeadEmail(loaded.leadEmail);
             if (loaded.leadPhone) setLeadPhone(loaded.leadPhone);
             if (loaded.items.length > 0) setStep(3);
+            setHotelHelp(loaded.agencyHotelCheckAssistanceRequested);
+            setInquirySubmitted(Boolean(loaded.agencyInquirySubmittedAtUtc));
+            if (requestedPath === "PartnerAgency") {
+              const savedRoute = await fetchModelARoute(loaded.id);
+              if (savedRoute) {
+                setRoute(savedRoute);
+                setSelectedDestinations(savedRoute.stops.map((stop) => stop.city));
+                setStayNights(Object.fromEntries(savedRoute.stops.map((stop) => [stop.city, stop.stayNights])));
+                setStayPriority(Object.fromEntries(savedRoute.stops.map((stop) => [stop.city, stop.stayPriority])));
+              }
+            }
           } else {
             setDraft(null);
           }
@@ -139,7 +162,17 @@ function TripPlannerContent() {
     init();
   }, [searchParams]);
 
+  useEffect(() => {
+    if (!activityFirst || selectedActivities.length === 0) return;
+    let active = true;
+    fetchCitiesByActivities(selectedActivities)
+      .then((matches) => { if (active) setDiscoveredCities(matches); })
+      .catch(() => { if (active) setDiscoveredCities([]); });
+    return () => { active = false; };
+  }, [activityFirst, selectedActivities]);
+
   const toggleDestination = (place: string) => {
+    if (model === "A") setRoute(null);
     setSelectedDestinations((prev) =>
       prev.includes(place)
         ? prev.length > 1
@@ -150,19 +183,25 @@ function TripPlannerContent() {
   };
 
   const toggleInterest = (tag: string) => {
+    if (model === "A") setRoute(null);
     setInterests((prev) =>
       prev.includes(tag) ? prev.filter((i) => i !== tag) : [...prev, tag]
     );
   };
 
   const destinationsCsv = selectedDestinations.join(", ");
+  const plannedNights = model === "A"
+    ? selectedDestinations.reduce((sum, name) => sum + (stayNights[name] ?? 3), 0)
+    : nights;
   const selectedPath = model === "A" ? "PartnerAgency" : "InHousePlanner";
-  const agencyBrief = model === "A" && agencyId
-    ? `AgencyGuided custom plan. Agency: ${agencyName ?? "Selected agency"} (${agencyId}). ${specialNotes}`
+  const agencyBrief = model === "A" && effectiveAgencyId
+    ? `AgencyGuided custom plan. Agency: ${agencyName ?? "Selected agency"} (${effectiveAgencyId}). ${specialNotes}`
     : specialNotes;
 
-  const itineraryDays = Array.from({ length: Math.max(1, nights) }, (_, index) => {
-    const destination = selectedDestinations[index % selectedDestinations.length] ?? "Sri Lanka";
+  const itineraryDays = Array.from({ length: Math.max(1, model === "A" && route ? route.days.length : plannedNights) }, (_, index) => {
+    const destination = model === "A" && route
+      ? route.days[index]?.city ?? "Sri Lanka"
+      : selectedDestinations[index % selectedDestinations.length] ?? "Sri Lanka";
     const matches = catalog.filter((listing) => listing.destination.toLowerCase() === destination.toLowerCase());
     return {
       day: index + 1,
@@ -173,11 +212,18 @@ function TripPlannerContent() {
       transport: matches.find((listing) => ["LocalTransport", "CarRental"].includes(listing.category)),
     };
   });
+  const selectedTransport = catalog.find((listing) => draft?.items.some((item) =>
+    item.listingId === listing.id && ["CarRental", "LocalTransport"].includes(item.category)));
 
   const handleSaveBasicsAndContinue = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (model === "A" && !agencyId) {
+    if (model === "A" && !effectiveAgencyId) {
       setError("Choose a verified travel agency before starting an agency-guided plan.");
+      return;
+    }
+    if (model === "A" && (selectedDestinations.length === 0 ||
+      selectedDestinations.some((name) => (stayNights[name] ?? 3) < 3) || plannedNights > 30)) {
+      setError("Choose destinations with at least 3 nights in each city and no more than 30 nights total.");
       return;
     }
     setSaving(true);
@@ -191,7 +237,7 @@ function TripPlannerContent() {
           leadCountry: "Sri Lanka",
           destinationsCsv,
           startDate: startDate || null,
-          nights,
+          nights: plannedNights,
           datesFlexible: !startDate,
           adults,
           children,
@@ -212,7 +258,7 @@ function TripPlannerContent() {
   };
 
   const handleAddCatalogItem = async (listing: ListingSummary, day = selectedDay) => {
-    if (model === "A" && !agencyId) {
+    if (model === "A" && !effectiveAgencyId) {
       setError("Choose a verified travel agency before adding locations.");
       return;
     }
@@ -228,7 +274,7 @@ function TripPlannerContent() {
           leadCountry: "Sri Lanka",
           destinationsCsv,
           startDate: startDate || null,
-          nights,
+          nights: plannedNights,
           datesFlexible: !startDate,
           adults,
           children,
@@ -247,6 +293,8 @@ function TripPlannerContent() {
       const qty =
         listing.pricingUnit === "person"
           ? Math.max(1, adults + children)
+          : listing.category === "Stay" && model === "A"
+          ? Math.max(3, stayNights[listing.destination] ?? 3)
           : listing.pricingUnit === "night"
           ? Math.min(2, nights)
           : 1;
@@ -277,6 +325,44 @@ function TripPlannerContent() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleOptimizeRoute = async () => {
+    if (!draft || !effectiveAgencyId) { setError("Save your agency trip brief first."); return; }
+    if (selectedDestinations.some((name) => (stayNights[name] ?? 3) < 3)) {
+      setError("Each destination needs at least 3 nights."); return;
+    }
+    setSaving(true); setError(null);
+    try {
+      const result = await optimizeModelARoute({
+        tripDraftId: draft.id,
+        agencySupplierId: effectiveAgencyId,
+        destinations: selectedDestinations.map((name) => ({
+          cityId: cities.find((city) => city.name === name)?.id ?? "",
+          stayNights: stayNights[name] ?? 3,
+          stayPriority: stayPriority[name] ?? 1,
+        })),
+        interests: [...interests, ...selectedActivities],
+      });
+      setRoute(result);
+      setInquirySubmitted(false);
+      setDraft(await fetchTripDraft(draft.id));
+      setSelectedDestinations(result.stops.map((stop) => stop.city));
+      setViewMode("map");
+      setToast("Route optimized and saved. Review each day before submitting your inquiry.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not optimize route."); }
+    finally { setSaving(false); }
+  };
+
+  const handleSubmitInquiry = async () => {
+    if (!draft || !route) { setError("Optimize your route before submitting an inquiry."); return; }
+    setSaving(true); setError(null);
+    try {
+      await submitAgencyInquiry(draft.id, hotelHelp);
+      setInquirySubmitted(true);
+      setToast("Inquiry sent to your travel agency and Lanka Trip Studio operations.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not send inquiry."); }
+    finally { setSaving(false); }
   };
 
   const handleStartNewDraft = () => {
@@ -359,10 +445,9 @@ function TripPlannerContent() {
             {(["A", "B"] as const).map((choice) => (
               <button key={choice} type="button" onClick={() => {
                 if (choice !== model) {
-                  setModel(choice);
                   setDraft(null);
                   setStep(1);
-                  router.replace(choice === "A" && agencyId ? `/plan?model=A&agencyId=${encodeURIComponent(agencyId)}&agencyName=${encodeURIComponent(agencyName ?? "")}` : `/plan?model=${choice}`);
+                  router.replace(choice === "A" && effectiveAgencyId ? `/plan?model=A&agencyId=${encodeURIComponent(effectiveAgencyId)}&agencyName=${encodeURIComponent(agencyName ?? "")}` : `/plan?model=${choice}`);
                 }
               }} className={`rounded-full px-5 py-2.5 text-xs font-extrabold ${model === choice ? "bg-[#f6ff52] text-[#0c0f12]" : "border border-white/30 text-white"}`}>
                 {choice === "A" ? "Model A · Sri Lankan Travel Agency" : "Model B · Plan Yourself with Lanka Trip Studio"}
@@ -405,7 +490,7 @@ function TripPlannerContent() {
                   Where would you like to go?
                 </label>
                 <div className="mt-2.5 flex flex-wrap gap-2">
-                  {DESTINATION_CHIPS.map((place) => {
+                  {(model === "A" ? cities.map((city) => city.name) : DESTINATION_CHIPS).map((place) => {
                     const active = selectedDestinations.includes(place);
                     return (
                       <button
@@ -423,6 +508,42 @@ function TripPlannerContent() {
                     );
                   })}
                 </div>
+                {model === "A" && <>
+                  <label className="mt-5 flex items-center gap-2 text-xs font-bold text-[#123a4a]">
+                    <input type="checkbox" checked={activityFirst} onChange={(e) => { setActivityFirst(e.target.checked); setDiscoveredCities([]); }} />
+                    I don&apos;t know the cities — discover places by activity
+                  </label>
+                  {activityFirst && <div className="mt-3 rounded-2xl bg-[#d8e3e2]/40 p-4">
+                    <p className="text-xs font-bold text-[#123a4a]">Pick activities that interest you</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {Array.from(new Set(cities.flatMap((city) => city.activities.map((activity) => activity.name)))).map((activity) =>
+                        <button key={activity} type="button" onClick={() => { setRoute(null); setDiscoveredCities([]); setSelectedActivities((current) => current.includes(activity) ? current.filter((item) => item !== activity) : [...current, activity]); }}
+                          className={`rounded-full px-3 py-1.5 text-xs font-bold ${selectedActivities.includes(activity) ? "bg-[#0c0f12] text-white" : "bg-white text-[#123a4a]"}`}>{activity}</button>)}
+                    </div>
+                    {selectedActivities.length > 0 && <p className="mt-3 text-xs text-[#123a4a]">
+                      Matching cities: {discoveredCities.length ? discoveredCities.map((city) => city.name).join(", ") : "No matching cities yet."}
+                    </p>}
+                    <div className="mt-2 flex flex-wrap gap-2">{discoveredCities.map((city) =>
+                      <button key={city.id} type="button" onClick={() => { setRoute(null); setSelectedDestinations((current) => current.includes(city.name) ? current : [...current, city.name]); }}
+                        className="rounded-full bg-[#b6fce1] px-3 py-1.5 text-xs font-bold text-[#0c0f12]">+ {city.name}</button>)}</div>
+                  </div>}
+                  <div className="mt-5 space-y-3">
+                    {selectedDestinations.map((name) => <div key={name} className="grid gap-3 rounded-2xl border border-[#123a4a]/15 p-3 sm:grid-cols-3">
+                      <span className="text-sm font-bold text-[#0c0f12]">{name}</span>
+                      <label className="text-xs font-semibold text-[#123a4a]">Stay nights (minimum 3)
+                        <input type="number" min={3} max={30} value={stayNights[name] ?? 3}
+                          onChange={(e) => { setRoute(null); setStayNights((current) => ({ ...current, [name]: Number(e.target.value) })); }}
+                          className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                      </label>
+                      <label className="text-xs font-semibold text-[#123a4a]">Stay priority
+                        <select value={stayPriority[name] ?? 1} onChange={(e) => { setRoute(null); setStayPriority((current) => ({ ...current, [name]: Number(e.target.value) })); }}
+                          className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3 py-2 text-sm">
+                          <option value={3}>3 — Must visit</option><option value={2}>2 — Prefer</option><option value={1}>1 — Flexible</option>
+                        </select>
+                      </label>
+                    </div>)}
+                  </div>
+                </>}
               </div>
 
               {/* Dates, Nights & Travellers */}
@@ -441,13 +562,14 @@ function TripPlannerContent() {
 
                 <div>
                   <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
-                    How Long (Nights)
+                    {model === "A" ? "Total nights from city stays" : "How Long (Nights)"}
                   </label>
                   <input
                     type="number"
                     min={1}
                     max={30}
-                    value={nights}
+                    value={plannedNights}
+                    readOnly={model === "A"}
                     onChange={(e) => setNights(Number(e.target.value))}
                     className="mt-1.5 w-full rounded-xl border border-[#46636c]/30 px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
                   />
@@ -786,7 +908,7 @@ function TripPlannerContent() {
                       onChange={(e) => setSelectedDay(Number(e.target.value))}
                       className="rounded-lg bg-[#1c242b] px-2 py-1 font-bold text-[#f6ff52]"
                     >
-                      {Array.from({ length: Math.max(1, nights) }, (_, i) => i + 1).map(
+                      {Array.from({ length: Math.max(1, plannedNights) }, (_, i) => i + 1).map(
                         (d) => (
                           <option key={d} value={d}>
                             Day {d}
@@ -845,7 +967,39 @@ function TripPlannerContent() {
         {/* ========================================================= */}
         {step === 3 && (
           <div className="space-y-10">
-            <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+            {model === "A" && <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="font-editorial text-2xl font-bold text-[#0c0f12]">Agency route and inquiry</h2>
+              <p className="mt-2 text-xs text-[#46636c]">Every stop needs at least 3 nights. Priority 3 is most important to you.</p>
+              <button type="button" disabled={saving || !draft} onClick={handleOptimizeRoute}
+                className="mt-4 rounded-full bg-[#f6ff52] px-5 py-3 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50">{saving ? "Working..." : "Optimize route with Haversine distance"}</button>
+              {route && <>
+                <p className="mt-4 text-sm font-bold text-[#123a4a]">{route.destinationsCsv} · {route.totalDistanceKm.toFixed(1)} km between stops</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">{route.days.map((day) =>
+                  <p key={day.dayNumber} className="rounded-xl bg-[#d8e3e2]/40 p-3 text-xs text-[#123a4a]">{day.summary}</p>)}</div>
+                <div className="mt-5"><SriLankaRouteMap destinationsCsv={route.destinationsCsv} showRoute heightClass="h-[360px]" /></div>
+                <label className="mt-5 flex items-center gap-2 text-sm font-semibold text-[#123a4a]">
+                  <input type="checkbox" checked={hotelHelp} onChange={(e) => setHotelHelp(e.target.checked)} />
+                  Get help from the travel agency to check hotels
+                </label>
+                <p className="mt-2 text-xs text-[#46636c]">You can add a hotel from the day cards below, or ask the agency to check options.</p>
+                <button type="button" disabled={saving || inquirySubmitted} onClick={handleSubmitInquiry}
+                  className="mt-4 rounded-full bg-[#0c0f12] px-5 py-3 text-xs font-extrabold text-[#f6ff52] disabled:opacity-50">
+                  {inquirySubmitted ? "Inquiry submitted" : "Submit route inquiry to agency and operations"}
+                </button>
+              </>}
+            </section>}
+            {model === "B" && <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="font-editorial text-2xl font-bold text-[#0c0f12]">Recommended hotels by star tier</h2>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">{([3, 5] as const).map((stars) => <div key={stars} className="rounded-2xl border border-[#123a4a]/15 bg-[#d8e3e2]/30 p-4">
+                <h3 className="text-base font-extrabold text-[#0c0f12]">{stars}-Star Hotels</h3>
+                <div className="mt-3 space-y-2">{catalog.filter((item) => item.category === "Stay" && item.starRating === stars && selectedDestinations.includes(item.destination)).map((hotel) =>
+                  <div key={hotel.id} className="rounded-xl bg-white p-3"><p className="text-xs font-bold">{hotel.title}</p><p className="text-xs text-[#46636c]">{hotel.destination} · ${hotel.basePriceUsd} / {hotel.pricingUnit}</p>
+                    <button type="button" disabled={saving} onClick={() => handleAddCatalogItem(hotel, 1)} className="mt-2 rounded-full bg-[#f6ff52] px-3 py-2 text-xs font-extrabold disabled:opacity-50">Save to Cart</button></div>)}
+                  {!catalog.some((item) => item.category === "Stay" && item.starRating === stars && selectedDestinations.includes(item.destination)) && <p className="text-xs text-[#46636c]">No {stars}-star hotel listed for these destinations yet.</p>}
+                </div>
+              </div>)}</div>
+            </section>}
+            {(model === "B" || route) && <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-extrabold tracking-widest text-[#123a4a] uppercase">{model === "A" ? "Agency guided route" : "Model B · Complete travel itinerary"}</p>
@@ -858,7 +1012,8 @@ function TripPlannerContent() {
                 {itineraryDays.map(({ day, destination, stay, meal, activity, transport }) => (
                   <article key={day} className="rounded-2xl border border-[#123a4a]/15 bg-[#d8e3e2]/30 p-5">
                     <h3 className="font-editorial text-xl font-bold text-[#0c0f12]">Day {day} · {destination}</h3>
-                    <p className="mt-1 text-xs text-[#46636c]">Destination stop {day} of {nights}</p>
+                    <p className="mt-1 text-xs text-[#46636c]">Destination day {day} of {plannedNights}</p>
+                    {model === "A" && route?.days[day - 1] && <p className="mt-2 text-xs font-semibold text-[#123a4a]">Suggested: {route.days[day - 1].activities.join(", ")}</p>}
                     <div className="mt-4 space-y-3">
                       {([ ["Stay", stay], ["Meal", meal], ["Activity", activity], ["Transport", transport] ] as const).map(([label, listing]) => (
                         <div key={label} className="rounded-xl bg-white p-3">
@@ -873,7 +1028,7 @@ function TripPlannerContent() {
                   </article>
                 ))}
               </div>
-            </section>
+            </section>}
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
               {/* Left: Itinerary / OpenStreetMap Toggle Card */}
               <div className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8 lg:col-span-8">
@@ -1003,7 +1158,15 @@ function TripPlannerContent() {
                       </span>
                     </div>
                     <SriLankaRouteMap
-                      destinationsCsv={draft?.destinationsCsv ?? destinationsCsv}
+                      destinationsCsv={route?.destinationsCsv ?? draft?.destinationsCsv ?? destinationsCsv}
+                      showRoute={model === "A" ? Boolean(route) : true}
+                      selectedHotels={draft?.items.filter((item) => item.category === "Stay").map((item) => ({ name: item.title, destination: item.destination }))}
+                      vehicle={selectedTransport ? {
+                        type: selectedTransport.vehicleType || selectedTransport.title,
+                        capacity: selectedTransport.vehicleCapacity ?? draft?.adults ?? 1,
+                        driverName: selectedTransport.driverName || "Awaiting supplier assignment",
+                        status: selectedTransport.driverStatus || "Pending assignment",
+                      } : undefined}
                       heightClass="h-[380px]"
                     />
                   </div>

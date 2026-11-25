@@ -7,12 +7,14 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { SidebarNavItem, WorkspaceSidebar } from "@/components/WorkspaceSidebar";
 import { useTimeGreeting } from "@/lib/greeting";
 import {
-  createPartnerListing,
+  createSupplierListing,
   fetchAvailabilityRequests,
   fetchSupplierProfile,
   respondToAvailability,
+  resolveListingImageUrl,
   SupplierAvailabilityRequest,
   SupplierProfile,
+  uploadListingImage,
   upsertSupplierProfile,
 } from "@/lib/partnerApi";
 import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
@@ -40,6 +42,7 @@ export default function SupplierPortalPage() {
   const [primaryCategory, setPrimaryCategory] = useState("Stay");
   const [cityDistrict, setCityDistrict] = useState("Ella");
   const [sltdaLicense, setSltdaLicense] = useState("");
+  const [licenseExpiry, setLicenseExpiry] = useState("");
   const [bankMasked, setBankMasked] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -50,9 +53,18 @@ export default function SupplierPortalPage() {
   const [destination, setDestination] = useState("Ella");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [priceUsd, setPriceUsd] = useState(120);
+  const [starRating, setStarRating] = useState(3);
+  const [allowsDeposit, setAllowsDeposit] = useState(false);
+  const [cancellationPolicy, setCancellationPolicy] = useState("Free cancellation up to 48 hours before service date.");
+  const [freeCancellationDays, setFreeCancellationDays] = useState(2);
   const [pricingUnit, setPricingUnit] = useState("night");
   const [instantConfirm, setInstantConfirm] = useState(false);
+  const [vehicleType, setVehicleType] = useState("");
+  const [vehicleCapacity, setVehicleCapacity] = useState(4);
+  const [driverName, setDriverName] = useState("");
+  const [driverStatus, setDriverStatus] = useState("Pending assignment");
 
   // Per-row price override for booking responses
   const [rateOverrides, setRateOverrides] = useState<Record<string, string>>(
@@ -93,6 +105,7 @@ export default function SupplierPortalPage() {
       setPrimaryCategory(prof.primaryCategory);
       setCityDistrict(prof.cityDistrict);
       setSltdaLicense(prof.sltdaLicenseNumber ?? "");
+      setLicenseExpiry(prof.licenseExpiryDate ?? "");
       setBankMasked(prof.bankAccountMasked ?? "");
       setContactEmail(prof.contactEmail);
       setContactPhone(prof.contactPhone);
@@ -128,6 +141,7 @@ export default function SupplierPortalPage() {
         primaryCategory,
         cityDistrict,
         sltdaLicenseNumber: sltdaLicense,
+        licenseExpiryDate: licenseExpiry || null,
         bankAccountMasked: bankMasked,
         contactEmail,
         contactPhone,
@@ -145,24 +159,32 @@ export default function SupplierPortalPage() {
 
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingImage) return;
+    if (!imageUrl.trim()) {
+      setError("Upload a cover photo or enter an image URL before publishing.");
+      return;
+    }
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await createPartnerListing({
+      await createSupplierListing({
         title,
         description: description.trim(),
         category,
         destination,
-        starRating: null,
+        starRating: category === "Stay" ? starRating : null,
         basePriceUsd: Number(priceUsd),
         pricingUnit,
         requiresManualCheck: !instantConfirm,
-        allowsDeposit: false,
-        cancellationPolicyText:
-          "Free cancellation up to 48 hours before service date.",
-        freeCancellationDaysBefore: 2,
+        allowsDeposit,
+        cancellationPolicyText: cancellationPolicy.trim(),
+        freeCancellationDaysBefore: freeCancellationDays,
         imageUrl: imageUrl.trim(),
+        vehicleType: ["CarRental", "LocalTransport"].includes(category) ? vehicleType.trim() : undefined,
+        vehicleCapacity: ["CarRental", "LocalTransport"].includes(category) ? vehicleCapacity : null,
+        driverName: ["CarRental", "LocalTransport"].includes(category) ? driverName.trim() : undefined,
+        driverStatus: ["CarRental", "LocalTransport"].includes(category) ? driverStatus.trim() : undefined,
       });
       setTitle("");
       setDescription("");
@@ -172,6 +194,26 @@ export default function SupplierPortalPage() {
       setError(err instanceof Error ? err.message : "Listing creation failed.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setImageUrl("");
+    if (!/\.(jpe?g|png|webp)$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
+      setError("Choose a JPG, PNG, or WebP image no larger than 5 MB.");
+      return;
+    }
+    setUploadingImage(true);
+    try {
+      setImageUrl(await uploadListingImage(file));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Image upload failed.");
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
     }
   };
 
@@ -427,6 +469,7 @@ export default function SupplierPortalPage() {
                   <option value="Activity">Activities</option>
                   <option value="ShowOrEvent">Shows</option>
                   <option value="LocalTransport">Transport</option>
+                  <option value="CarRental">Vehicle rental</option>
                 </select>
               </div>
 
@@ -477,6 +520,79 @@ export default function SupplierPortalPage() {
                 />
               </div>
 
+              {category === "Stay" && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#123a4a]">
+                    Hotel star rating
+                  </label>
+                  <select
+                    value={starRating}
+                    onChange={(e) => setStarRating(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                  >
+                    {[3, 5].map((rating) => (
+                      <option key={rating} value={rating}>{rating} star{rating > 1 ? "s" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {["CarRental", "LocalTransport"].includes(category) && <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-[#123a4a]">Vehicle type
+                  <input required value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} placeholder="Air-conditioned van"
+                    className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-[#123a4a]">Passenger capacity
+                  <input required type="number" min={1} value={vehicleCapacity} onChange={(e) => setVehicleCapacity(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-[#123a4a]">Assigned driver name
+                  <input value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder="Assign after confirmation"
+                    className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-[#123a4a]">Driver status
+                  <select value={driverStatus} onChange={(e) => setDriverStatus(e.target.value)} className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3 py-2 text-sm">
+                    <option value="Pending assignment">Pending assignment</option><option value="Assigned">Assigned</option><option value="Confirmed">Confirmed</option>
+                  </select>
+                </label>
+              </div>}
+
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#0c0f12]">
+                <input
+                  type="checkbox"
+                  checked={allowsDeposit}
+                  onChange={(e) => setAllowsDeposit(e.target.checked)}
+                />
+                Allow deposit payment
+              </label>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Cancellation policy
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  value={cancellationPolicy}
+                  onChange={(e) => setCancellationPolicy(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">
+                  Free cancellation days before arrival
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={freeCancellationDays}
+                  onChange={(e) => setFreeCancellationDays(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
+                />
+              </div>
+
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-[#123a4a]">
                   Description & Inclusions
@@ -494,23 +610,30 @@ export default function SupplierPortalPage() {
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-[#123a4a]">
-                  Destination / place image URL
+                  Hotel / listing cover photo
                 </label>
                 <input
-                  type="url"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  onChange={handleImageSelected}
+                  disabled={uploadingImage || busy}
+                  className="mt-1 block w-full text-sm text-[#0c0f12]"
+                />
+                {uploadingImage && <p className="mt-1 text-xs text-[#46636c]">Uploading photo...</p>}
+                <input
+                  type="text"
                   required
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://example.com/your-place-photo.jpg"
+                  placeholder="Or paste an HTTPS image URL"
                   className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
                 />
                 <p className="mt-1 text-[11px] text-[#46636c]">
-                  Add a photo for this destination or place. New destinations
-                  can be entered above.
+                  Upload a cover photo (JPG, PNG, or WebP; up to 5 MB) or enter an HTTPS image URL.
                 </p>
                 {imageUrl && (
                   <img
-                    src={imageUrl}
+                    src={resolveListingImageUrl(imageUrl)}
                     alt={`Preview for ${destination || "new destination"}`}
                     className="mt-3 h-40 w-full rounded-xl object-cover"
                     loading="lazy"
@@ -530,7 +653,7 @@ export default function SupplierPortalPage() {
 
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || uploadingImage || !imageUrl.trim()}
               className="rounded-full bg-[#f6ff52] px-6 py-3 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50"
             >
               {busy ? "Publishing..." : "Publish Listing →"}
@@ -786,6 +909,12 @@ export default function SupplierPortalPage() {
                   placeholder="SLTDA/HTL/2026/08812"
                   className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">SLTDA License Expiry Date</label>
+                <input type="date" required value={licenseExpiry} onChange={(e) => setLicenseExpiry(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]" />
               </div>
 
               <div>

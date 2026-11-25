@@ -8,14 +8,18 @@ import { StatusBadge } from "@/components/StatusBadge";
 import {
   fetchTripDraft,
   GUEST_DRAFT_KEY,
+  removeItineraryItem,
   TripDraft,
 } from "@/lib/planningApi";
 import {
   Booking,
+  fetchBookingByReference,
   fetchLatestQuote,
   generateQuote,
   Quote,
+  requestItemCancellation,
   submitCheckout,
+  submitItemCheckout,
 } from "@/lib/checkoutApi";
 
 export default function TripBasketCheckoutPage() {
@@ -27,6 +31,9 @@ export default function TripBasketCheckoutPage() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [confirmedBooking, setConfirmedBooking] =
     useState<Booking | null>(null);
+  const [basketBooking, setBasketBooking] = useState<Booking | null>(null);
+  const [selectedPaymentItemId, setSelectedPaymentItemId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -58,10 +65,13 @@ export default function TripBasketCheckoutPage() {
         const loadedDraft = await fetchTripDraft(draftId);
         setDraft(loadedDraft);
         if (loadedDraft) {
+          setBasketBooking(await fetchBookingByReference(loadedDraft.referenceCode));
           setPassportName(loadedDraft.leadFullName);
           if (loadedDraft.items.length > 0) {
             const existingQuote = await fetchLatestQuote(loadedDraft.id);
-            if (existingQuote) {
+            const subtotal = loadedDraft.items.reduce((sum, item) => sum + item.lineTotalUsd, 0);
+            const expected = subtotal + Math.round(subtotal * 0.1 * 100) / 100 + Math.round(subtotal * 0.03 * 100) / 100;
+            if (existingQuote && Math.abs(existingQuote.totalUsd - expected) < 0.01) {
               setQuote(existingQuote);
             } else {
               const created = await generateQuote(loadedDraft.id);
@@ -103,21 +113,50 @@ export default function TripBasketCheckoutPage() {
     setError(null);
 
     try {
-      const booking = await submitCheckout({
-        tripDraftId: draft.id,
-        quoteId: quote.id,
-        paymentOption: paymentMode,
-        gatewayProvider: gateway,
-        maskedCardLast4: cardLast4 || "4242",
-      });
-
-      setConfirmedBooking(booking);
-      setCheckoutStep(3);
+      const booking = selectedPaymentItemId
+        ? await submitItemCheckout({ tripDraftId: draft.id, quoteId: quote.id,
+            itineraryItemId: selectedPaymentItemId, gatewayProvider: gateway, maskedCardLast4: cardLast4 || "4242" })
+        : await submitCheckout({ tripDraftId: draft.id, quoteId: quote.id,
+            paymentOption: paymentMode, gatewayProvider: gateway, maskedCardLast4: cardLast4 || "4242" });
+      setBasketBooking(booking);
+      setDraft(await fetchTripDraft(draft.id));
+      if (selectedPaymentItemId && booking.balanceDueUsd > 0) {
+        setNotice("Item payment recorded. Your remaining items are saved in the basket.");
+        setSelectedPaymentItemId(null);
+        setCheckoutStep(1);
+      } else {
+        setConfirmedBooking(booking);
+        setCheckoutStep(3);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Checkout failed.");
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleRemoveItem = async (itemId: string) => {
+    if (!draft) return;
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const updated = await removeItineraryItem(draft.id, itemId);
+      setDraft(updated);
+      setQuote(updated.items.length > 0 ? await generateQuote(updated.id) : null);
+      setBasketBooking(await fetchBookingByReference(updated.referenceCode));
+      setNotice("Item removed. The rest of your saved plan is still here.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not remove item."); }
+    finally { setBusy(false); }
+  };
+
+  const handleRequestCancellation = async (itemId: string) => {
+    if (!basketBooking) return;
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const message = await requestItemCancellation(basketBooking.bookingReference, itemId);
+      setBasketBooking(await fetchBookingByReference(basketBooking.bookingReference));
+      setNotice(message);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not request cancellation."); }
+    finally { setBusy(false); }
   };
 
   if (loading) {
@@ -158,10 +197,13 @@ export default function TripBasketCheckoutPage() {
     );
   }
 
-  const payableToday =
-    quote && paymentMode === "Deposit" && (quote.eligibleDepositUsd ?? 0) > 0
-      ? quote.eligibleDepositUsd!
-      : quote?.totalUsd ?? draft.estimatedTotalUsd;
+  const selectedPaymentItem = draft.items.find((item) => item.id === selectedPaymentItemId);
+  const remainingDue = Math.max(0, (quote?.totalUsd ?? draft.estimatedTotalUsd) - (basketBooking?.paidAmountUsd ?? 0));
+  const payableToday = selectedPaymentItem
+    ? Math.min(remainingDue, Math.round(selectedPaymentItem.lineTotalUsd * 1.13 * 100) / 100)
+    : quote && paymentMode === "Deposit" && (quote.eligibleDepositUsd ?? 0) > 0
+      ? Math.min(remainingDue, quote.eligibleDepositUsd!)
+      : remainingDue;
 
   return (
     <main className="min-h-screen bg-[#d8e3e2] pb-16">
@@ -180,7 +222,7 @@ export default function TripBasketCheckoutPage() {
             </div>
             <h1 className="font-editorial mt-2 text-2xl font-bold text-[#0c0f12] sm:text-3xl">
               {checkoutStep === 1 && "Review your trip & traveller details."}
-              {checkoutStep === 2 && "One trip. One clear total."}
+              {checkoutStep === 2 && (selectedPaymentItem ? `Pay for ${selectedPaymentItem.title}.` : "Review the remaining trip total.")}
               {checkoutStep === 3 &&
                 "Payment received. Your trip is moving ahead."}
             </h1>
@@ -216,6 +258,7 @@ export default function TripBasketCheckoutPage() {
             {error}
           </div>
         )}
+        {notice && <p role="status" className="mb-6 rounded-2xl bg-[#b6fce1] px-5 py-3.5 text-xs font-bold text-[#123a4a]">{notice}</p>}
 
         {/* ========================================================= */}
         {/* STEP 1 & STEP 2: MAIN TWO-COLUMN CHECKOUT LAYOUT          */}
@@ -264,6 +307,17 @@ export default function TripBasketCheckoutPage() {
                             <span className="text-sm font-extrabold text-[#0c0f12]">
                               ${item.lineTotalUsd.toFixed(2)}
                             </span>
+                            {basketBooking?.vouchers.some((voucher) => voucher.itineraryItemId === item.id) ?
+                              basketBooking.cancellationRequestedItemIds?.includes(item.id)
+                                ? <span className="text-xs font-bold text-[#123a4a]">Cancellation requested</span>
+                                : <button type="button" disabled={busy} onClick={() => handleRequestCancellation(item.id)}
+                                    className="text-xs font-bold text-red-700 underline disabled:opacity-50">Request cancellation</button> : <>
+                                <button type="button" disabled={busy} onClick={() => handleRemoveItem(item.id)}
+                                  className="text-xs font-bold text-red-700 underline disabled:opacity-50">Remove / Cancel Item</button>
+                                <button type="button" disabled={busy || !user || !termsAccepted || !quote} onClick={() => {
+                                  setSelectedPaymentItemId(item.id); setPaymentMode("Full"); setCheckoutStep(2); setNotice(null);
+                                }} className="rounded-full bg-[#f6ff52] px-3 py-2 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50">Pay One-by-One</button>
+                              </>}
                           </div>
                         </div>
                       ))}
@@ -395,7 +449,7 @@ export default function TripBasketCheckoutPage() {
                           Pay in full now
                         </p>
                         <p className="font-editorial mt-1 text-2xl font-bold text-[#0c0f12]">
-                          ${(quote?.totalUsd ?? 0).toFixed(2)} USD
+                          ${selectedPaymentItem ? payableToday.toFixed(2) : remainingDue.toFixed(2)} USD
                         </p>
                         <p className="mt-1 text-xs text-[#46636c]">
                           Confirm ready items immediately & unlock vouchers.
@@ -404,7 +458,7 @@ export default function TripBasketCheckoutPage() {
 
                       <button
                         type="button"
-                        disabled={!quote || (quote.eligibleDepositUsd ?? 0) <= 0}
+                        disabled={Boolean(selectedPaymentItem) || !quote || (quote.eligibleDepositUsd ?? 0) <= 0}
                         onClick={() => setPaymentMode("Deposit")}
                         className={`rounded-2xl border p-5 text-left transition disabled:opacity-50 ${
                           paymentMode === "Deposit"
@@ -475,9 +529,7 @@ export default function TripBasketCheckoutPage() {
                   </div>
 
                   <div className="rounded-2xl bg-[#d8e3e2]/45 p-4 text-xs text-[#123a4a]">
-                    <strong>Payment protection:</strong> Card details are
-                    collected directly by {gateway}. Lanka Trip Studio never
-                    stores raw card numbers.
+                    <strong>Demo checkout:</strong> This flow records a simulated payment; it does not charge a card or connect to {gateway}.
                   </div>
 
                   <button
@@ -487,6 +539,8 @@ export default function TripBasketCheckoutPage() {
                   >
                     ← Back to Traveller Details
                   </button>
+                  <button type="button" onClick={() => { setCheckoutStep(1); setNotice("Your saved basket is ready whenever you return."); }}
+                    className="ml-4 text-xs font-bold text-[#123a4a] underline">Save for later</button>
                 </div>
               )}
             </div>
@@ -532,6 +586,7 @@ export default function TripBasketCheckoutPage() {
                       <span>Total USD</span>
                       <span>${quote.totalUsd.toFixed(2)}</span>
                     </div>
+                  {basketBooking && <div className="flex justify-between text-[#d8e3e2]/80"><span>Already recorded</span><span>${basketBooking.paidAmountUsd.toFixed(2)}</span></div>}
                   </div>
                 ) : (
                   <p className="mt-4 text-xs text-[#d8e3e2]/70">
@@ -567,11 +622,11 @@ export default function TripBasketCheckoutPage() {
                 ) : checkoutStep === 1 ? (
                   <button
                     type="button"
-                    disabled={!termsAccepted || !quote || draft.items.length === 0}
-                    onClick={() => setCheckoutStep(2)}
+                    disabled={!termsAccepted || !quote || draft.items.length === 0 || remainingDue <= 0}
+                    onClick={() => { setSelectedPaymentItemId(null); setCheckoutStep(2); }}
                     className="mt-6 w-full rounded-full bg-[#f6ff52] py-3.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95 disabled:opacity-50"
                   >
-                    Continue to payment →
+                    Pay All at Once →
                   </button>
                 ) : (
                   <button
@@ -581,8 +636,8 @@ export default function TripBasketCheckoutPage() {
                     className="mt-6 w-full rounded-full bg-[#f6ff52] py-3.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95 disabled:opacity-50"
                   >
                     {busy
-                      ? "Authorizing with Gateway..."
-                      : `Pay $${payableToday.toFixed(2)} securely`}
+                      ? "Recording demo payment..."
+                      : `Record $${payableToday.toFixed(2)} demo payment`}
                   </button>
                 )}
               </div>
@@ -597,7 +652,7 @@ export default function TripBasketCheckoutPage() {
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8 lg:col-span-8">
               <span className="inline-block rounded-full bg-[#b6fce1] px-3.5 py-1 text-xs font-extrabold text-[#0c0f12]">
-                ✓ PAYMENT VERIFIED
+                ✓ DEMO PAYMENT RECORDED
               </span>
               <h2 className="font-editorial mt-3 text-3xl font-bold text-[#0c0f12]">
                 Thanks, {confirmedBooking.leadFullName}. Your trip is in
@@ -665,7 +720,7 @@ export default function TripBasketCheckoutPage() {
                 <div className="mt-5 space-y-2.5 border-y border-white/10 py-4 text-xs">
                   <div className="flex justify-between">
                     <span className="text-[#d8e3e2]/70">Payment status</span>
-                    <span className="font-bold text-[#b6fce1]">Received</span>
+                    <span className="font-bold text-[#b6fce1]">Recorded in demo</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#d8e3e2]/70">Gateway</span>

@@ -11,10 +11,15 @@ public record ListingSummaryDto(
     string PricingUnit,
     bool AllowsDeposit,
     string CancellationPolicyText,
+    int? FreeCancellationDaysBefore,
     string SupplierName,
     bool IsVerifiedSupplier,
     bool RequiresManualCheck,
-    string ImageUrl
+    string ImageUrl,
+    string VehicleType,
+    int? VehicleCapacity,
+    string DriverName,
+    string DriverStatus
 );
 
 public record CreateTripDraftRequest(
@@ -77,5 +82,8 @@ public record TripDraftResponse(
     decimal EstimatedTotalUsd,
     List<ItineraryItemDto> Items,
     string InterestsJson,
-    string? SpecialRequests
+    string? SpecialRequests,
+    Guid? AssignedStaffOrAgencyId,
+    bool AgencyHotelCheckAssistanceRequested,
+    DateTime? AgencyInquirySubmittedAtUtc
 );

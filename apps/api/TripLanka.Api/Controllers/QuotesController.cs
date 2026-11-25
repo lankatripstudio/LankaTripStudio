@@ -67,7 +67,8 @@ public class QuotesController : ControllerBase
             IsAccepted = false
         };
 
-        draft.Status = TripStatus.ReadyToBook;
+        if (!await _dbContext.Bookings.AnyAsync(b => b.TripDraftId == draft.Id))
+            draft.Status = TripStatus.ReadyToBook;
         draft.UpdatedAtUtc = DateTime.UtcNow;
 
         _dbContext.Quotes.Add(quote);

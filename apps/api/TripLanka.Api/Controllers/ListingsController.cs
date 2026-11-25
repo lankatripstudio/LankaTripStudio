@@ -21,7 +21,12 @@ public class ListingsController : ControllerBase
     public async Task<ActionResult<IEnumerable<ListingSummaryDto>>> GetListings(
         [FromQuery] string? destination,
         [FromQuery] string? category,
-        [FromQuery] string? q)
+        [FromQuery] string? q,
+        [FromQuery] int? starRating,
+        [FromQuery] decimal? minPriceUsd,
+        [FromQuery] decimal? maxPriceUsd,
+        [FromQuery] bool? allowsDeposit,
+        [FromQuery] string? cancellationPolicy)
     {
         var query = _dbContext.Listings
             .Include(l => l.Supplier)
@@ -34,10 +39,24 @@ public class ListingsController : ControllerBase
         }
 
         if (!string.IsNullOrWhiteSpace(category) &&
-            !category.Equals("All", StringComparison.OrdinalIgnoreCase) &&
-            Enum.TryParse<ListingCategory>(category, ignoreCase: true, out var parsedCategory))
+            !category.Equals("All", StringComparison.OrdinalIgnoreCase))
         {
+            var requestedCategory = category.Equals("Stays", StringComparison.OrdinalIgnoreCase) ||
+                category.Equals("Hotels", StringComparison.OrdinalIgnoreCase) ? "Stay" : category;
+            if (!Enum.TryParse<ListingCategory>(requestedCategory, ignoreCase: true, out var parsedCategory) ||
+                !Enum.IsDefined(parsedCategory))
+                return BadRequest(new { message = "Unknown listing category." });
             query = query.Where(l => l.Category == parsedCategory);
+        }
+
+        if (starRating.HasValue) query = query.Where(l => l.StarRating == starRating.Value);
+        if (minPriceUsd.HasValue) query = query.Where(l => l.BasePriceUsd >= minPriceUsd.Value);
+        if (maxPriceUsd.HasValue) query = query.Where(l => l.BasePriceUsd <= maxPriceUsd.Value);
+        if (allowsDeposit.HasValue) query = query.Where(l => l.AllowsDeposit == allowsDeposit.Value);
+        if (!string.IsNullOrWhiteSpace(cancellationPolicy))
+        {
+            var policy = cancellationPolicy.Trim().ToLower();
+            query = query.Where(l => l.CancellationPolicyText.ToLower().Contains(policy));
         }
 
         if (!string.IsNullOrWhiteSpace(q))
@@ -62,10 +81,15 @@ public class ListingsController : ControllerBase
                 l.PricingUnit,
                 l.AllowsDeposit,
                 l.CancellationPolicyText,
+                l.FreeCancellationDaysBefore,
                 l.Supplier != null ? l.Supplier.BusinessName : "Lanka Trip Studio Partner",
                 l.Supplier != null && l.Supplier.VerificationStatus == VerificationStatus.Verified,
                 l.RequiresManualCheck,
-                l.ImageUrl
+                l.ImageUrl,
+                l.VehicleType,
+                l.VehicleCapacity,
+                l.DriverName,
+                l.DriverStatus
             ))
             .ToListAsync();
 
