@@ -100,7 +100,9 @@ public class TripDraftsController : ControllerBase
             Category = listing.Category,
             Quantity = Math.Max(1, request.Quantity),
             EstimatedPriceUsd = listing.BasePriceUsd,
-            SupplierStatus = SupplierConfirmationStatus.EstimateOnly,
+            SupplierStatus = listing.RequiresManualCheck
+                ? SupplierConfirmationStatus.EstimateOnly : SupplierConfirmationStatus.Confirmed,
+            SupplierReplyDeadlineUtc = listing.RequiresManualCheck ? DateTime.UtcNow.AddHours(4) : null,
             PolicySnapshot = listing.CancellationPolicyText
         };
 
@@ -118,6 +120,21 @@ public class TripDraftsController : ControllerBase
             .FirstOrDefaultAsync(i => i.Id == itemId && i.TripDraftId == id);
 
         if (item is null) return NotFound(new { message = "Itinerary item not found." });
+
+        if (await _dbContext.Vouchers.AnyAsync(v => v.ItineraryItemId == itemId))
+            return Conflict(new { message = "This item is already paid. Contact support to request a cancellation under its policy." });
+
+        var booking = await _dbContext.Bookings.FirstOrDefaultAsync(b => b.TripDraftId == id);
+        if (booking is not null)
+        {
+            var remainingItems = await _dbContext.ItineraryItems.Where(i => i.TripDraftId == id && i.Id != itemId).ToListAsync();
+            var subtotal = remainingItems.Sum(i => (i.ConfirmedPriceUsd ?? i.EstimatedPriceUsd) * i.Quantity);
+            var newTotal = subtotal + Math.Round(subtotal * 0.10m, 2) + Math.Round(subtotal * 0.03m, 2);
+            if (booking.PaidAmountUsd > newTotal)
+                return Conflict(new { message = "Removing this item would make the paid amount exceed the revised total. Contact support." });
+            booking.TotalAmountUsd = newTotal;
+            booking.PaymentStatus = booking.PaidAmountUsd >= newTotal ? PaymentStatus.PaidInFull : PaymentStatus.PartiallyPaid;
+        }
 
         _dbContext.ItineraryItems.Remove(item);
         await _dbContext.SaveChangesAsync();
@@ -180,7 +197,10 @@ public class TripDraftsController : ControllerBase
             total,
             items,
             draft.InterestsJson,
-            draft.SpecialRequests
+            draft.SpecialRequests,
+            draft.AssignedStaffOrAgencyId,
+            draft.AgencyHotelCheckAssistanceRequested,
+            draft.AgencyInquirySubmittedAtUtc
         );
     }
 }

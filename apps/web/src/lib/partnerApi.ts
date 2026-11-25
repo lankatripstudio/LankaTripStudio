@@ -43,6 +43,10 @@ export interface PartnerListing {
   freeCancellationDaysBefore: number | null;
   isPublished: boolean;
   imageUrl: string;
+  vehicleType: string;
+  vehicleCapacity: number | null;
+  driverName: string;
+  driverStatus: string;
 }
 
 export function resolveListingImageUrl(imageUrl: string): string {
@@ -82,6 +86,10 @@ export interface CreatePartnerListingPayload {
   cancellationPolicyText: string;
   freeCancellationDaysBefore: number | null;
   imageUrl: string;
+  vehicleType?: string;
+  vehicleCapacity?: number | null;
+  driverName?: string;
+  driverStatus?: string;
 }
 
 export interface SupplierAvailabilityRequest {

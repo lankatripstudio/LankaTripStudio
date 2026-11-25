@@ -54,6 +54,7 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddScoped<PartnerAgreementPdfService>();
+builder.Services.AddScoped<AgencyInquiryEmailService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -74,6 +75,7 @@ var app = builder.Build();
 // Seed the 6 platform roles on startup
 await RoleSeeder.SeedRolesAsync(app.Services);
 await CatalogSeeder.SeedCatalogAsync(app.Services);
+await ExpertSystemSeeder.SeedAsync(app.Services);
 
 if (app.Environment.IsDevelopment())
 {

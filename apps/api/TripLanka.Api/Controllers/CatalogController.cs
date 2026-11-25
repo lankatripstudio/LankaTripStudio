@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+using TripLanka.Application.DTOs;
+using TripLanka.Domain.Entities;
 using TripLanka.Domain.Enums;
 using TripLanka.Infrastructure.Persistence;
 
@@ -17,6 +20,44 @@ public class CatalogController : ControllerBase
     {
         _dbContext = dbContext;
         _environment = environment;
+    }
+
+    [HttpGet("cities")]
+    public async Task<ActionResult<IReadOnlyList<CityDto>>> GetCities()
+    {
+        var cities = await _dbContext.Cities.AsNoTracking().Include(c => c.Activities)
+            .OrderBy(c => c.Name).ToListAsync();
+        return Ok(cities.Select(MapCity).ToList());
+    }
+
+    [HttpGet("cities/by-activities")]
+    public async Task<ActionResult<IReadOnlyList<CityDto>>> GetCitiesByActivities([FromQuery] string? activities)
+    {
+        var terms = (activities ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (terms.Length == 0) return BadRequest(new { message = "Choose at least one activity." });
+
+        var cities = await _dbContext.Cities.AsNoTracking().Include(c => c.Activities).ToListAsync();
+        return Ok(cities.Where(c => c.Activities.Any(a => terms.Any(term =>
+                a.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                a.Category.Contains(term, StringComparison.OrdinalIgnoreCase))))
+            .OrderByDescending(c => c.Activities.Count(a => terms.Any(term =>
+                a.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                a.Category.Contains(term, StringComparison.OrdinalIgnoreCase))))
+            .ThenBy(c => c.Name).Select(MapCity).ToList());
+    }
+
+    [HttpGet("agencies/{supplierId:guid}/packages")]
+    public async Task<ActionResult<IReadOnlyList<AgencyPackageDto>>> GetAgencyPackages(Guid supplierId)
+    {
+        var supplier = await _dbContext.Suppliers.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == supplierId && s.VerificationStatus == VerificationStatus.Verified);
+        if (supplier is null) return NotFound();
+
+        var packages = await _dbContext.AgencyPackages.AsNoTracking()
+            .Where(p => p.SupplierId == supplierId && p.IsActive)
+            .OrderBy(p => p.PriceFromUsd).ToListAsync();
+        return Ok(packages.Select(MapPackage).ToList());
     }
 
     [HttpPost("upload-image")]
@@ -74,6 +115,9 @@ public class CatalogController : ControllerBase
             .Select(s => new { s.Id, s.BusinessName, s.CityDistrict, s.SltdaLicenseNumber })
             .ToListAsync();
 
+        var supplierIds = suppliers.Select(s => s.Id).ToArray();
+        var packageRows = await _dbContext.AgencyPackages.AsNoTracking()
+            .Where(p => supplierIds.Contains(p.SupplierId) && p.IsActive).ToListAsync();
         var agencies = suppliers.Select(s => new AgencyCatalogItem(
             s.Id,
             s.BusinessName,
@@ -81,17 +125,26 @@ public class CatalogController : ControllerBase
             s.SltdaLicenseNumber,
             true,
             $"Verified Sri Lankan travel agency based in {s.CityDistrict}.",
-            new[]
-            {
-                new AgencyPackage($"{s.Id}-heritage", "Culture and Hill Country", 5,
-                    "Sigiriya, Kandy, Ella", 640m,
-                    "Ancient heritage, tea country and scenic rail travel"),
-                new AgencyPackage($"{s.Id}-coast", "Southern Coast Escape", 4,
-                    "Galle, Mirissa, Yala", 520m,
-                    "Fort streets, ocean views and wildlife")
-            })).ToList();
+            packageRows.Where(p => p.SupplierId == s.Id).Select(p => new AgencyPackage(
+                p.Id.ToString(), p.Title, p.DurationNights, p.DestinationsCsv, p.PriceFromUsd,
+                string.Join(", ", ParseHighlights(p.HighlightsJson)))).ToList())).ToList();
 
         return Ok(agencies);
+    }
+
+    private static CityDto MapCity(City city) => new(city.Id, city.Name, city.Province,
+        city.Latitude, city.Longitude, city.Description, city.ImageUrl,
+        city.Activities.OrderBy(a => a.Name).Select(a => new CityActivityDto(a.Id, a.Name,
+            a.Category, a.DurationHours, a.EstimatedPriceUsd, a.Description)).ToList());
+
+    private static AgencyPackageDto MapPackage(TripLanka.Domain.Entities.AgencyPackage package) => new(
+        package.Id, package.SupplierId, package.Title, package.DurationNights,
+        package.DestinationsCsv, package.PriceFromUsd, ParseHighlights(package.HighlightsJson));
+
+    private static IReadOnlyList<string> ParseHighlights(string json)
+    {
+        try { return JsonSerializer.Deserialize<List<string>>(json) ?? []; }
+        catch (JsonException) { return []; }
     }
 }
 

@@ -85,7 +85,11 @@ public class ListingsController : ControllerBase
                 l.Supplier != null ? l.Supplier.BusinessName : "Lanka Trip Studio Partner",
                 l.Supplier != null && l.Supplier.VerificationStatus == VerificationStatus.Verified,
                 l.RequiresManualCheck,
-                l.ImageUrl
+                l.ImageUrl,
+                l.VehicleType,
+                l.VehicleCapacity,
+                l.DriverName,
+                l.DriverStatus
             ))
             .ToListAsync();
 

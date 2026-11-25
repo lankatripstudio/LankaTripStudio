@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TripLanka.Application.DTOs;
@@ -35,12 +37,53 @@ public class BookingsController : ControllerBase
 
         if (quote is null)
             return BadRequest(new { message = "Invalid quote for this trip draft." });
+        if (draft.Items.Count == 0 || quote.TotalUsd != CurrentTotal(draft.Items))
+            return BadRequest(new { message = "The basket changed. Refresh the quote before paying." });
 
-        // Prevent duplicate bookings for the same draft
         var existingBooking = await _dbContext.Bookings
-            .FirstOrDefaultAsync(b => b.TripDraftId == draft.Id);
+            .Include(b => b.Vouchers).FirstOrDefaultAsync(b => b.TripDraftId == draft.Id);
         if (existingBooking is not null)
         {
+            if (existingBooking.PaidAmountUsd >= quote.TotalUsd)
+                return Ok(await BuildBookingResponseAsync(existingBooking.Id));
+
+            var remaining = quote.TotalUsd - existingBooking.PaidAmountUsd;
+            var depositRequested = request.PaymentOption.Equals("Deposit", StringComparison.OrdinalIgnoreCase) && quote.EligibleDepositUsd.HasValue;
+            var additionalCharge = depositRequested ? Math.Min(remaining, quote.EligibleDepositUsd!.Value) : remaining;
+            var gatewayName = string.IsNullOrWhiteSpace(request.GatewayProvider) ? "Stripe" : request.GatewayProvider.Trim();
+            existingBooking.TotalAmountUsd = quote.TotalUsd;
+            existingBooking.QuoteId = quote.Id;
+            existingBooking.PaidAmountUsd += additionalCharge;
+            existingBooking.PaymentStatus = existingBooking.PaidAmountUsd >= quote.TotalUsd
+                ? PaymentStatus.PaidInFull : PaymentStatus.PartiallyPaid;
+            _dbContext.PaymentLedgers.Add(new PaymentLedger
+            {
+                BookingId = existingBooking.Id, GatewayProvider = gatewayName,
+                GatewayTransactionRef = $"{gatewayName.ToUpperInvariant()}-{Guid.NewGuid():N}",
+                EntryType = depositRequested ? "Deposit" : "Charge", Amount = additionalCharge,
+                Currency = "USD", GatewayFee = Math.Round(additionalCharge * 0.029m, 2), IsSettled = true,
+                MaskedCardLast4 = request.MaskedCardLast4
+            });
+            var unpaidItems = draft.Items.Where(item => existingBooking.Vouchers.All(v => v.ItineraryItemId != item.Id))
+                .OrderBy(item => item.DayNumber).ThenBy(item => item.SortOrder).ToList();
+            var nextVoucherNumber = existingBooking.Vouchers.Count + 1;
+            foreach (var item in unpaidItems)
+            {
+                item.SupplierStatus = SupplierConfirmationStatus.Confirmed;
+                item.ConfirmedPriceUsd = item.EstimatedPriceUsd;
+                var voucher = new Voucher
+                {
+                    BookingId = existingBooking.Id, ItineraryItemId = item.Id,
+                    VoucherCode = $"{existingBooking.BookingReference}-A{nextVoucherNumber}",
+                    SupplierConfirmationRef = $"SUP-{Random.Shared.Next(100000, 999999)}",
+                    PdfStoragePath = $"/vouchers/{existingBooking.BookingReference}-A{nextVoucherNumber}.pdf"
+                };
+                _dbContext.Vouchers.Add(voucher);
+                nextVoucherNumber++;
+            }
+            quote.IsAccepted = true;
+            draft.Status = TripStatus.Confirmed;
+            await _dbContext.SaveChangesAsync();
             return Ok(await BuildBookingResponseAsync(existingBooking.Id));
         }
 
@@ -128,6 +171,107 @@ public class BookingsController : ControllerBase
         return Ok(await BuildBookingResponseAsync(booking.Id));
     }
 
+    [HttpPost("checkout-item")]
+    public async Task<ActionResult<BookingResponse>> CheckoutItem([FromBody] CreateItemBookingRequest request)
+    {
+        var draft = await _dbContext.TripDrafts.Include(d => d.Items)
+            .FirstOrDefaultAsync(d => d.Id == request.TripDraftId);
+        if (draft is null) return NotFound(new { message = "Trip draft not found." });
+        var item = draft.Items.FirstOrDefault(i => i.Id == request.ItineraryItemId);
+        if (item is null) return BadRequest(new { message = "Selected basket item does not exist." });
+        var quote = await _dbContext.Quotes.FirstOrDefaultAsync(q => q.Id == request.QuoteId && q.TripDraftId == draft.Id);
+        if (quote is null || quote.TotalUsd != CurrentTotal(draft.Items))
+            return BadRequest(new { message = "The basket changed. Refresh the quote before paying." });
+
+        var booking = await _dbContext.Bookings.Include(b => b.Vouchers)
+            .FirstOrDefaultAsync(b => b.TripDraftId == draft.Id);
+        if (booking?.Vouchers.Any(v => v.ItineraryItemId == item.Id) == true)
+            return Ok(await BuildBookingResponseAsync(booking.Id));
+
+        var charge = Math.Min(Math.Round((item.ConfirmedPriceUsd ?? item.EstimatedPriceUsd) *
+            item.Quantity * 1.13m, 2), quote.TotalUsd - (booking?.PaidAmountUsd ?? 0));
+        if (charge <= 0) return BadRequest(new { message = "This basket has no balance left to pay." });
+        var gateway = string.IsNullOrWhiteSpace(request.GatewayProvider) ? "Stripe" : request.GatewayProvider.Trim();
+        if (booking is null)
+        {
+            booking = new Booking
+            {
+                BookingReference = draft.ReferenceCode, TripDraftId = draft.Id, QuoteId = quote.Id,
+                OperationalStatus = TripStatus.Confirmed, PaymentStatus = PaymentStatus.PartiallyPaid,
+                TotalAmountUsd = quote.TotalUsd, Currency = "USD"
+            };
+            _dbContext.Bookings.Add(booking);
+        }
+        booking.TotalAmountUsd = quote.TotalUsd;
+        booking.QuoteId = quote.Id;
+        booking.PaidAmountUsd += charge;
+        booking.PaymentStatus = booking.PaidAmountUsd >= quote.TotalUsd ? PaymentStatus.PaidInFull : PaymentStatus.PartiallyPaid;
+        _dbContext.PaymentLedgers.Add(new PaymentLedger
+        {
+            BookingId = booking.Id, ItineraryItemId = item.Id, GatewayProvider = gateway,
+            GatewayTransactionRef = $"{gateway.ToUpperInvariant()}-{Guid.NewGuid():N}",
+            EntryType = "ItemCharge", Amount = charge, Currency = "USD",
+            GatewayFee = Math.Round(charge * 0.029m, 2), IsSettled = true,
+            MaskedCardLast4 = request.MaskedCardLast4
+        });
+        var voucherNumber = booking.Vouchers.Count + 1;
+        _dbContext.Vouchers.Add(new Voucher
+        {
+            BookingId = booking.Id, ItineraryItemId = item.Id,
+            VoucherCode = $"{booking.BookingReference}-A{voucherNumber}",
+            SupplierConfirmationRef = $"SUP-{Random.Shared.Next(100000, 999999)}",
+            PdfStoragePath = $"/vouchers/{booking.BookingReference}-A{voucherNumber}.pdf"
+        });
+        item.SupplierStatus = SupplierConfirmationStatus.Confirmed;
+        item.ConfirmedPriceUsd = item.EstimatedPriceUsd;
+        draft.Status = TripStatus.Confirmed;
+        quote.IsAccepted = true;
+        await _dbContext.SaveChangesAsync();
+        return Ok(await BuildBookingResponseAsync(booking.Id));
+    }
+
+    private static decimal CurrentTotal(IEnumerable<ItineraryItem> items)
+    {
+        var subtotal = items.Sum(i => (i.ConfirmedPriceUsd ?? i.EstimatedPriceUsd) * i.Quantity);
+        return subtotal + Math.Round(subtotal * 0.10m, 2) + Math.Round(subtotal * 0.03m, 2);
+    }
+
+    [Authorize]
+    [HttpPost("{reference}/items/{itemId:guid}/request-cancellation")]
+    public async Task<IActionResult> RequestItemCancellation(string reference, Guid itemId)
+    {
+        var booking = await _dbContext.Bookings.Include(b => b.TripDraft).Include(b => b.Vouchers)
+            .FirstOrDefaultAsync(b => b.BookingReference == reference.Trim());
+        if (booking is null || booking.Vouchers.All(v => v.ItineraryItemId != itemId))
+            return NotFound(new { message = "Paid booking item not found." });
+
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var email = User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email");
+        var ownsDraft = Guid.TryParse(userId, out var parsedUserId) &&
+            (booking.TripDraft.TravelerUserId == parsedUserId ||
+             booking.TripDraft.TravelerUserId is null &&
+             string.Equals(booking.TripDraft.LeadEmail, email, StringComparison.OrdinalIgnoreCase));
+        if (!ownsDraft) return Forbid();
+
+        var item = await _dbContext.ItineraryItems.FirstOrDefaultAsync(i => i.Id == itemId && i.TripDraftId == booking.TripDraftId);
+        if (item is null) return NotFound(new { message = "Booking item not found." });
+        var alreadyRequested = await _dbContext.AuditLogs.AnyAsync(a => a.Action == "ItemCancellationRequested" &&
+            a.EntityName == nameof(ItineraryItem) && a.EntityId == itemId.ToString());
+        if (!alreadyRequested)
+        {
+            _dbContext.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = userId!, ActorRole = User.FindFirstValue(ClaimTypes.Role) ?? "Traveler",
+                Action = "ItemCancellationRequested", EntityName = nameof(ItineraryItem),
+                EntityId = itemId.ToString(),
+                AfterJson = JsonSerializer.Serialize(new { booking.BookingReference, itemId, item.PolicySnapshot }),
+                Source = "Basket"
+            });
+            await _dbContext.SaveChangesAsync();
+        }
+        return Accepted(new { message = "Cancellation request recorded. The booking team will review the item's policy and any refund." });
+    }
+
     [HttpGet("{reference}")]
     public async Task<ActionResult<BookingResponse>> GetByReference(string reference)
     {
@@ -182,6 +326,7 @@ public class BookingsController : ControllerBase
             .OrderByDescending(p => p.CreatedAtUtc)
             .Select(p => new PaymentLedgerDto(
                 p.Id,
+                p.ItineraryItemId,
                 p.GatewayProvider,
                 p.GatewayTransactionRef,
                 p.EntryType,
@@ -213,6 +358,12 @@ public class BookingsController : ControllerBase
             })
             .ToList();
 
+        var voucherItemIds = booking.Vouchers.Select(v => v.ItineraryItemId.ToString()).ToList();
+        var requestedItemIds = await _dbContext.AuditLogs
+            .Where(a => a.Action == "ItemCancellationRequested" && a.EntityName == nameof(ItineraryItem) &&
+                voucherItemIds.Contains(a.EntityId))
+            .Select(a => a.EntityId).ToListAsync();
+
         return new BookingResponse(
             booking.Id,
             booking.BookingReference,
@@ -231,7 +382,8 @@ public class BookingsController : ControllerBase
             booking.TripDraft.LeadPhone,
             booking.TripDraft.DestinationsCsv,
             booking.TripDraft.Nights,
-            booking.TripDraft.Adults
+            booking.TripDraft.Adults,
+            requestedItemIds
         );
     }
 }

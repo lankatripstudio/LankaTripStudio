@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SidebarNavItem, WorkspaceSidebar } from "@/components/WorkspaceSidebar";
+import { fetchListings, ListingSummary } from "@/lib/planningApi";
 import {
   fetchFinanceOverview,
   FinanceLedgerItem,
@@ -45,27 +46,33 @@ export default function FinanceConsolePage() {
   const { user } = useAuth();
   const [section, setSection] = useState("overview");
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
+  const [listings, setListings] = useState<ListingSummary[]>([]);
+  const [listingsUnavailable, setListingsUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refundInputs, setRefundInputs] = useState<Record<string, string>>({});
+  const [settlementFilter, setSettlementFilter] = useState<"all" | "pending" | "settled">("all");
 
   const isAuthorized =
     user?.roles.includes("Finance") || user?.roles.includes("Admin");
 
   const loadFinance = async () => {
-    const data = await fetchFinanceOverview();
+    const [data, publishedListings] = await Promise.all([
+      fetchFinanceOverview(), fetchListings().catch(() => null),
+    ]);
     setOverview(data);
+    setListings(publishedListings ?? []);
+    setListingsUnavailable(publishedListings === null);
   };
 
   useEffect(() => {
     if (!isAuthorized) {
-      setLoading(false);
       return;
     }
 
-    loadFinance()
+    void Promise.resolve().then(loadFinance)
       .catch((err: unknown) =>
         setError(
           err instanceof Error ? err.message : "Failed to load finance console."
@@ -116,7 +123,7 @@ export default function FinanceConsolePage() {
     }
   };
 
-  if (loading) {
+  if (loading && isAuthorized) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-12">
         <p className="text-sm text-[#46636c]">Loading Finance Console...</p>
@@ -160,6 +167,27 @@ export default function FinanceConsolePage() {
     { id: "audit", label: "Audit history" },
   ];
 
+  const entries = overview?.ledgerEntries ?? [];
+  const pendingEntries = entries.filter((entry) => !entry.isSettled);
+  const reconciliationEntries = entries.filter((entry) =>
+    settlementFilter === "all" || (settlementFilter === "pending" ? !entry.isSettled : entry.isSettled));
+  const monthlyReport = Object.values(entries.reduce<Record<string, {
+    month: string; collected: number; refunded: number; fees: number; netSettled: number; transactions: number;
+  }>>((months, entry) => {
+    const month = entry.createdAtUtc.slice(0, 7);
+    const row = months[month] ??= { month, collected: 0, refunded: 0, fees: 0, netSettled: 0, transactions: 0 };
+    row.transactions += 1;
+    if (entry.entryType === "Refund") {
+      row.refunded += Math.abs(entry.amount);
+      row.netSettled -= Math.abs(entry.amount);
+    } else {
+      row.collected += entry.amount;
+      row.fees += entry.gatewayFee;
+      if (entry.isSettled) row.netSettled += entry.amount - entry.gatewayFee;
+    }
+    return months;
+  }, {})).sort((a, b) => b.month.localeCompare(a.month));
+
   return (
     <div className="flex min-h-screen flex-col bg-[#d8e3e2] lg:flex-row">
       <WorkspaceSidebar
@@ -175,12 +203,12 @@ export default function FinanceConsolePage() {
             Treasury & Reconciliation
           </span>
           <h1 className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
-            {(section === "overview" || section === "reconciliation") &&
-              "Every booking, balanced."}
+            {section === "overview" && "Finance overview"}
+            {section === "reconciliation" && "Reconcile gateway transactions"}
             {section === "batches" && "Payout batches • settlement close"}
             {section === "commissions" && "Commission rules & platform fees"}
-            {section === "featured" && "Featured listing revenue"}
-            {section === "performance" && "Finance & growth performance"}
+            {section === "featured" && "Featured listings"}
+            {section === "performance" && "Monthly finance performance"}
             {section === "audit" && "Finance audit history"}
           </h1>
         </div>
@@ -197,7 +225,7 @@ export default function FinanceConsolePage() {
         )}
 
         {/* KPI CARDS */}
-        {overview && (
+        {section === "overview" && overview && (
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-2xl bg-[#0c0f12] p-5 text-white">
               <p className="text-xs text-[#d8e3e2]/70">Collected by gateway</p>
@@ -232,8 +260,35 @@ export default function FinanceConsolePage() {
           </div>
         )}
 
-        {/* OVERVIEW & RECONCILIATION LEDGER TABLE */}
-        {(section === "overview" || section === "reconciliation") && (
+        {section === "overview" && overview && (
+          <div className="mt-6 grid gap-4 lg:grid-cols-2">
+            <div className="rounded-3xl bg-white p-6 shadow-sm">
+              <h2 className="font-editorial text-xl font-bold">Settlement status</h2>
+              <p className="mt-3 text-sm text-[#46636c]">{pendingEntries.length} transactions need reconciliation.</p>
+              <button type="button" onClick={() => { setSettlementFilter("pending"); setSection("reconciliation"); }}
+                className="mt-4 rounded-full bg-[#f6ff52] px-4 py-2 text-xs font-extrabold">Review pending transactions</button>
+            </div>
+            <div className="rounded-3xl bg-white p-6 shadow-sm">
+              <h2 className="font-editorial text-xl font-bold">Recent activity</h2>
+              {entries.length === 0 ? <p className="mt-3 text-sm text-[#46636c]">No payment activity yet.</p> :
+                <ul className="mt-3 space-y-2 text-xs">{entries.slice(0, 3).map((entry) =>
+                  <li key={entry.id} className="flex justify-between gap-3"><span>{entry.bookingReference} · {entry.entryType}</span>
+                    <span className="font-bold">${entry.amount.toFixed(2)}</span></li>)}</ul>}
+            </div>
+          </div>
+        )}
+
+        {section === "reconciliation" && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-4">
+            <p className="text-xs font-semibold text-[#123a4a]">{pendingEntries.length} pending · {entries.length - pendingEntries.length} settled</p>
+            <div className="flex gap-2">{(["pending", "settled", "all"] as const).map((filter) =>
+              <button key={filter} type="button" onClick={() => setSettlementFilter(filter)}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold capitalize ${settlementFilter === filter ? "bg-[#0c0f12] text-[#f6ff52]" : "bg-[#d8e3e2] text-[#123a4a]"}`}>{filter}</button>)}</div>
+          </div>
+        )}
+
+        {/* RECONCILIATION LEDGER TABLE */}
+        {section === "reconciliation" && (
           <div className="mt-6 overflow-x-auto rounded-3xl border border-[#123a4a]/10 bg-white shadow-sm">
             <table className="min-w-full divide-y divide-[#123a4a]/10 text-left text-xs">
               <thead className="bg-[#0c0f12] text-[#d8e3e2]">
@@ -251,7 +306,7 @@ export default function FinanceConsolePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#123a4a]/10">
-                {overview?.ledgerEntries.map((entry) => (
+                {reconciliationEntries.map((entry) => (
                   <tr key={entry.id} className="hover:bg-[#d8e3e2]/25">
                     <td className="px-4 py-3 font-mono font-bold text-[#0c0f12]">
                       {entry.bookingReference}
@@ -324,6 +379,7 @@ export default function FinanceConsolePage() {
                     </td>
                   </tr>
                 ))}
+                {reconciliationEntries.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-[#46636c]">No transactions match this settlement filter.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -407,34 +463,43 @@ export default function FinanceConsolePage() {
           </div>
         )}
 
-        {/* FEATURED LISTINGS & PERFORMANCE REPORTS */}
-        {(section === "featured" || section === "performance") && (
+        {/* FEATURED LISTING INVENTORY */}
+        {section === "featured" && (
           <div className="mt-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
             <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">
-              {section === "featured"
-                ? "Sponsored Campaign Ledger"
-                : "Monthly Net Revenue & Conversion Growth"}
+              Published listing inventory
             </h2>
-            <div className="mt-5 grid grid-cols-1 gap-4 text-xs sm:grid-cols-3">
-              <div className="rounded-2xl bg-[#0c0f12] p-5 text-white">
-                <p className="text-[#d8e3e2]/70">Sponsored placement revenue</p>
-                <p className="font-editorial mt-1 text-2xl font-bold text-[#f6ff52]">
-                  $2,840.00
-                </p>
-              </div>
-              <div className="rounded-2xl bg-[#b6fce1]/40 p-5">
-                <p className="text-[#123a4a]">Partner response under 4h SLA</p>
-                <p className="font-editorial mt-1 text-2xl font-bold text-[#0c0f12]">
-                  91%
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#123a4a]/15 p-5">
-                <p className="text-[#46636c]">Average click cost</p>
-                <p className="font-editorial mt-1 text-2xl font-bold text-[#0c0f12]">
-                  $0.34
-                </p>
-              </div>
+            <p className="mt-2 text-xs text-[#46636c]">{listingsUnavailable ? "Listing inventory is temporarily unavailable." : `${listings.length} published listings.`} Featured placement and campaign revenue are not tracked yet, so no listing is labelled sponsored here.</p>
+            <div className="mt-5 divide-y divide-[#123a4a]/10">
+              {listings.map((listing) => <div key={listing.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+                <div><p className="font-bold text-[#0c0f12]">{listing.title}</p>
+                  <p className="text-[#46636c]">{listing.supplierName} · {listing.destination} · {listing.category}</p></div>
+                <p className="font-bold text-[#123a4a]">${listing.basePriceUsd.toFixed(2)} / {listing.pricingUnit}</p>
+              </div>)}
+              {listings.length === 0 && !listingsUnavailable && <p className="py-5 text-xs text-[#46636c]">No published listings are available.</p>}
             </div>
+          </div>
+        )}
+
+        {/* PERFORMANCE FROM PAYMENT LEDGER */}
+        {section === "performance" && (
+          <div className="mt-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+            <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">Monthly payment performance</h2>
+            <p className="mt-2 text-xs text-[#46636c]">Collected, refunded, and settled amounts from recorded payment transactions.</p>
+            {monthlyReport.length === 0 ? <p className="mt-6 text-sm text-[#46636c]">No payment transactions are available for a monthly report.</p> :
+              <div className="mt-5 overflow-x-auto"><table className="min-w-full text-left text-xs">
+                <thead className="border-b border-[#123a4a]/20 text-[#46636c]"><tr>
+                  <th className="py-3 pr-4">Month</th><th className="py-3 pr-4">Transactions</th>
+                  <th className="py-3 pr-4">Collected</th><th className="py-3 pr-4">Refunded</th>
+                  <th className="py-3 pr-4">Gateway fees</th><th className="py-3">Net settled</th>
+                </tr></thead>
+                <tbody className="divide-y divide-[#123a4a]/10">{monthlyReport.map((row) => <tr key={row.month}>
+                  <td className="py-3 pr-4 font-bold">{new Date(`${row.month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}</td>
+                  <td className="py-3 pr-4">{row.transactions}</td><td className="py-3 pr-4">${row.collected.toFixed(2)}</td>
+                  <td className="py-3 pr-4">${row.refunded.toFixed(2)}</td><td className="py-3 pr-4">${row.fees.toFixed(2)}</td>
+                  <td className="py-3 font-bold text-[#123a4a]">${row.netSettled.toFixed(2)}</td>
+                </tr>)}</tbody>
+              </table></div>}
           </div>
         )}
 

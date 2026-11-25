@@ -43,7 +43,56 @@ public class Listing : BaseEntity
     public bool AllowsDeposit { get; set; }
     public string CancellationPolicyText { get; set; } = string.Empty;
     public int? FreeCancellationDaysBefore { get; set; }
+    public string VehicleType { get; set; } = string.Empty;
+    public int? VehicleCapacity { get; set; }
+    public string DriverName { get; set; } = string.Empty;
+    public string DriverStatus { get; set; } = string.Empty;
     public bool IsPublished { get; set; }
+}
+
+public class City : BaseEntity
+{
+    public string Name { get; set; } = string.Empty;
+    public string Province { get; set; } = string.Empty;
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public string ImageUrl { get; set; } = string.Empty;
+    public ICollection<CityActivity> Activities { get; set; } = new List<CityActivity>();
+}
+
+public class CityActivity : BaseEntity
+{
+    public Guid CityId { get; set; }
+    public City City { get; set; } = null!;
+    public string Name { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public double DurationHours { get; set; }
+    public decimal EstimatedPriceUsd { get; set; }
+    public string Description { get; set; } = string.Empty;
+}
+
+public class AgencyPackage : BaseEntity
+{
+    public Guid SupplierId { get; set; }
+    public Supplier Supplier { get; set; } = null!;
+    public string Title { get; set; } = string.Empty;
+    public int DurationNights { get; set; }
+    public string DestinationsCsv { get; set; } = string.Empty;
+    public string HighlightsJson { get; set; } = "[]";
+    public decimal PriceFromUsd { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class TripDestination : BaseEntity
+{
+    public Guid TripDraftId { get; set; }
+    public TripDraft TripDraft { get; set; } = null!;
+    public Guid CityId { get; set; }
+    public City City { get; set; } = null!;
+    public int StayNights { get; set; }
+    public int StayPriority { get; set; }
+    public int SortOrder { get; set; }
 }
 
 public class TripDraft : BaseEntity
@@ -68,10 +117,13 @@ public class TripDraft : BaseEntity
     public BookingPath SelectedPath { get; set; } = BookingPath.SelfService;
     public TripStatus Status { get; set; } = TripStatus.Draft;
     public Guid? AssignedStaffOrAgencyId { get; set; }
+    public bool AgencyHotelCheckAssistanceRequested { get; set; }
+    public DateTime? AgencyInquirySubmittedAtUtc { get; set; }
     public int Version { get; set; } = 1;
 
     public ICollection<ItineraryItem> Items { get; set; } = new List<ItineraryItem>();
     public ICollection<Quote> Quotes { get; set; } = new List<Quote>();
+    public ICollection<TripDestination> TripDestinations { get; set; } = new List<TripDestination>();
 }
 
 public class ItineraryItem : BaseEntity
@@ -130,6 +182,7 @@ public class Booking : BaseEntity
 public class PaymentLedger : BaseEntity
 {
     public Guid BookingId { get; set; }
+    public Guid? ItineraryItemId { get; set; }
     public Booking Booking { get; set; } = null!;
     public string GatewayProvider { get; set; } = string.Empty; // PayHere, Stripe
     public string GatewayTransactionRef { get; set; } = string.Empty; // Unique index for idempotency

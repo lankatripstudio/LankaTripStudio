@@ -39,7 +39,11 @@ public record CreatePartnerListingRequest(
     bool AllowsDeposit,
     string CancellationPolicyText,
     int? FreeCancellationDaysBefore,
-    string ImageUrl
+    string ImageUrl,
+    string? VehicleType = null,
+    int? VehicleCapacity = null,
+    string? DriverName = null,
+    string? DriverStatus = null
 );
 
 public record PartnerListingDto(
@@ -56,7 +60,11 @@ public record PartnerListingDto(
     string CancellationPolicyText,
     int? FreeCancellationDaysBefore,
     bool IsPublished,
-    string ImageUrl
+    string ImageUrl,
+    string VehicleType,
+    int? VehicleCapacity,
+    string DriverName,
+    string DriverStatus
 );
 
 public record SupplierAvailabilityRequestDto(

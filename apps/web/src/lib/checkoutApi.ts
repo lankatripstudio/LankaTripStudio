@@ -19,6 +19,7 @@ export interface Quote {
 
 export interface PaymentLedgerEntry {
   id: string;
+  itineraryItemId: string | null;
   gatewayProvider: string;
   gatewayTransactionRef: string;
   entryType: string;
@@ -61,12 +62,21 @@ export interface Booking {
   destinationsCsv: string;
   nights: number;
   adults: number;
+  cancellationRequestedItemIds: string[];
 }
 
 export interface CheckoutPayload {
   tripDraftId: string;
   quoteId: string;
   paymentOption: "Deposit" | "Full";
+  gatewayProvider: "PayHere" | "Stripe";
+  maskedCardLast4?: string;
+}
+
+export interface ItemCheckoutPayload {
+  tripDraftId: string;
+  quoteId: string;
+  itineraryItemId: string;
   gatewayProvider: "PayHere" | "Stripe";
   maskedCardLast4?: string;
 }
@@ -119,6 +129,28 @@ export async function submitCheckout(payload: CheckoutPayload): Promise<Booking>
     localStorage.setItem(LAST_BOOKING_REF_KEY, booking.bookingReference);
   }
   return booking;
+}
+
+export async function submitItemCheckout(payload: ItemCheckoutPayload): Promise<Booking> {
+  const res = await fetch(`${API_BASE}/api/bookings/checkout-item`, {
+    method: "POST", headers: getAuthHeaders(), body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.message || "Could not pay for this item.");
+  }
+  const booking: Booking = await res.json();
+  if (typeof window !== "undefined") localStorage.setItem(LAST_BOOKING_REF_KEY, booking.bookingReference);
+  return booking;
+}
+
+export async function requestItemCancellation(reference: string, itemId: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/bookings/${encodeURIComponent(reference)}/items/${encodeURIComponent(itemId)}/request-cancellation`, {
+    method: "POST", headers: getAuthHeaders(),
+  });
+  const result = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(result.message || "Could not request cancellation.");
+  return result.message;
 }
 
 export async function fetchBookingByReference(

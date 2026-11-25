@@ -42,6 +42,7 @@ export default function SupplierPortalPage() {
   const [primaryCategory, setPrimaryCategory] = useState("Stay");
   const [cityDistrict, setCityDistrict] = useState("Ella");
   const [sltdaLicense, setSltdaLicense] = useState("");
+  const [licenseExpiry, setLicenseExpiry] = useState("");
   const [bankMasked, setBankMasked] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -60,6 +61,10 @@ export default function SupplierPortalPage() {
   const [freeCancellationDays, setFreeCancellationDays] = useState(2);
   const [pricingUnit, setPricingUnit] = useState("night");
   const [instantConfirm, setInstantConfirm] = useState(false);
+  const [vehicleType, setVehicleType] = useState("");
+  const [vehicleCapacity, setVehicleCapacity] = useState(4);
+  const [driverName, setDriverName] = useState("");
+  const [driverStatus, setDriverStatus] = useState("Pending assignment");
 
   // Per-row price override for booking responses
   const [rateOverrides, setRateOverrides] = useState<Record<string, string>>(
@@ -100,6 +105,7 @@ export default function SupplierPortalPage() {
       setPrimaryCategory(prof.primaryCategory);
       setCityDistrict(prof.cityDistrict);
       setSltdaLicense(prof.sltdaLicenseNumber ?? "");
+      setLicenseExpiry(prof.licenseExpiryDate ?? "");
       setBankMasked(prof.bankAccountMasked ?? "");
       setContactEmail(prof.contactEmail);
       setContactPhone(prof.contactPhone);
@@ -135,6 +141,7 @@ export default function SupplierPortalPage() {
         primaryCategory,
         cityDistrict,
         sltdaLicenseNumber: sltdaLicense,
+        licenseExpiryDate: licenseExpiry || null,
         bankAccountMasked: bankMasked,
         contactEmail,
         contactPhone,
@@ -174,6 +181,10 @@ export default function SupplierPortalPage() {
         cancellationPolicyText: cancellationPolicy.trim(),
         freeCancellationDaysBefore: freeCancellationDays,
         imageUrl: imageUrl.trim(),
+        vehicleType: ["CarRental", "LocalTransport"].includes(category) ? vehicleType.trim() : undefined,
+        vehicleCapacity: ["CarRental", "LocalTransport"].includes(category) ? vehicleCapacity : null,
+        driverName: ["CarRental", "LocalTransport"].includes(category) ? driverName.trim() : undefined,
+        driverStatus: ["CarRental", "LocalTransport"].includes(category) ? driverStatus.trim() : undefined,
       });
       setTitle("");
       setDescription("");
@@ -458,6 +469,7 @@ export default function SupplierPortalPage() {
                   <option value="Activity">Activities</option>
                   <option value="ShowOrEvent">Shows</option>
                   <option value="LocalTransport">Transport</option>
+                  <option value="CarRental">Vehicle rental</option>
                 </select>
               </div>
 
@@ -518,12 +530,32 @@ export default function SupplierPortalPage() {
                     onChange={(e) => setStarRating(Number(e.target.value))}
                     className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3.5 py-2.5 text-sm text-[#0c0f12]"
                   >
-                    {[1, 2, 3, 4, 5].map((rating) => (
+                    {[3, 5].map((rating) => (
                       <option key={rating} value={rating}>{rating} star{rating > 1 ? "s" : ""}</option>
                     ))}
                   </select>
                 </div>
               )}
+
+              {["CarRental", "LocalTransport"].includes(category) && <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-[#123a4a]">Vehicle type
+                  <input required value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} placeholder="Air-conditioned van"
+                    className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-[#123a4a]">Passenger capacity
+                  <input required type="number" min={1} value={vehicleCapacity} onChange={(e) => setVehicleCapacity(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-[#123a4a]">Assigned driver name
+                  <input value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder="Assign after confirmation"
+                    className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-[#123a4a]">Driver status
+                  <select value={driverStatus} onChange={(e) => setDriverStatus(e.target.value)} className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3 py-2 text-sm">
+                    <option value="Pending assignment">Pending assignment</option><option value="Assigned">Assigned</option><option value="Confirmed">Confirmed</option>
+                  </select>
+                </label>
+              </div>}
 
               <label className="flex items-center gap-2 text-xs font-semibold text-[#0c0f12]">
                 <input
@@ -877,6 +909,12 @@ export default function SupplierPortalPage() {
                   placeholder="SLTDA/HTL/2026/08812"
                   className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#123a4a]">SLTDA License Expiry Date</label>
+                <input type="date" required value={licenseExpiry} onChange={(e) => setLicenseExpiry(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-sm text-[#0c0f12]" />
               </div>
 
               <div>
