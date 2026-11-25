@@ -11,6 +11,7 @@ public record ListingSummaryDto(
     string PricingUnit,
     bool AllowsDeposit,
     string CancellationPolicyText,
+    int? FreeCancellationDaysBefore,
     string SupplierName,
     bool IsVerifiedSupplier,
     bool RequiresManualCheck,

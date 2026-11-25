@@ -67,6 +67,8 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Create the web root before the host builds its static-file provider.
+Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "uploads"));
 var app = builder.Build();
 
 // Seed the 6 platform roles on startup
@@ -83,6 +85,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 app.UseCors("NextJsPolicy");
 app.UseAuthentication();
 app.UseAuthorization();

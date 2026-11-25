@@ -11,6 +11,7 @@ import {
   ListingSummary,
 } from "@/lib/planningApi";
 import { getDestinationImageUrl } from "@/lib/sriLankaLocations";
+import { resolveListingImageUrl } from "@/lib/partnerApi";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 
 const FILTER_PILLS = [
@@ -59,6 +60,7 @@ function ExploreContent() {
     let active = true;
     fetchListings({
       destination: destination || undefined,
+      category: ["Stays", "Stay", "Hotels"].includes(category) ? "Stay" : undefined,
       q: searchText || undefined,
     })
       .then((data) => {
@@ -244,7 +246,7 @@ function ExploreContent() {
               {listings.map((item) => {
                 const isSelected = selectedListing?.id === item.id;
                 const imageUrl =
-                  item.imageUrl || getDestinationImageUrl(item.destination);
+                  item.imageUrl ? resolveListingImageUrl(item.imageUrl) : getDestinationImageUrl(item.destination);
                 return (
                   <div
                     key={item.id}
@@ -326,7 +328,7 @@ function ExploreContent() {
                   <div className="relative flex h-44 flex-col justify-between overflow-hidden rounded-2xl bg-[#123a4a] p-5 text-white">
                     <img
                       src={
-                        selectedListing.imageUrl ||
+                        (selectedListing.imageUrl && resolveListingImageUrl(selectedListing.imageUrl)) ||
                         getDestinationImageUrl(selectedListing.destination)
                       }
                       alt={selectedListing.title}

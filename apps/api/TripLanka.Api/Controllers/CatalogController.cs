@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TripLanka.Domain.Enums;
@@ -10,8 +11,50 @@ namespace TripLanka.Api.Controllers;
 public class CatalogController : ControllerBase
 {
     private readonly ApplicationDbContext _dbContext;
+    private readonly IWebHostEnvironment _environment;
 
-    public CatalogController(ApplicationDbContext dbContext) => _dbContext = dbContext;
+    public CatalogController(ApplicationDbContext dbContext, IWebHostEnvironment environment)
+    {
+        _dbContext = dbContext;
+        _environment = environment;
+    }
+
+    [HttpPost("upload-image")]
+    [Authorize(Roles = "Supplier,Agency,Planner,Admin")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadImage(IFormFile? file, CancellationToken cancellationToken)
+    {
+        const long maxSize = 5 * 1024 * 1024;
+        if (file is null || file.Length == 0)
+            return BadRequest(new { message = "Choose an image to upload." });
+
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (extension is not (".jpg" or ".jpeg" or ".png" or ".webp"))
+            return BadRequest(new { message = "Image must be a .jpg, .jpeg, .png, or .webp file." });
+        if (file.Length > maxSize)
+            return BadRequest(new { message = "Image must be 5 MB or smaller." });
+
+        var header = new byte[12];
+        await using (var input = file.OpenReadStream())
+        {
+            var bytesRead = await input.ReadAsync(header, cancellationToken);
+            var valid = extension switch
+            {
+                ".jpg" or ".jpeg" => bytesRead >= 3 && header[0] == 0xff && header[1] == 0xd8 && header[2] == 0xff,
+                ".png" => bytesRead >= 8 && header.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+                ".webp" => bytesRead >= 12 && header.AsSpan(0, 4).SequenceEqual("RIFF"u8) && header.AsSpan(8, 4).SequenceEqual("WEBP"u8),
+                _ => false
+            };
+            if (!valid) return BadRequest(new { message = "The uploaded file is not a valid image of the selected type." });
+        }
+
+        var uploads = Path.Combine(_environment.ContentRootPath, "wwwroot", "uploads");
+        Directory.CreateDirectory(uploads);
+        var fileName = $"{Guid.NewGuid():N}{extension}";
+        await using var stream = new FileStream(Path.Combine(uploads, fileName), FileMode.CreateNew);
+        await file.CopyToAsync(stream, cancellationToken);
+        return Ok(new { imageUrl = $"/uploads/{fileName}" });
+    }
 
     [HttpGet("agencies")]
     public async Task<ActionResult<IEnumerable<AgencyCatalogItem>>> GetAgencies()

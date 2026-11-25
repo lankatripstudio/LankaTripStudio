@@ -116,6 +116,7 @@ public class SupplierPortalController : ControllerBase
                 l.RequiresManualCheck,
                 l.AllowsDeposit,
                 l.CancellationPolicyText,
+                l.FreeCancellationDaysBefore,
                 l.IsPublished,
                 l.ImageUrl
             ))
@@ -139,7 +140,7 @@ public class SupplierPortalController : ControllerBase
             return BadRequest(new { message = "Description is required and must be 2000 characters or fewer." });
 
         if (!IsSupportedImageUrl(request.ImageUrl))
-            return BadRequest(new { message = "A valid HTTPS image URL or local /images/ path is required." });
+            return BadRequest(new { message = "ImageUrl is required. Upload a photo or provide a valid HTTPS or local image URL." });
 
         var category = Enum.TryParse<ListingCategory>(request.Category, ignoreCase: true, out var parsedCat)
             ? parsedCat
@@ -179,9 +180,48 @@ public class SupplierPortalController : ControllerBase
             listing.RequiresManualCheck,
             listing.AllowsDeposit,
             listing.CancellationPolicyText,
+            listing.FreeCancellationDaysBefore,
             listing.IsPublished,
             listing.ImageUrl
         ));
+    }
+
+    [HttpPut("listings/{listingId:guid}")]
+    public async Task<ActionResult<PartnerListingDto>> UpdateListing(
+        Guid listingId, [FromBody] CreatePartnerListingRequest request)
+    {
+        var userId = GetCurrentUserId();
+        var listing = await _dbContext.Listings
+            .Include(l => l.Supplier)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.Supplier.OwnerUserId == userId);
+        if (listing is null) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 2000)
+            return BadRequest(new { message = "Description is required and must be 2000 characters or fewer." });
+        if (!IsSupportedImageUrl(request.ImageUrl))
+            return BadRequest(new { message = "ImageUrl is required. Upload a photo or provide a valid HTTPS or local image URL." });
+        if (!Enum.TryParse<ListingCategory>(request.Category, true, out var category) || !Enum.IsDefined(category))
+            return BadRequest(new { message = "Unknown listing category." });
+
+        listing.Title = request.Title.Trim();
+        listing.Description = request.Description.Trim();
+        listing.Category = category;
+        listing.Destination = request.Destination.Trim();
+        listing.StarRating = request.StarRating;
+        listing.BasePriceUsd = request.BasePriceUsd;
+        listing.PricingUnit = string.IsNullOrWhiteSpace(request.PricingUnit) ? "person" : request.PricingUnit.Trim();
+        listing.RequiresManualCheck = request.RequiresManualCheck;
+        listing.AllowsDeposit = request.AllowsDeposit;
+        listing.CancellationPolicyText = request.CancellationPolicyText.Trim();
+        listing.FreeCancellationDaysBefore = request.FreeCancellationDaysBefore;
+        listing.ImageUrl = request.ImageUrl.Trim();
+        await _dbContext.SaveChangesAsync();
+
+        return Ok(new PartnerListingDto(
+            listing.Id, listing.Title, listing.Description, listing.Category.ToString(),
+            listing.Destination, listing.StarRating, listing.BasePriceUsd, listing.PricingUnit,
+            listing.RequiresManualCheck, listing.AllowsDeposit, listing.CancellationPolicyText,
+            listing.FreeCancellationDaysBefore, listing.IsPublished, listing.ImageUrl));
     }
 
     [HttpGet("availability-requests")]
@@ -270,6 +310,9 @@ public class SupplierPortalController : ControllerBase
             return false;
 
         if (value.StartsWith("/images/", StringComparison.Ordinal))
+            return !value.Contains("..", StringComparison.Ordinal);
+
+        if (value.StartsWith("/uploads/", StringComparison.Ordinal))
             return !value.Contains("..", StringComparison.Ordinal);
 
         return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&

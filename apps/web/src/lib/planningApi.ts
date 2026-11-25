@@ -13,6 +13,7 @@ export interface ListingSummary {
   pricingUnit: string;
   allowsDeposit: boolean;
   cancellationPolicyText: string;
+  freeCancellationDaysBefore: number | null;
   supplierName: string;
   isVerifiedSupplier: boolean;
   requiresManualCheck: boolean;

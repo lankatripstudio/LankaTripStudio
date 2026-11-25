@@ -54,6 +54,7 @@ public record PartnerListingDto(
     bool RequiresManualCheck,
     bool AllowsDeposit,
     string CancellationPolicyText,
+    int? FreeCancellationDaysBefore,
     bool IsPublished,
     string ImageUrl
 );
