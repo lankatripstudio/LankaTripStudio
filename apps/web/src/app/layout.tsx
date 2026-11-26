@@ -19,6 +19,7 @@ export const metadata: Metadata = {
     "Stays, food, adventures, shows and transport in one plan. From first idea to voucher.",
 };
 
+<<<<<<< Updated upstream
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -28,6 +29,27 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col bg-[#d8e3e2] text-[#123A4A]">
         <Navbar />
         <main className="flex-1">{children}</main>
+=======
+
+import { Suspense } from "react";
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body
+        className={`${editorialSerif.variable} ${plusJakarta.variable} min-h-screen bg-[#d8e3e2] text-[#123a4a] antialiased`}
+      >
+        <AuthProvider>
+          <Suspense fallback={<div className="h-16 bg-[#0c0f12]" />}>
+            <Navbar />
+          </Suspense>
+          {children}
+        </AuthProvider>
+>>>>>>> Stashed changes
       </body>
     </html>
   );

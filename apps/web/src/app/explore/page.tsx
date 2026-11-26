@@ -1,0 +1,251 @@
+"use client";
+
+import { useState, useMemo } from "react";
+import Link from "next/link";
+import { 
+  Hotel, Utensils, Star, Anchor, Zap, Music, Car, 
+  MapPin, Search, Filter, ExternalLink, Check, ShoppingBag, 
+  ChevronRight, Sparkles 
+} from "lucide-react";
+import { BUSINESS_PARTNERS_DATABASE, CITIES_DATABASE } from "@/lib/knowledgeBase";
+import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
+import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
+
+const CATEGORIES: { id: string; label: string; icon: any; type?: CategoryType }[] = [
+  { id: "All", label: "All Experiences", icon: Sparkles },
+  { id: "Hotel", label: "Hotels & Stays", icon: Hotel, type: "Hotel" },
+  { id: "Restaurant", label: "Restaurants (Food)", icon: Utensils, type: "Restaurant" },
+  { id: "NightClub", label: "Night Clubs", icon: Star, type: "NightClub" },
+  { id: "Pub", label: "Pubs", icon: Anchor, type: "Pub" },
+  { id: "Adventure", label: "Adventures", icon: Zap, type: "Adventure" },
+  { id: "Show", label: "Shows", icon: Music, type: "Show" },
+  { id: "Transport", label: "Transport & Chauffeurs", icon: Car, type: "Transport" },
+];
+
+export default function ExploreMarketplacePage() {
+  const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [selectedDestination, setSelectedDestination] = useState<string>("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedBusiness, setSelectedBusiness] = useState<BusinessListing | null>(null);
+  const [cartNotice, setCartNotice] = useState<string | null>(null);
+
+  // Filter listings
+  const filteredListings = useMemo(() => {
+    return BUSINESS_PARTNERS_DATABASE.filter((item) => {
+      const matchesCategory = selectedCategory === "All" || item.category === selectedCategory;
+      const matchesDestination = selectedDestination === "All" || item.city.toLowerCase() === selectedDestination.toLowerCase();
+      const matchesSearch = !searchQuery || 
+        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase()));
+      return matchesCategory && matchesDestination && matchesSearch;
+    });
+  }, [selectedCategory, selectedDestination, searchQuery]);
+
+  const handleAddToCart = (item: CartAddOnItem) => {
+    setCartNotice(`Added "${item.title}" to your trip basket!`);
+    setTimeout(() => setCartNotice(null), 4000);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
+      
+      {/* HEADER SECTION */}
+      <section className="bg-[#0c0f12] text-white py-12 sm:py-16 px-4 sm:px-8 border-b border-white/10">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
+            <div>
+              <span className="text-xs font-extrabold uppercase tracking-widest text-[#f6ff52] bg-white/10 px-3 py-1 rounded-full inline-block mb-3">
+                Model C • Direct Booking Marketplace
+              </span>
+              <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-white mb-2">
+                Book Specific Places Across Sri Lanka
+              </h1>
+              <p className="text-xs sm:text-sm text-white/70 max-w-xl leading-relaxed">
+                Filter by destination or category. Book individual hotels, table reservations, VIP club passes, safaris, and private chauffeurs directly.
+              </p>
+            </div>
+
+            <Link
+              href="/basket"
+              className="bg-[#f6ff52] text-[#0c0f12] hover:bg-white px-6 py-3 rounded-full font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 shadow-sm shrink-0"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>View Trip Basket</span>
+            </Link>
+          </div>
+
+          {/* Search Bar */}
+          <div className="mt-8 relative max-w-xl">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/50" />
+            <input
+              type="text"
+              placeholder="Search by hotel name, crab curry, safari, city, or tag..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white placeholder-white/50 outline-none focus:border-[#f6ff52] transition-colors"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* FILTER CONTROLS BAR */}
+      <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-md border-b border-border shadow-sm px-4 sm:px-8 py-3.5">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          
+          {/* Category Tabs */}
+          <div className="flex gap-2 overflow-x-auto pb-1 max-w-full custom-scrollbar">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                  selectedCategory === cat.id
+                    ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
+                    : "bg-muted text-muted-foreground border-border/60 hover:text-foreground"
+                }`}
+              >
+                <cat.icon className="w-3.5 h-3.5" />
+                <span>{cat.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Destination Selector Dropdown */}
+          <div className="flex items-center gap-2 shrink-0">
+            <MapPin className="w-4 h-4 text-amber-700" />
+            <span className="text-xs font-bold text-muted-foreground">City:</span>
+            <select
+              value={selectedDestination}
+              onChange={(e) => setSelectedDestination(e.target.value)}
+              className="p-2 rounded-xl bg-muted border border-border text-xs font-bold text-foreground outline-none focus:border-amber-500 cursor-pointer"
+            >
+              <option value="All">All Ceylon Destinations</option>
+              {CITIES_DATABASE.map((city) => (
+                <option key={city.id} value={city.name}>
+                  {city.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+        </div>
+      </div>
+
+      {/* CART ADDITION ALERT TOAST */}
+      {cartNotice && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#0c0f12] text-[#f6ff52] px-6 py-3.5 rounded-2xl shadow-2xl border border-[#f6ff52]/40 flex items-center gap-3 animate-in slide-in-from-bottom-5">
+          <Check className="w-4 h-4 text-[#f6ff52]" />
+          <span className="text-xs font-bold">{cartNotice}</span>
+          <Link href="/plan?phase=2" className="ml-2 text-xs font-bold underline text-white">
+            View Schedule →
+          </Link>
+        </div>
+      )}
+
+      {/* LISTINGS DIRECTORY GRID */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+        <div className="mb-4 flex items-center justify-between text-xs text-muted-foreground">
+          <span>
+            Found <strong className="text-foreground">{filteredListings.length}</strong> available experiences
+          </span>
+          <span>Verified Ceylon Partners</span>
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredListings.length === 0 ? (
+            <div className="col-span-full py-20 text-center bg-white rounded-3xl border border-dashed border-border/80">
+              <p className="font-serif text-xl font-bold text-foreground mb-1">
+                No matching places found
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Try selecting &ldquo;All Experiences&rdquo; or clearing your destination search filter.
+              </p>
+            </div>
+          ) : (
+            filteredListings.map((b) => (
+              <div
+                key={b.id}
+                className="bg-white rounded-3xl overflow-hidden border border-[#123a4a]/15 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col group"
+              >
+                <div className="h-52 relative overflow-hidden">
+                  <img
+                    src={b.image}
+                    alt={b.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">
+                    {b.category}
+                  </div>
+                  <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-md text-foreground text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
+                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                    <span>{b.rating}</span>
+                  </div>
+                </div>
+
+                <div className="p-6 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-amber-700 text-xs font-bold uppercase tracking-wider mb-1">
+                      <MapPin className="w-3.5 h-3.5" /> {b.city}
+                    </div>
+                    <h3 className="font-serif text-xl font-bold text-foreground mb-2 group-hover:text-amber-700 transition-colors">
+                      {b.name}
+                    </h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 mb-4">
+                      {b.description}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5 mb-5">
+                      {b.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="text-[10px] font-medium bg-muted px-2.5 py-0.5 rounded-md text-muted-foreground"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-border flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] text-muted-foreground block uppercase">Rate</span>
+                      <span className="text-xl font-serif font-bold text-amber-700">
+                        ${b.basePrice}
+                        <span className="text-xs font-sans text-muted-foreground font-normal">
+                          /{b.pricingUnit}
+                        </span>
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBusiness(b)}
+                      className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black px-5 py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase transition-colors shadow-sm"
+                    >
+                      Book Now
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </main>
+
+      {/* CATEGORY BOOKING MODAL */}
+      {selectedBusiness && (
+        <CategoryBookingModal
+          business={selectedBusiness}
+          defaultDate={new Date().toISOString().split("T")[0]}
+          defaultDayNumber={1}
+          onClose={() => setSelectedBusiness(null)}
+          onAddToCart={handleAddToCart}
+        />
+      )}
+
+    </div>
+  );
+}
