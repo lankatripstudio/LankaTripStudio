@@ -14,149 +14,85 @@ public static class ExpertSystemSeeder
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-        // 1. Seed Cities and Linked Places/Attractions
-        if (!await db.Cities.AnyAsync())
+        var cities = new[]
         {
-            var cities = new[]
-            {
                 MakeCity("Galle", "Southern Province", 6.0535, 80.2210,
                     "Fort streets, beaches and coastal excursions.", "/images/galle.jpg",
-                    ("Beauty of Galle Fort & Lighthouse", "Cultural & Heritage", 2.5, 0m),
-                    ("Mirissa Blue Whale Watching Cruise", "Wildlife & Safari", 4.5, 50m),
-                    ("Unawatuna Beach & Coral Reef", "Beaches & Relaxation", 3.0, 0m),
-                    ("Rumassala Japanese Peace Pagoda", "Nature & Scenery", 2.0, 0m),
-                    ("Sea Turtle Conservation Project", "Wildlife & Safari", 1.5, 12m)),
+                    ("Kayaking", "Beach and water", 2.0, 30m), ("Jungle Beach", "Beach and water", 3.0, 10m),
+                    ("Unawatuna Beach", "Beach and water", 3.0, 0m), ("Hikkaduwa Reef", "Beach and water", 4.0, 35m)),
                 MakeCity("Kandy", "Central Province", 7.2906, 80.6337,
                     "Hill country heritage and gardens.", "/images/kandy.jpg",
-                    ("Temple of the Sacred Tooth Relic", "Cultural & Heritage", 2.5, 15m),
-                    ("Royal Botanic Gardens Peradeniya", "Nature & Scenery", 3.0, 12m),
-                    ("Traditional Kandyan Cultural Dance Show", "Cultural & Heritage", 1.5, 18m),
-                    ("Kandy Lake Walk", "Nature & Scenery", 1.5, 0m),
-                    ("Ceylon Tea Museum Hantana", "Food & Culinary", 2.0, 10m)),
+                    ("Temple of the Tooth", "Culture and heritage", 2.0, 15m),
+                    ("Royal Botanic Gardens", "Nature", 3.0, 12m), ("Cultural Dance", "Culture and heritage", 1.5, 20m)),
                 MakeCity("Ella", "Uva Province", 6.8667, 81.0466,
                     "Scenic trails, waterfalls and tea country.", "/images/ella.jpg",
-                    ("Demodara Nine Arches Bridge", "Nature & Scenery", 2.0, 0m),
-                    ("Little Adam's Peak Sunset Hike", "Adventure & Sports", 2.5, 0m),
-                    ("Ravana Falls & Cave", "Nature & Scenery", 1.5, 0m),
-                    ("Halpewatte Tea Factory Tasting", "Food & Culinary", 1.5, 15m)),
+                    ("Nine Arches Bridge", "Nature", 2.0, 0m),
+                    ("Little Adam's Peak", "Adventure", 2.5, 0m), ("Ravana Falls", "Nature", 1.5, 0m)),
                 MakeCity("Sigiriya", "Central Province", 7.9570, 80.7603,
                     "Ancient rock fortress and wildlife country.", "/images/sigiriya.jpg",
-                    ("Sigiriya Lion Rock Fortress", "Cultural & Heritage", 3.5, 36m),
-                    ("Pidurangala Rock Sunrise Hike", "Adventure & Sports", 2.5, 10m),
-                    ("Minneriya Wild Elephant Safari", "Wildlife & Safari", 4.0, 65m),
-                    ("Dambulla Golden Cave Temple", "Cultural & Heritage", 2.0, 10m)),
+                    ("Lion Rock Fortress", "Culture and heritage", 3.0, 36m),
+                    ("Pidurangala Hike", "Adventure", 2.5, 10m), ("Minneriya Safari", "Nature", 4.0, 75m)),
                 MakeCity("Colombo", "Western Province", 6.9271, 79.8612,
                     "The capital's markets, coastline and landmarks.", "/images/colombo.jpg",
-                    ("Galle Face Green Promenade & Food", "Food & Culinary", 2.0, 0m),
-                    ("Colombo Lotus Tower Observation", "Cultural & Heritage", 1.5, 20m),
-                    ("Pettah Floating Market Tour", "Cultural & Heritage", 2.5, 15m),
-                    ("Gangaramaya Buddhist Temple", "Cultural & Heritage", 1.5, 5m)),
+                    ("Galle Face Walk", "Culture and heritage", 1.5, 0m),
+                    ("Pettah Market Tour", "Food and dining", 2.5, 25m), ("Lotus Tower", "Culture and heritage", 2.0, 20m)),
                 MakeCity("Yala", "Southern Province", 6.3698, 81.5046,
                     "Premier leopard and wildlife wilderness.", "/images/yala.jpg",
-                    ("Yala Block 1 Leopard Safari", "Wildlife & Safari", 4.0, 65m),
-                    ("Sithulpawwa Ancient Rock Hermitage", "Cultural & Heritage", 2.0, 0m)),
+                    ("Yala Leopard Safari", "Nature", 4.0, 65m),
+                    ("Sithulpawwa Rock Hermitage", "Culture and heritage", 2.0, 0m)),
                 MakeCity("Nuwara Eliya", "Central Province", 6.9497, 80.7891,
                     "Highland tea estates and cool mountain climate.", "/images/nuwara_eliya.jpg",
-                    ("Pedro Tea Estate & Processing Tour", "Food & Culinary", 2.0, 10m),
-                    ("Gregory Lake Boating & Recreation", "Adventure & Sports", 2.0, 15m),
-                    ("Horton Plains & World's End Precipice", "Adventure & Sports", 4.5, 35m)),
+                    ("Pedro Tea Estate Tour", "Food and dining", 2.0, 10m),
+                    ("Gregory Lake Boating", "Adventure", 2.0, 15m),
+                    ("Horton Plains Hike", "Adventure", 4.5, 35m)),
                 MakeCity("Mirissa", "Southern Province", 5.9483, 80.4716,
                     "Surf bay, ocean whales and palm viewpoints.", "/images/mirissa.webp",
-                    ("Deep-Sea Blue Whale Watching", "Wildlife & Safari", 4.5, 50m),
-                    ("Weligama Surf Bay Lessons", "Adventure & Sports", 2.5, 25m),
-                    ("Coconut Tree Hill Sunset Point", "Nature & Scenery", 1.5, 0m)),
+                    ("Blue Whale Watching", "Nature", 4.5, 50m),
+                    ("Weligama Surf Lessons", "Beach and water", 2.5, 25m),
+                    ("Coconut Tree Hill", "Nature", 1.5, 0m)),
                 MakeCity("Kitulgala", "Sabaragamuwa Province", 6.9934, 80.4131,
                     "Jungle river rapids and rainforest trekking.", "/images/sigiriya.jpg",
-                    ("Kelani River Whitewater Rafting", "Adventure & Sports", 3.0, 40m),
-                    ("Belilena Prehistoric Cave", "Adventure & Sports", 2.0, 5m))
-            };
-            db.Cities.AddRange(cities);
-            await db.SaveChangesAsync();
+                    ("Kelani River Whitewater Rafting", "Adventure", 3.0, 40m),
+                    ("Belilena Cave", "Culture and heritage", 2.0, 5m))
+        };
+        var existingCityNames = await db.Cities.Select(city => city.Name).ToListAsync();
+        db.Cities.AddRange(cities.Where(city => !existingCityNames.Contains(city.Name, StringComparer.OrdinalIgnoreCase)));
+
+        var agencyOwnerIds = db.UserRoles.Join(db.Roles, userRole => userRole.RoleId, role => role.Id,
+            (userRole, role) => new { userRole.UserId, role.Name })
+            .Where(entry => entry.Name == "Agency").Select(entry => entry.UserId);
+        var verifiedAgency = await db.Suppliers.AsNoTracking()
+            .Where(s => s.VerificationStatus == VerificationStatus.Verified &&
+                (agencyOwnerIds.Contains(s.OwnerUserId) || s.BusinessName.ToLower().Contains("travel agency") ||
+                 s.BusinessName.ToLower().Contains("tours")))
+            .OrderBy(s => s.BusinessName).FirstOrDefaultAsync();
+        var verifiedSupplier = await db.Suppliers.AsNoTracking()
+            .Where(s => s.VerificationStatus == VerificationStatus.Verified)
+            .OrderBy(s => s.BusinessName).FirstOrDefaultAsync();
+        var supplier = verifiedAgency ?? await db.Suppliers.AsNoTracking()
+            .OrderBy(s => s.BusinessName).FirstOrDefaultAsync();
+
+        if (supplier is not null && !await db.AgencyPackages.AnyAsync(package => package.SupplierId == supplier.Id))
+        {
+            db.AgencyPackages.AddRange(
+                new AgencyPackage { SupplierId = supplier.Id, Title = "Culture and Hill Country", DurationNights = 9,
+                    DestinationsCsv = "Sigiriya, Kandy, Ella", PriceFromUsd = 990m,
+                    HighlightsJson = JsonSerializer.Serialize(new[] { "Lion Rock", "Temple of the Tooth", "Nine Arches Bridge" }) },
+                new AgencyPackage { SupplierId = supplier.Id, Title = "City and Southern Coast", DurationNights = 6,
+                    DestinationsCsv = "Colombo, Galle", PriceFromUsd = 670m,
+                    HighlightsJson = JsonSerializer.Serialize(new[] { "Pettah Market", "Galle Fort", "Unawatuna Beach" }) });
         }
 
-        // 2. Seed the 3 Travel Agencies
-        var agencies = new[]
+        if (verifiedSupplier is not null && !await db.Listings.AnyAsync(l => l.IsPublished && l.Category == ListingCategory.Stay && l.StarRating == 3))
         {
-            new {
-                Code = "AG-LANKAVAC",
-                Name = "Lanka Vacation (Pvt) Ltd",
-                License = "SLTDA/TA/2026/0118",
-                City = "Colombo & Kandy",
-                Email = "inquiries@lankavacation.lk",
-                Phone = "+94 11 289 4400",
-                Summary = "Luxury Heritage, Cultural Triangle & Scenic Hill Country Journeys.",
-                PackageTitle = "Grand Kingdoms & Highland Serenity",
-                Nights = 8,
-                Destinations = "Colombo, Sigiriya, Kandy, Ella, Galle",
-                Price = 1450m,
-                Highlights = new[] { "Sigiriya Lion Rock Sunrise", "Temple of the Tooth Evening Puja", "1st Class Tea Train to Ella", "Galle Fort Luxury Stay" }
-            },
-            new {
-                Code = "AG-AMJA",
-                Name = "AMJA Travels (Pvt) Ltd",
-                License = "SLTDA/TA/2026/0492",
-                City = "Yala & Galle",
-                Email = "safari@amjatravels.lk",
-                Phone = "+94 91 223 8810",
-                Summary = "High-Octane Adventure, Wildlife Safaris & Coastal Expeditions.",
-                PackageTitle = "Wild Sri Lanka: Leopards, Giants & Surf",
-                Nights = 7,
-                Destinations = "Colombo, Kitulgala, Yala, Mirissa, Galle",
-                Price = 1180m,
-                Highlights = new[] { "Kelani River Whitewater Rafting", "Two Yala Leopard Safaris", "Mirissa Blue Whale Cruise", "Weligama Surf Bay" }
-            },
-            new {
-                Code = "AG-ALMUSAFIR",
-                Name = "Al Musafir Travels (Pvt) Ltd",
-                License = "SLTDA/TA/2026/0833",
-                City = "Colombo & Nuwara Eliya",
-                Email = "contact@almusafirtravels.lk",
-                Phone = "+94 11 255 1200",
-                Summary = "Tailored Family Holidays, Halal Dining & Serene Highland Escapes.",
-                PackageTitle = "Ceylon Highland Serenity & Family Coast",
-                Nights = 7,
-                Destinations = "Colombo, Kandy, Nuwara Eliya, Galle",
-                Price = 1250m,
-                Highlights = new[] { "Pinnawala Elephant River Bathing", "Nuwara Eliya Strawberry Farms", "100% Halal Dining Verified", "Luxury Family Van & Chauffeur" }
-            }
-        };
-
-        foreach (var ag in agencies)
-        {
-            var supplier = await db.Suppliers.FirstOrDefaultAsync(s => s.SupplierCode == ag.Code);
-            if (supplier == null)
+            db.Listings.Add(new Listing
             {
-                supplier = new Supplier
-                {
-                    Id = Guid.NewGuid(),
-                    SupplierCode = ag.Code,
-                    BusinessName = ag.Name,
-                    PrimaryCategory = ListingCategory.Activity,
-                    CityDistrict = ag.City,
-                    ContactEmail = ag.Email,
-                    ContactPhone = ag.Phone,
-                    SltdaLicenseNumber = ag.License,
-                    LicenseExpiryDate = new DateOnly(2028, 12, 31),
-                    VerificationStatus = VerificationStatus.Verified,
-                    CommissionRate = 0.12m
-                };
-                db.Suppliers.Add(supplier);
-                await db.SaveChangesAsync();
-            }
-
-            if (!await db.AgencyPackages.AnyAsync(p => p.SupplierId == supplier.Id))
-            {
-                db.AgencyPackages.Add(new AgencyPackage
-                {
-                    SupplierId = supplier.Id,
-                    Title = ag.PackageTitle,
-                    DurationNights = ag.Nights,
-                    DestinationsCsv = ag.Destinations,
-                    PriceFromUsd = ag.Price,
-                    HighlightsJson = JsonSerializer.Serialize(ag.Highlights),
-                    IsActive = true
-                });
-            }
+                SupplierId = verifiedSupplier.Id, Title = "Ella Hillside Comfort Stay", Description = "A comfortable hill country stay near Ella's scenic trails.",
+                Category = ListingCategory.Stay, Destination = "Ella", StarRating = 3, BasePriceUsd = 78m,
+                PricingUnit = "night", RequiresManualCheck = true, AllowsDeposit = false,
+                CancellationPolicyText = "Free cancellation up to 3 days before arrival.",
+                FreeCancellationDaysBefore = 3, ImageUrl = "/images/ella.jpg", IsPublished = true
+            });
         }
 
         await db.SaveChangesAsync();
@@ -165,26 +101,12 @@ public static class ExpertSystemSeeder
     private static City MakeCity(string name, string province, double lat, double lng,
         string description, string imageUrl, params (string Name, string Category, double Hours, decimal Price)[] activities)
     {
-        var city = new City
-        {
-            Name = name,
-            Province = province,
-            Latitude = lat,
-            Longitude = lng,
-            Description = description,
-            ImageUrl = imageUrl
-        };
+        var city = new City { Name = name, Province = province, Latitude = lat, Longitude = lng,
+            Description = description, ImageUrl = imageUrl };
         foreach (var activity in activities)
-        {
-            city.Activities.Add(new CityActivity
-            {
-                Name = activity.Name,
-                Category = activity.Category,
-                DurationHours = activity.Hours,
-                EstimatedPriceUsd = activity.Price,
-                Description = $"Explore {activity.Name} in {name}."
-            });
-        }
+            city.Activities.Add(new CityActivity { Name = activity.Name, Category = activity.Category,
+                DurationHours = activity.Hours, EstimatedPriceUsd = activity.Price,
+                Description = $"Explore {activity.Name} near {name}." });
         return city;
     }
 }

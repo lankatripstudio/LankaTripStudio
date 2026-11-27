@@ -1,1687 +1,1259 @@
 "use client";
 
-import { useState, useEffect, useRef, Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import {
-  Calendar, Users, DollarSign, Coffee, Compass, Check, ChevronRight, ChevronLeft,
-  MapPin, Download, Share2, Phone, Loader2,
-  Landmark, Mountain, Palmtree, Binoculars, Utensils, Activity,
-  Hotel, BedDouble, Star, Crown, Zap, AlertCircle,
-  Heart, Bookmark, TrendingUp, Sparkles, ArrowRight, ArrowLeft,
-  CreditCard, Lock, ShieldCheck, Trash2, Clock, Car, Music, Anchor,
-  Eye, CheckCircle2, Sliders, Info, X
-} from "lucide-react";
-import { format } from "date-fns";
+import { useAuth } from "@/context/AuthContext";
+import { StatusBadge } from "@/components/StatusBadge";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
-import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
-import { 
-  CITIES_DATABASE, 
-  INTEREST_OPTIONS, 
-  BUSINESS_PARTNERS_DATABASE, 
-  generateExpertItinerary 
-} from "@/lib/knowledgeBase";
-import { 
-  TourPreferences, 
-  ItineraryDayPlan, 
-  CartAddOnItem, 
-  BusinessListing, 
-  CategoryType,
-  AccommodationTierType,
-  PaceType,
-  ActivityDensityType,
-  PhysicalIntensityType,
-  MealPlanType
-} from "@/types/travel";
+import { City, fetchCities, fetchCitiesByActivities, fetchModelARoute, ModelARoute, optimizeModelARoute, submitAgencyInquiry } from "@/lib/expertApi";
+import {
+  addItineraryItem,
+  createTripDraft,
+  fetchListings,
+  fetchTripDraft,
+  GUEST_DRAFT_KEY,
+  ListingSummary,
+  removeItineraryItem,
+  TripDraft,
+} from "@/lib/planningApi";
 
-const DURATION_OPTIONS = [
-  { label: "3-5 Days", days: 4 },
-  { label: "5-7 Days", days: 6 },
-  { label: "7-10 Days", days: 8 },
-  { label: "10-14 Days", days: 12 },
+const DESTINATION_CHIPS = [
+  "Colombo",
+  "Sigiriya",
+  "Kandy",
+  "Ella",
+  "Galle",
+  "Yala",
+];
+
+const INTEREST_OPTIONS = [
+  "Nature",
+  "Culture and heritage",
+  "Food and dining",
+  "Adventure",
+  "Beach and water",
+  "Music and nightlife",
+  "Wellness",
+  "Family fun",
+];
+
+const BUDGET_TIERS = [
+  { id: "Comfort", label: "Comfort", sub: "3 star", range: "$480–$720" },
+  { id: "Upscale", label: "Upscale", sub: "4 star", range: "$750–$1,150" },
+  { id: "Luxury", label: "Luxury", sub: "5 star", range: "$1,350–$2,200" },
 ];
 
 const PACE_OPTIONS = [
-  { id: 'Relaxed' as PaceType, icon: Coffee, title: 'Relaxed', desc: 'Leisurely start, 1-2 major sights per day, plenty of downtime.' },
-  { id: 'Moderate' as PaceType, icon: Activity, title: 'Moderate', desc: 'Balanced rhythm, scenic transfers, good mix of exploration and rest.' },
-  { id: 'Fast' as PaceType, icon: Zap, title: 'Fast', desc: 'Active & packed, early starts, maximize sights across multiple regions.' },
+  { id: "Relaxed", label: "Relaxed", sub: "More downtime" },
+  { id: "Balanced", label: "Balanced", sub: "A little of everything" },
+  { id: "FullDays", label: "Full days", sub: "See as much as possible" },
 ];
 
-const DENSITY_OPTIONS = [
-  { id: 'light' as ActivityDensityType, label: 'Light', desc: '2-3 key experiences per day with generous leisure windows.' },
-  { id: 'balanced' as ActivityDensityType, label: 'Balanced', desc: '4-5 curated stops combining culture, scenery & culinary delights.' },
-  { id: 'packed' as ActivityDensityType, label: 'Packed', desc: '6+ experiences per day, fully immersive sunrise-to-sunset itinerary.' },
-];
-
-const INTENSITY_OPTIONS = [
-  { id: 'Easy' as PhysicalIntensityType, label: 'Easy', desc: 'Gentle walking, air-conditioned transfers. Suitable for all ages.' },
-  { id: 'Moderate' as PhysicalIntensityType, label: 'Moderate', desc: 'Moderate trail walks (e.g. Little Adam\'s Peak, fort walks, temple steps).' },
-  { id: 'Hard' as PhysicalIntensityType, label: 'Hard', desc: 'Challenging rock climbs, Pidurangala pre-dawn trek, high endurance.' },
-];
-
-const ACCOMMODATION_OPTIONS = [
-  { id: 'Standard' as AccommodationTierType, icon: Hotel, title: 'Standard', desc: 'Clean, verified 3-star equivalent hotels & eco-lodges.' },
-  { id: 'Comfort' as AccommodationTierType, icon: BedDouble, title: 'Comfort', desc: 'Charming 3-4 star boutique stays with pools & breakfast.' },
-  { id: 'Superior' as AccommodationTierType, icon: Star, title: 'Superior', desc: 'Premium 4-5 star heritage villas, tea estate bungalows.' },
-  { id: 'Luxury' as AccommodationTierType, icon: Crown, title: 'Luxury', desc: 'Iconic 5-star luxury resorts (Aman, Heritance, Jetwing).' },
-];
-
-const MEAL_PLAN_OPTIONS: MealPlanType[] = [
-  'Room Only',
-  'Bed & Breakfast',
-  'Half Board',
-  'Full Board',
-  'All Inclusive'
-];
-
-const INITIAL_PREFERENCES: TourPreferences = {
-  planningType: 'experience',
-  duration: '7-10 Days',
-  durationDays: 8,
-  startDate: '',
-  adults: 2,
-  children: 0,
-  budget: 1600,
-  interests: ['Cultural & Heritage', 'Nature & Scenery', 'Wildlife & Safari'],
-  selectedDestinations: ['Colombo', 'Kandy', 'Sigiriya', 'Ella', 'Galle'],
-  flightArrivalTime: '10:00',
-  pace: 'Moderate',
-  activityDensity: 'balanced',
-  physicalIntensity: 'Moderate',
-  accommodation: 'Superior',
-  mealPlan: 'Half Board',
-  specialRequirements: '',
-  user: { name: '', email: '', phone: '', country: 'Sri Lanka' }
-};
-
-function TripStudioPlanningPipelineContent() {
+function TripPlannerContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user } = useAuth();
+  const model: "A" | "B" = searchParams.get("model") === "A" ? "A" : "B";
+  const agencyId = searchParams.get("agencyId");
+  const agencyName = searchParams.get("agencyName");
 
-  // 3-Phase Pipeline state: 1: Plan Itinerary, 2: Add-Ons, 3: Checkout
-  const [phase, setPhase] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [viewMode, setViewMode] = useState<"itinerary" | "map">("itinerary");
+  const [draft, setDraft] = useState<TripDraft | null>(null);
+  const effectiveAgencyId = agencyId ?? (draft?.selectedPath === "PartnerAgency" ? draft.assignedStaffOrAgencyId : null);
+  const [catalog, setCatalog] = useState<ListingSummary[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [discoveredCities, setDiscoveredCities] = useState<City[]>([]);
+  const [activityFirst, setActivityFirst] = useState(false);
+  const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
+  const [stayNights, setStayNights] = useState<Record<string, number>>({ Kandy: 3, Sigiriya: 3, Ella: 3 });
+  const [stayPriority, setStayPriority] = useState<Record<string, number>>({ Kandy: 3, Sigiriya: 2, Ella: 1 });
+  const [route, setRoute] = useState<ModelARoute | null>(null);
+  const [hotelHelp, setHotelHelp] = useState(false);
+  const [inquirySubmitted, setInquirySubmitted] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  // Phase 1 Wizard Step
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
-  const [preferences, setPreferences] = useState<TourPreferences>(INITIAL_PREFERENCES);
-  const [showCustomSlider, setShowCustomSlider] = useState(false);
-  const [customDays, setCustomDays] = useState(15);
-  const [validationError, setValidationError] = useState<string | null>(null);
+  // Step 1: Trip Basics & Contact
+  const [selectedDestinations, setSelectedDestinations] = useState<string[]>([
+    "Kandy",
+    "Sigiriya",
+    "Ella",
+  ]);
+  const [startDate, setStartDate] = useState(() => {
+    const d = new Date(Date.now() + 14 * 86400000);
+    return d.toISOString().split("T")[0];
+  });
+  const [nights, setNights] = useState(searchParams.get("model") === "A" ? 9 : 6);
+  const [adults, setAdults] = useState(2);
+  const [children, setChildren] = useState(0);
+  const [budgetTier, setBudgetTier] = useState("Upscale");
+  const [stayTier, setStayTier] = useState("Upscale | 4 star");
+  const [foodTier, setFoodTier] = useState("Comfort | 3 star");
+  const [activityTier, setActivityTier] = useState("Upscale | 4 star");
+  const [leadFullName, setLeadFullName] = useState("");
+  const [leadEmail, setLeadEmail] = useState<string | null>(null);
+  const [leadPhone, setLeadPhone] = useState("+94 ");
 
-  // Generated Itinerary State
-  const [dailyPlan, setDailyPlan] = useState<ItineraryDayPlan[]>([]);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [pdfPaymentModalOpen, setPdfPaymentModalOpen] = useState(false);
-  const [pdfDownloaded, setPdfDownloaded] = useState(false);
+  // Step 2: Interests & Pace
+  const [interests, setInterests] = useState<string[]>([
+    "Nature",
+    "Culture and heritage",
+    "Food and dining",
+  ]);
+  const [pace, setPace] = useState("Balanced");
+  const [specialNotes, setSpecialNotes] = useState("");
+  const [selectedDay, setSelectedDay] = useState(1);
 
-  // Phase 2: Add-Ons Workspace State
-  const [selectedDayNumber, setSelectedDayNumber] = useState<number>(1);
-  const [activeCategory, setActiveCategory] = useState<CategoryType>('Hotel');
-  const [selectedBusinessForBooking, setSelectedBusinessForBooking] = useState<BusinessListing | null>(null);
-  const [cartItems, setCartItems] = useState<CartAddOnItem[]>([]);
-
-  // Phase 3: Checkout State
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
-  const [bookingRefCode, setBookingRefCode] = useState('');
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-
-  // Set initial tentative start date to 14 days from now if empty
   useEffect(() => {
-    if (!preferences.startDate) {
-      const defaultDate = new Date();
-      defaultDate.setDate(defaultDate.getDate() + 14);
-      setPreferences(prev => ({
-        ...prev,
-        startDate: defaultDate.toISOString().split('T')[0]
-      }));
-    }
-  }, []);
+    async function init() {
+      try {
+        const [listings, cityCatalog, existingId] = await Promise.all([
+          fetchListings(),
+          searchParams.get("model") === "A" ? fetchCities() : Promise.resolve([]),
+          Promise.resolve(localStorage.getItem(GUEST_DRAFT_KEY)),
+        ]);
+        setCatalog(listings);
+        setCities(cityCatalog);
 
-  const updatePreference = (key: keyof TourPreferences, value: any) => {
-    setPreferences(prev => ({ ...prev, [key]: value }));
-    setValidationError(null);
-  };
-
-  // --- Phase 1 Wizard Validation ---
-  const validateCurrentStep = (stepNumber: number): string | null => {
-    if (stepNumber === 1) {
-      if (preferences.adults < 1) return "Please include at least 1 adult traveler.";
-      if (!preferences.startDate) return "Please choose a tentative start date.";
-      return null;
-    }
-    if (stepNumber === 3) {
-      if (preferences.planningType === 'experience' && preferences.interests.length === 0) {
-        return "Please select at least 1 interest to craft your itinerary.";
+        if (existingId) {
+          const loaded = await fetchTripDraft(existingId);
+          const requestedPath = searchParams.get("model") === "A" ? "PartnerAgency" : "InHousePlanner";
+          if (loaded && loaded.selectedPath === requestedPath) {
+            setDraft(loaded);
+            const parts = loaded.destinationsCsv
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            if (parts.length > 0) setSelectedDestinations(parts);
+            setNights(loaded.nights);
+            setStartDate(loaded.startDate ?? "");
+            setAdults(loaded.adults);
+            setChildren(loaded.children);
+            if (loaded.pace) setPace(loaded.pace);
+            if (loaded.leadFullName) setLeadFullName(loaded.leadFullName);
+            if (loaded.leadEmail) setLeadEmail(loaded.leadEmail);
+            if (loaded.leadPhone) setLeadPhone(loaded.leadPhone);
+            if (loaded.items.length > 0) setStep(3);
+            setHotelHelp(loaded.agencyHotelCheckAssistanceRequested);
+            setInquirySubmitted(Boolean(loaded.agencyInquirySubmittedAtUtc));
+            if (requestedPath === "PartnerAgency") {
+              const savedRoute = await fetchModelARoute(loaded.id);
+              if (savedRoute) {
+                setRoute(savedRoute);
+                setSelectedDestinations(savedRoute.stops.map((stop) => stop.city));
+                setStayNights(Object.fromEntries(savedRoute.stops.map((stop) => [stop.city, stop.stayNights])));
+                setStayPriority(Object.fromEntries(savedRoute.stops.map((stop) => [stop.city, stop.stayPriority])));
+              }
+            }
+          } else {
+            setDraft(null);
+          }
+        }
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Could not load trip planner.");
+      } finally {
+        setLoading(false);
       }
-      if (preferences.planningType === 'destination' && preferences.selectedDestinations.length === 0) {
-        return "Please select at least 1 city destination.";
-      }
-      return null;
     }
-    return null;
+    init();
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!activityFirst || selectedActivities.length === 0) return;
+    let active = true;
+    fetchCitiesByActivities(selectedActivities)
+      .then((matches) => { if (active) setDiscoveredCities(matches); })
+      .catch(() => { if (active) setDiscoveredCities([]); });
+    return () => { active = false; };
+  }, [activityFirst, selectedActivities]);
+
+  const toggleDestination = (place: string) => {
+    if (model === "A") setRoute(null);
+    setSelectedDestinations((prev) =>
+      prev.includes(place)
+        ? prev.length > 1
+          ? prev.filter((p) => p !== place)
+          : prev
+        : [...prev, place]
+    );
   };
 
-  const handleNextStep = () => {
-    const error = validateCurrentStep(wizardStep);
-    if (error) {
-      setValidationError(error);
-      return;
-    }
-    setValidationError(null);
-    setWizardStep((prev) => (Math.min(prev + 1, 4) as any));
+  const toggleInterest = (tag: string) => {
+    if (model === "A") setRoute(null);
+    setInterests((prev) =>
+      prev.includes(tag) ? prev.filter((i) => i !== tag) : [...prev, tag]
+    );
   };
 
-  const handlePrevStep = () => {
-    setValidationError(null);
-    setWizardStep((prev) => (Math.max(prev - 1, 1) as any));
-  };
+  const destinationsCsv = selectedDestinations.join(", ");
+  const plannedNights = model === "A"
+    ? selectedDestinations.reduce((sum, name) => sum + (stayNights[name] ?? 3), 0)
+    : nights;
+  const selectedPath = model === "A" ? "PartnerAgency" : "InHousePlanner";
+  const agencyBrief = model === "A" && effectiveAgencyId
+    ? `AgencyGuided custom plan. Agency: ${agencyName ?? "Selected agency"} (${effectiveAgencyId}). ${specialNotes}`
+    : specialNotes;
 
-  // Generate Itinerary using the Expert System
-  const handleGenerateItinerary = () => {
-    const error = validateCurrentStep(wizardStep);
-    if (error) {
-      setValidationError(error);
-      return;
-    }
-    setIsGenerating(true);
-    setTimeout(() => {
-      const plan = generateExpertItinerary(preferences);
-      setDailyPlan(plan);
-      setIsGenerating(false);
-      setWizardStep(4); // Move to Itinerary Review
-    }, 700);
-  };
+  const itineraryDays = Array.from({ length: Math.max(1, model === "A" && route ? route.days.length : plannedNights) }, (_, index) => {
+    const destination = model === "A" && route
+      ? route.days[index]?.city ?? "Sri Lanka"
+      : selectedDestinations[index % selectedDestinations.length] ?? "Sri Lanka";
+    const matches = catalog.filter((listing) => listing.destination.toLowerCase() === destination.toLowerCase());
+    return {
+      day: index + 1,
+      destination,
+      stay: matches.find((listing) => listing.category === "Stay"),
+      meal: matches.find((listing) => listing.category === "Restaurant"),
+      activity: matches.find((listing) => ["Activity", "ShowOrEvent", "ClubOrPub"].includes(listing.category)),
+      transport: matches.find((listing) => ["LocalTransport", "CarRental"].includes(listing.category)),
+    };
+  });
+  const selectedTransport = catalog.find((listing) => draft?.items.some((item) =>
+    item.listingId === listing.id && ["CarRental", "LocalTransport"].includes(item.category)));
 
-  // Reorder days in itinerary
-  const moveDay = (index: number, direction: 'up' | 'down') => {
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= dailyPlan.length) return;
-    const updated = [...dailyPlan];
-    const temp = updated[index];
-    updated[index] = updated[targetIndex];
-    updated[targetIndex] = temp;
-    // Re-index day numbers and dates
-    const startDateObj = preferences.startDate ? new Date(preferences.startDate) : new Date();
-    const normalized = updated.map((d, idx) => {
-      const currentDate = new Date(startDateObj.getTime() + idx * 86400000);
-      return {
-        ...d,
-        dayNumber: idx + 1,
-        date: currentDate.toISOString().split('T')[0]
-      };
-    });
-    setDailyPlan(normalized);
-  };
-
-  // Add-on Cart actions
-  const handleAddCartItem = (item: CartAddOnItem) => {
-    setCartItems(prev => [...prev, item]);
-  };
-
-  const handleRemoveCartItem = (id: string) => {
-    setCartItems(prev => prev.filter(item => item.id !== id));
-  };
-
-  const cartTotal = cartItems.reduce((sum, item) => sum + item.price, 0);
-  const baseTripCost = (preferences.budget || 1200) * (preferences.adults || 2);
-  const grandTotal = baseTripCost + cartTotal;
-
-  // Final Checkout Submission
-  const handleCompletePayment = (e: React.FormEvent) => {
+  const handleSaveBasicsAndContinue = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsProcessingPayment(true);
-    setTimeout(() => {
-      setIsProcessingPayment(false);
-      const generatedRef = `LTS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
-      setBookingRefCode(generatedRef);
-      setPaymentSuccess(true);
-    }, 1200);
+    if (model === "A" && !effectiveAgencyId) {
+      setError("Choose a verified travel agency before starting an agency-guided plan.");
+      return;
+    }
+    if (model === "A" && (selectedDestinations.length === 0 ||
+      selectedDestinations.some((name) => (stayNights[name] ?? 3) < 3) || plannedNights > 30)) {
+      setError("Choose destinations with at least 3 nights in each city and no more than 30 nights total.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      if (!draft) {
+        const created = await createTripDraft({
+          leadFullName: leadFullName.trim() || "Guest Traveller",
+          leadEmail: leadEmail?.trim() || user?.email || "guest@lankatripstudio.lk",
+          leadPhone: leadPhone.trim() || "+94 77 000 0000",
+          leadCountry: "Sri Lanka",
+          destinationsCsv,
+          startDate: startDate || null,
+          nights: plannedNights,
+          datesFlexible: !startDate,
+          adults,
+          children,
+          pace,
+          interestsJson: JSON.stringify(interests),
+          specialRequests: agencyBrief || undefined,
+          selectedPath,
+        });
+        localStorage.setItem(GUEST_DRAFT_KEY, created.id);
+        setDraft(created);
+      }
+      setStep(2);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not save trip brief.");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  // Current active day data in Phase 2
-  const currentActiveDay = dailyPlan[selectedDayNumber - 1] || dailyPlan[0] || {
-    dayNumber: 1,
-    city: 'Colombo',
-    date: preferences.startDate || '2026-12-01'
+  const handleAddCatalogItem = async (listing: ListingSummary, day = selectedDay) => {
+    if (model === "A" && !effectiveAgencyId) {
+      setError("Choose a verified travel agency before adding locations.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      let currentDraft = draft;
+      if (!currentDraft) {
+        currentDraft = await createTripDraft({
+          leadFullName: leadFullName.trim() || "Guest Traveller",
+          leadEmail: leadEmail?.trim() || user?.email || "guest@lankatripstudio.lk",
+          leadPhone: leadPhone.trim() || "+94 77 000 0000",
+          leadCountry: "Sri Lanka",
+          destinationsCsv,
+          startDate: startDate || null,
+          nights: plannedNights,
+          datesFlexible: !startDate,
+          adults,
+          children,
+          pace,
+          interestsJson: JSON.stringify(interests),
+          specialRequests: agencyBrief || undefined,
+          selectedPath,
+        });
+        localStorage.setItem(GUEST_DRAFT_KEY, currentDraft.id);
+      }
+
+      const baseDate = startDate ? new Date(startDate) : new Date();
+      baseDate.setDate(baseDate.getDate() + (day - 1));
+      const serviceDate = baseDate.toISOString().split("T")[0];
+
+      const qty =
+        listing.pricingUnit === "person"
+          ? Math.max(1, adults + children)
+          : listing.category === "Stay" && model === "A"
+          ? Math.max(3, stayNights[listing.destination] ?? 3)
+          : listing.pricingUnit === "night"
+          ? Math.min(2, nights)
+          : 1;
+
+      const updated = await addItineraryItem(
+        currentDraft.id,
+        listing.id,
+        day,
+        qty,
+        serviceDate
+      );
+
+      setDraft(updated);
+      setToast(`Added "${listing.title}" to Day ${day}.`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not add item.");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const filteredBusinesses = BUSINESS_PARTNERS_DATABASE.filter(
-    b => b.city.toLowerCase() === currentActiveDay.city.toLowerCase() && b.category === activeCategory
-  );
+  const handleRemoveItem = async (itemId: string) => {
+    if (!draft) return;
+    setSaving(true);
+    try {
+      const updated = await removeItineraryItem(draft.id, itemId);
+      setDraft(updated);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleOptimizeRoute = async () => {
+    if (!draft || !effectiveAgencyId) { setError("Save your agency trip brief first."); return; }
+    if (selectedDestinations.some((name) => (stayNights[name] ?? 3) < 3)) {
+      setError("Each destination needs at least 3 nights."); return;
+    }
+    setSaving(true); setError(null);
+    try {
+      const result = await optimizeModelARoute({
+        tripDraftId: draft.id,
+        agencySupplierId: effectiveAgencyId,
+        destinations: selectedDestinations.map((name) => ({
+          cityId: cities.find((city) => city.name === name)?.id ?? "",
+          stayNights: stayNights[name] ?? 3,
+          stayPriority: stayPriority[name] ?? 1,
+        })),
+        interests: [...interests, ...selectedActivities],
+      });
+      setRoute(result);
+      setInquirySubmitted(false);
+      setDraft(await fetchTripDraft(draft.id));
+      setSelectedDestinations(result.stops.map((stop) => stop.city));
+      setViewMode("map");
+      setToast("Route optimized and saved. Review each day before submitting your inquiry.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not optimize route."); }
+    finally { setSaving(false); }
+  };
+
+  const handleSubmitInquiry = async () => {
+    if (!draft || !route) { setError("Optimize your route before submitting an inquiry."); return; }
+    setSaving(true); setError(null);
+    try {
+      await submitAgencyInquiry(draft.id, hotelHelp);
+      setInquirySubmitted(true);
+      setToast("Inquiry sent to your travel agency and Lanka Trip Studio operations.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not send inquiry."); }
+    finally { setSaving(false); }
+  };
+
+  const handleStartNewDraft = () => {
+    localStorage.removeItem(GUEST_DRAFT_KEY);
+    setDraft(null);
+    setStep(1);
+    setToast("Started a fresh trip brief.");
+  };
+
+  const activeTierObj =
+    BUDGET_TIERS.find((b) => b.id === budgetTier) ?? BUDGET_TIERS[1];
+
+  if (loading) {
+    return (
+      <main className="mx-auto max-w-7xl px-4 py-12">
+        <p className="text-sm text-[#46636c]">Loading Trip Planner...</p>
+      </main>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
-      
-      {/* --- PIPELINE GLOBAL PROGRESS HEADER --- */}
-      <nav className="sticky top-16 z-30 bg-white/95 backdrop-blur-md border-b border-border/60 shadow-sm px-4 sm:px-8 py-3">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-extrabold tracking-widest text-[#0c0f12] uppercase bg-[#f6ff52] px-3 py-1 rounded-full">
-              Trip Studio Pipeline
-            </span>
-            <span className="text-xs text-muted-foreground hidden sm:inline">•</span>
-            <span className="text-xs font-semibold text-[#123a4a] hidden sm:inline">
-              Sri Lankan Expert Guided Journey
-            </span>
+    <main className="min-h-screen bg-[#d8e3e2] pb-16">
+      {/* Top Stepper Header */}
+      <section className="border-b border-[#123a4a]/10 bg-white py-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-[#f6ff52] px-3 py-0.5 text-[11px] font-extrabold text-[#0c0f12]">
+                {draft ? `Draft ${draft.referenceCode}` : "Step " + step + " of 3"}
+              </span>
+              {draft && <StatusBadge status={draft.status} />}
+              <span className="text-xs font-semibold text-[#46636c]">
+                • Draft saved automatically
+              </span>
+            </div>
+            <h1 className="font-editorial mt-2 text-2xl font-bold text-[#0c0f12] sm:text-3xl">
+              {step === 1 && "Plan a trip that feels like yours."}
+              {step === 2 && "What do you want from this trip?"}
+              {step === 3 && "Your island week, at a glance."}
+            </h1>
           </div>
 
-          {/* 3 Pipeline Phases Indicator */}
-          <div className="flex items-center gap-2 sm:gap-4 text-xs font-bold">
-            <button
-              onClick={() => setPhase(1)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
-                phase === 1
-                  ? "bg-[#0c0f12] text-[#f6ff52] shadow-sm"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">1</span>
-              <span>Plan Full Trip</span>
-            </button>
-
-            <ChevronRight className="w-4 h-4 text-muted-foreground" />
-
-            <button
-              onClick={() => {
-                if (dailyPlan.length === 0) {
-                  const plan = generateExpertItinerary(preferences);
-                  setDailyPlan(plan);
-                }
-                setPhase(2);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
-                phase === 2
-                  ? "bg-[#0c0f12] text-[#f6ff52] shadow-sm"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">2</span>
-              <span>Add-Ons & Bookings</span>
-            </button>
-
-            <ChevronRight className="w-4 h-4 text-muted-foreground" />
-
-            <button
-              onClick={() => setPhase(3)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
-                phase === 3
-                  ? "bg-[#0c0f12] text-[#f6ff52] shadow-sm"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">3</span>
-              <span>Checkout (${grandTotal})</span>
-            </button>
+          {/* 3-Step Pill Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { num: 1, label: "1. Basics" },
+              { num: 2, label: "2. Interests & Pace" },
+              { num: 3, label: "3. Preview & Route" },
+            ].map((s) => (
+              <button
+                key={s.num}
+                type="button"
+                onClick={() => setStep(s.num as 1 | 2 | 3)}
+                className={`rounded-full px-4 py-2 text-xs font-extrabold transition ${
+                  step === s.num
+                    ? "bg-[#0c0f12] text-[#f6ff52]"
+                    : "bg-[#d8e3e2]/60 text-[#123a4a] hover:bg-[#d8e3e2]"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+            {draft && (
+              <button
+                type="button"
+                onClick={handleStartNewDraft}
+                className="ml-1 text-xs font-semibold text-[#46636c] underline hover:text-[#0c0f12]"
+              >
+                New draft
+              </button>
+            )}
           </div>
         </div>
-      </nav>
+      </section>
 
-      {/* ========================================================================= */}
-      {/* ===================== PHASE 1: PLAN YOUR FULL TRIP ===================== */}
-      {/* ========================================================================= */}
-      {phase === 1 && (
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-          
-          {/* STEP 1: BASICS */}
-          {wizardStep === 1 && (
-            <div className="max-w-4xl mx-auto bg-white rounded-3xl p-6 sm:p-10 shadow-sm border border-[#123a4a]/15 animate-in fade-in duration-300">
-              <div className="mb-8">
-                <span className="text-[11px] font-extrabold uppercase tracking-widest text-amber-700 block mb-1">
-                  Phase 1 • Step 1 of 3
-                </span>
-                <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#0c0f12]">
-                  Let&apos;s start with the basics
-                </h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Tell us about your timing, travelers, and travel style for an optimized route.
-                </p>
-              </div>
+      <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+        <section className="mb-8 rounded-3xl bg-[#0c0f12] p-6 text-white">
+          <h2 className="font-editorial text-2xl font-bold">Choose your planning model</h2>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {(["A", "B"] as const).map((choice) => (
+              <button key={choice} type="button" onClick={() => {
+                if (choice !== model) {
+                  setDraft(null);
+                  setStep(1);
+                  router.replace(choice === "A" && effectiveAgencyId ? `/plan?model=A&agencyId=${encodeURIComponent(effectiveAgencyId)}&agencyName=${encodeURIComponent(agencyName ?? "")}` : `/plan?model=${choice}`);
+                }
+              }} className={`rounded-full px-5 py-2.5 text-xs font-extrabold ${model === choice ? "bg-[#f6ff52] text-[#0c0f12]" : "border border-white/30 text-white"}`}>
+                {choice === "A" ? "Model A · Sri Lankan Travel Agency" : "Model B · Plan Yourself with Lanka Trip Studio"}
+              </button>
+            ))}
+          </div>
+          {model === "A" && <p className="mt-4 text-xs text-[#b6fce1]">{agencyName ? `Planning with ${agencyName}.` : "Choose a verified agency to guide your custom trip."} <Link href="/agencies" className="underline">View agencies</Link></p>}
+          <p className="mt-4 text-xs text-[#d8e3e2]">Only booking a single hotel or venue? <Link href="/explore?model=C" className="font-bold text-[#b6fce1] underline">Browse individual locations</Link>.</p>
+        </section>
+        {error && (
+          <div className="mb-5 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800">
+            {error}
+          </div>
+        )}
+        {toast && (
+          <div className="mb-5 flex items-center justify-between rounded-2xl bg-[#0c0f12] px-5 py-3 text-xs text-[#b6fce1]">
+            <span>{toast}</span>
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              className="font-bold text-[#f6ff52] underline"
+            >
+              Preview itinerary →
+            </button>
+          </div>
+        )}
 
-              {validationError && (
-                <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-700 text-xs font-semibold flex items-center gap-2 border border-red-200">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{validationError}</span>
-                </div>
-              )}
-
-              <div className="space-y-8">
-                {/* Duration */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                    Trip Duration
-                  </label>
-                  <div className="flex flex-wrap gap-2.5">
-                    {DURATION_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => {
-                          setShowCustomSlider(false);
-                          updatePreference('duration', opt.label);
-                          updatePreference('durationDays', opt.days);
-                        }}
-                        className={`px-5 py-3 rounded-xl border text-sm font-semibold transition-all ${
-                          preferences.duration === opt.label && !showCustomSlider
-                            ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                            : "bg-background text-foreground border-border hover:bg-muted"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowCustomSlider(true);
-                        updatePreference('duration', `${customDays} Days`);
-                        updatePreference('durationDays', customDays);
-                      }}
-                      className={`px-5 py-3 rounded-xl border text-sm font-semibold transition-all ${
-                        showCustomSlider
-                          ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                          : "bg-background text-foreground border-border hover:bg-muted"
-                      }`}
-                    >
-                      14+ Days Custom
-                    </button>
-                  </div>
-
-                  {showCustomSlider && (
-                    <div className="mt-4 p-4 rounded-2xl bg-muted/60 border border-border">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-xs font-bold text-foreground">Custom Length</span>
-                        <span className="text-xl font-serif font-bold text-amber-600">{customDays} Days</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="14"
-                        max="30"
-                        step="1"
-                        value={customDays}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          setCustomDays(val);
-                          updatePreference('duration', `${val} Days`);
-                          updatePreference('durationDays', val);
-                        }}
-                        className="w-full accent-amber-600 cursor-pointer"
-                      />
-                      <div className="flex justify-between text-[11px] text-muted-foreground mt-1 font-medium">
-                        <span>14 Days (Grand Tour)</span>
-                        <span>30 Days (Complete Island Immersion)</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Dates & CMB Flight Arrival */}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Tentative Start Date
-                    </label>
-                    <div className="relative">
-                      <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <input
-                        type="date"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-background border border-border text-sm font-medium text-foreground outline-none focus:border-amber-500"
-                        value={preferences.startDate}
-                        onChange={(e) => updatePreference('startDate', e.target.value)}
-                      />
-                    </div>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      Helps match peak weather & seasonal beach surf
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Flight Arrival Time (at Colombo CMB)
-                    </label>
-                    <div className="relative">
-                      <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <input
-                        type="time"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-background border border-border text-sm font-medium text-foreground outline-none focus:border-amber-500"
-                        value={preferences.flightArrivalTime}
-                        onChange={(e) => updatePreference('flightArrivalTime', e.target.value)}
-                      />
-                    </div>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      Adjusts Day 1: immediate sightseeing vs. coastal rest
-                    </p>
-                  </div>
-                </div>
-
-                {/* Travelers & Budget */}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Travelers
-                    </label>
-                    <div className="flex gap-3">
-                      <div className="flex-1">
-                        <span className="text-[11px] text-muted-foreground block mb-1">Adults (12+)</span>
-                        <div className="relative">
-                          <Users className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                          <input
-                            type="number"
-                            min="1"
-                            max="20"
-                            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-background border border-border text-sm font-bold"
-                            value={preferences.adults}
-                            onChange={(e) => updatePreference('adults', parseInt(e.target.value) || 1)}
-                          />
-                        </div>
-                      </div>
-                      <div className="flex-1">
-                        <span className="text-[11px] text-muted-foreground block mb-1">Children</span>
-                        <div className="relative">
-                          <Users className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                          <input
-                            type="number"
-                            min="0"
-                            max="10"
-                            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-background border border-border text-sm font-bold"
-                            value={preferences.children}
-                            onChange={(e) => updatePreference('children', parseInt(e.target.value) || 0)}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                        Budget per Person (USD)
-                      </label>
-                      <span className="text-lg font-serif font-bold text-amber-600">
-                        ${preferences.budget}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min="500"
-                      max="5000"
-                      step="100"
-                      value={preferences.budget}
-                      onChange={(e) => updatePreference('budget', parseInt(e.target.value))}
-                      className="w-full accent-amber-600 cursor-pointer mt-3"
-                    />
-                    <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                      <span>$500 (Economy)</span>
-                      <span>$2,500 (Boutique)</span>
-                      <span>$5,000+ (Unlimited Luxury)</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Pace of Travel */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                    Travel Pace
-                  </label>
-                  <div className="grid sm:grid-cols-3 gap-3">
-                    {PACE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updatePreference('pace', opt.id)}
-                        className={`p-4 rounded-2xl border text-left transition-all ${
-                          preferences.pace === opt.id
-                            ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                            : "bg-background text-foreground border-border hover:bg-muted"
-                        }`}
-                      >
-                        <opt.icon className={`w-5 h-5 mb-2 ${preferences.pace === opt.id ? "text-[#f6ff52]" : "text-amber-600"}`} />
-                        <h4 className="font-bold text-sm mb-1">{opt.title}</h4>
-                        <p className={`text-[11px] leading-relaxed ${preferences.pace === opt.id ? "text-white/80" : "text-muted-foreground"}`}>
-                          {opt.desc}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Activity Density & Intensity */}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Activity Density
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {DENSITY_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => updatePreference('activityDensity', opt.id)}
-                          className={`p-3 rounded-xl border text-center transition-all ${
-                            preferences.activityDensity === opt.id
-                              ? "bg-amber-100 text-amber-900 border-amber-400 font-bold"
-                              : "bg-background border-border text-foreground hover:bg-muted text-xs"
-                          }`}
-                        >
-                          <span className="block text-xs font-bold">{opt.label}</span>
-                          <span className="text-[10px] text-muted-foreground line-clamp-1">{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Physical Intensity
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {INTENSITY_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => updatePreference('physicalIntensity', opt.id)}
-                          className={`p-3 rounded-xl border text-center transition-all ${
-                            preferences.physicalIntensity === opt.id
-                              ? "bg-amber-100 text-amber-900 border-amber-400 font-bold"
-                              : "bg-background border-border text-foreground hover:bg-muted text-xs"
-                          }`}
-                        >
-                          <span className="block text-xs font-bold">{opt.label}</span>
-                          <span className="text-[10px] text-muted-foreground line-clamp-1">{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Accommodation & Meal Plan */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                    Accommodation Tier
-                  </label>
-                  <div className="grid sm:grid-cols-4 gap-3">
-                    {ACCOMMODATION_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updatePreference('accommodation', opt.id)}
-                        className={`p-3.5 rounded-xl border text-left transition-all ${
-                          preferences.accommodation === opt.id
-                            ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                            : "bg-background border-border text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        <opt.icon className={`w-5 h-5 mb-1.5 ${preferences.accommodation === opt.id ? "text-[#f6ff52]" : "text-amber-600"}`} />
-                        <h4 className="font-bold text-xs">{opt.title}</h4>
-                        <p className={`text-[10px] mt-0.5 ${preferences.accommodation === opt.id ? "text-white/80" : "text-muted-foreground"}`}>
-                          {opt.desc}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Special Requests */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
-                    Special Remarks & Preferences (Optional)
-                  </label>
-                  <textarea
-                    rows={2}
-                    className="w-full p-3 rounded-xl bg-background border border-border text-xs text-foreground outline-none focus:border-amber-500"
-                    placeholder="e.g. Vegetarian cuisine, anniversary trip, need ground-floor rooms..."
-                    value={preferences.specialRequirements}
-                    onChange={(e) => updatePreference('specialRequirements', e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* Step Navigation */}
-              <div className="mt-10 flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleNextStep}
-                  className="bg-[#0c0f12] text-[#f6ff52] px-8 py-3.5 rounded-full font-bold text-sm hover:bg-black transition-all shadow-md flex items-center gap-2"
-                >
-                  <span>Choose Planning Style</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 2: METHOD SELECTION */}
-          {wizardStep === 2 && (
-            <div className="max-w-4xl mx-auto bg-white rounded-3xl p-6 sm:p-10 shadow-sm border border-[#123a4a]/15 text-center animate-in fade-in duration-300">
-              <span className="text-[11px] font-extrabold uppercase tracking-widest text-amber-700 block mb-1">
-                Phase 1 • Step 2 of 3
-              </span>
-              <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#0c0f12] mb-3">
-                How do you want to plan?
-              </h1>
-              <p className="text-sm text-muted-foreground max-w-lg mx-auto mb-10">
-                Choose whether you know specific cities, or prefer our expert system to build the optimal route around your favorite activities.
-              </p>
-
-              <div className="grid sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
-                <button
-                  type="button"
-                  onClick={() => {
-                    updatePreference('planningType', 'experience');
-                    setWizardStep(3);
-                  }}
-                  className={`p-8 rounded-3xl border-2 text-left transition-all hover:scale-[1.02] duration-200 group flex flex-col justify-between ${
-                    preferences.planningType === 'experience'
-                      ? "border-amber-500 bg-amber-50/50 shadow-md ring-1 ring-amber-500"
-                      : "border-border bg-card hover:border-amber-300"
-                  }`}
-                >
-                  <div>
-                    <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-4 group-hover:bg-amber-600 group-hover:text-white transition-colors">
-                      <Compass className="w-7 h-7" />
-                    </div>
-                    <h3 className="text-xl font-bold text-foreground mb-2">I know activities</h3>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      Select what you love (wildlife, tea hills, surf, ancient temples) and our system maps the perfect cities & hidden places.
-                    </p>
-                  </div>
-                  <span className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 group-hover:translate-x-1 transition-transform">
-                    Select by Interests →
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    updatePreference('planningType', 'destination');
-                    setWizardStep(3);
-                  }}
-                  className={`p-8 rounded-3xl border-2 text-left transition-all hover:scale-[1.02] duration-200 group flex flex-col justify-between ${
-                    preferences.planningType === 'destination'
-                      ? "border-amber-500 bg-amber-50/50 shadow-md ring-1 ring-amber-500"
-                      : "border-border bg-card hover:border-amber-300"
-                  }`}
-                >
-                  <div>
-                    <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-4 group-hover:bg-amber-600 group-hover:text-white transition-colors">
-                      <MapPin className="w-7 h-7" />
-                    </div>
-                    <h3 className="text-xl font-bold text-foreground mb-2">I know cities</h3>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      Pick your dream stops (e.g. Kandy, Galle, Sigiriya) and we will automatically route, sequence, and fill the itinerary.
-                    </p>
-                  </div>
-                  <span className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 group-hover:translate-x-1 transition-transform">
-                    Select Destinations on Map →
-                  </span>
-                </button>
-              </div>
-
-              <div className="mt-10 flex justify-between items-center max-w-3xl mx-auto">
-                <button
-                  type="button"
-                  onClick={handlePrevStep}
-                  className="px-6 py-2.5 rounded-full border border-border text-xs font-bold hover:bg-muted transition-colors flex items-center gap-1.5"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 3: SELECTION (INTERESTS OR DESTINATIONS) */}
-          {wizardStep === 3 && (
-            <div className="max-w-5xl mx-auto bg-white rounded-3xl p-6 sm:p-10 shadow-sm border border-[#123a4a]/15 animate-in fade-in duration-300">
-              <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-amber-700 block mb-1">
-                    Phase 1 • Step 3 of 3
-                  </span>
-                  <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#0c0f12]">
-                    {preferences.planningType === 'experience'
-                      ? "What excites you most about Sri Lanka?"
-                      : "Choose your dream destinations"}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                    {preferences.planningType === 'experience'
-                      ? "Select all interests that apply. We link places and cities directly to your taste."
-                      : "Pick the places you wish to explore. Our engine maps and auto-completes the route."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => updatePreference('planningType', preferences.planningType === 'experience' ? 'destination' : 'experience')}
-                  className="text-xs font-bold text-amber-700 hover:underline flex items-center gap-1"
-                >
-                  <Sliders className="w-3.5 h-3.5" />
-                  Switch to {preferences.planningType === 'experience' ? "Cities" : "Activities"} Mode
-                </button>
-              </div>
-
-              {validationError && (
-                <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-700 text-xs font-semibold flex items-center gap-2 border border-red-200">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{validationError}</span>
-                </div>
-              )}
-
-              {/* INTERACTION: EXPERIENCE MODE */}
-              {preferences.planningType === 'experience' && (
-                <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-                  {INTEREST_OPTIONS.map((item) => {
-                    const isSelected = preferences.interests.includes(item.id);
+        {/* ========================================================= */}
+        {/* STEP 1: YOUR TRIP BASICS + STICKY DARK SUMMARY CARD       */}
+        {/* ========================================================= */}
+        {step === 1 && (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <form
+              onSubmit={handleSaveBasicsAndContinue}
+              className="space-y-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8 lg:col-span-8"
+            >
+              {/* Destinations */}
+              <div>
+                <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                  Where would you like to go?
+                </label>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {(model === "A" ? cities.map((city) => city.name) : DESTINATION_CHIPS).map((place) => {
+                    const active = selectedDestinations.includes(place);
                     return (
                       <button
-                        key={item.id}
+                        key={place}
                         type="button"
-                        onClick={() => {
-                          const updated = isSelected
-                            ? preferences.interests.filter(i => i !== item.id)
-                            : [...preferences.interests, item.id];
-                          updatePreference('interests', updated);
-                        }}
-                        className={`p-5 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between ${
-                          isSelected
-                            ? "border-amber-500 bg-amber-50/60 shadow-sm ring-1 ring-amber-500"
-                            : "border-border bg-card hover:bg-muted"
+                        onClick={() => toggleDestination(place)}
+                        className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+                          active
+                            ? "bg-[#b6fce1] text-[#0c0f12] ring-1 ring-[#0c0f12]"
+                            : "border border-[#123a4a]/15 bg-white text-[#123a4a] hover:bg-[#d8e3e2]/40"
                         }`}
                       >
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <span className="text-xs font-bold uppercase tracking-wider text-amber-700">Interest</span>
-                            <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                              isSelected ? "bg-amber-600 border-amber-600 text-white" : "border-border"
-                            }`}>
-                              {isSelected && <Check className="w-3 h-3" />}
-                            </div>
-                          </div>
-                          <h4 className="font-bold text-base text-foreground mb-1">{item.label}</h4>
-                          <p className="text-xs text-muted-foreground leading-relaxed">{item.desc}</p>
-                        </div>
+                        {active ? `✓ ${place}` : `+ ${place}`}
                       </button>
                     );
                   })}
                 </div>
-              )}
+                {model === "A" && <>
+                  <label className="mt-5 flex items-center gap-2 text-xs font-bold text-[#123a4a]">
+                    <input type="checkbox" checked={activityFirst} onChange={(e) => { setActivityFirst(e.target.checked); setDiscoveredCities([]); }} />
+                    I don&apos;t know the cities — discover places by activity
+                  </label>
+                  {activityFirst && <div className="mt-3 rounded-2xl bg-[#d8e3e2]/40 p-4">
+                    <p className="text-xs font-bold text-[#123a4a]">Pick activities that interest you</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {Array.from(new Set(cities.flatMap((city) => city.activities.map((activity) => activity.name)))).map((activity) =>
+                        <button key={activity} type="button" onClick={() => { setRoute(null); setDiscoveredCities([]); setSelectedActivities((current) => current.includes(activity) ? current.filter((item) => item !== activity) : [...current, activity]); }}
+                          className={`rounded-full px-3 py-1.5 text-xs font-bold ${selectedActivities.includes(activity) ? "bg-[#0c0f12] text-white" : "bg-white text-[#123a4a]"}`}>{activity}</button>)}
+                    </div>
+                    {selectedActivities.length > 0 && <p className="mt-3 text-xs text-[#123a4a]">
+                      Matching cities: {discoveredCities.length ? discoveredCities.map((city) => city.name).join(", ") : "No matching cities yet."}
+                    </p>}
+                    <div className="mt-2 flex flex-wrap gap-2">{discoveredCities.map((city) =>
+                      <button key={city.id} type="button" onClick={() => { setRoute(null); setSelectedDestinations((current) => current.includes(city.name) ? current : [...current, city.name]); }}
+                        className="rounded-full bg-[#b6fce1] px-3 py-1.5 text-xs font-bold text-[#0c0f12]">+ {city.name}</button>)}</div>
+                  </div>}
+                  <div className="mt-5 space-y-3">
+                    {selectedDestinations.map((name) => <div key={name} className="grid gap-3 rounded-2xl border border-[#123a4a]/15 p-3 sm:grid-cols-3">
+                      <span className="text-sm font-bold text-[#0c0f12]">{name}</span>
+                      <label className="text-xs font-semibold text-[#123a4a]">Stay nights (minimum 3)
+                        <input type="number" min={3} max={30} value={stayNights[name] ?? 3}
+                          onChange={(e) => { setRoute(null); setStayNights((current) => ({ ...current, [name]: Number(e.target.value) })); }}
+                          className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3 py-2 text-sm" />
+                      </label>
+                      <label className="text-xs font-semibold text-[#123a4a]">Stay priority
+                        <select value={stayPriority[name] ?? 1} onChange={(e) => { setRoute(null); setStayPriority((current) => ({ ...current, [name]: Number(e.target.value) })); }}
+                          className="mt-1 w-full rounded-xl border border-[#46636c]/30 bg-white px-3 py-2 text-sm">
+                          <option value={3}>3 — Must visit</option><option value={2}>2 — Prefer</option><option value={1}>1 — Flexible</option>
+                        </select>
+                      </label>
+                    </div>)}
+                  </div>
+                </>}
+              </div>
 
-              {/* INTERACTION: DESTINATION MODE */}
-              {preferences.planningType === 'destination' && (
-                <div className="space-y-6 mb-8">
-                  {/* Integrated OpenStreetMap showing selected stops */}
-                  <SriLankaRouteMap
-                    destinations={preferences.selectedDestinations}
-                    height="320px"
-                    className="border border-border/80"
+              {/* Dates, Nights & Travellers */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                <div>
+                  <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                    Arrival Date
+                  </label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-[#46636c]/30 px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
                   />
-
-                  <div>
-                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block mb-2">
-                      Available Ceylon Destinations
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                      {CITIES_DATABASE.map((city) => {
-                        const isSelected = preferences.selectedDestinations.includes(city.name);
-                        return (
-                          <button
-                            key={city.id}
-                            type="button"
-                            onClick={() => {
-                              const updated = isSelected
-                                ? preferences.selectedDestinations.filter(c => c !== city.name)
-                                : [...preferences.selectedDestinations, city.name];
-                              updatePreference('selectedDestinations', updated);
-                            }}
-                            className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
-                              isSelected
-                                ? "border-amber-500 bg-amber-100/80 font-bold text-amber-950 ring-1 ring-amber-500"
-                                : "border-border bg-background hover:bg-muted text-foreground text-xs font-semibold"
-                            }`}
-                          >
-                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                              isSelected ? "bg-amber-600 border-amber-600 text-white" : "border-border"
-                            }`}>
-                              {isSelected && <Check className="w-2.5 h-2.5" />}
-                            </div>
-                            <span className="truncate">{city.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
-              )}
 
-              {/* Action Nav */}
-              <div className="flex items-center justify-between pt-6 border-t border-border">
-                <button
-                  type="button"
-                  onClick={handlePrevStep}
-                  className="px-6 py-2.5 rounded-full border border-border text-xs font-bold hover:bg-muted transition-colors flex items-center gap-1.5"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleGenerateItinerary}
-                  disabled={isGenerating}
-                  className="bg-[#0c0f12] text-[#f6ff52] px-9 py-3.5 rounded-full font-bold text-sm hover:bg-black transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-[#f6ff52]" />
-                      <span>Optimizing Ceylon Route...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4 text-[#f6ff52]" />
-                      <span>Generate Itinerary Plan</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: ITINERARY REVIEW & THE "MOVE TO ADD-ONS" SHOWSTOPPER */}
-          {wizardStep === 4 && (
-            <div className="space-y-8 animate-in fade-in duration-500">
-              
-              {/* Itinerary Header */}
-              <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#123a4a]/15 text-center">
-                <span className="text-xs font-extrabold uppercase tracking-widest text-amber-700 block mb-1">
-                  Your Tailored Island Route
-                </span>
-                <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#0c0f12] mb-3">
-                  Sri Lanka Explorer • {dailyPlan.length} Days
-                </h1>
-                <p className="text-sm text-muted-foreground max-w-xl mx-auto mb-6">
-                  Expertly sequenced based on your {preferences.pace} pace and selected interests.
-                  Review your route, download your PDF, or proceed to add accommodation & dining.
-                </p>
-
-                <div className="flex flex-wrap justify-center gap-3 text-xs font-bold">
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{preferences.duration} ({dailyPlan.length} Days)</span>
-                  </span>
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{preferences.adults} Adults, {preferences.children} Kids</span>
-                  </span>
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <DollarSign className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Est. ${preferences.budget} / person</span>
-                  </span>
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <Hotel className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{preferences.accommodation} Level</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Main 2-Column Display: Map Left / Days Right */}
-              <div className="grid lg:grid-cols-12 gap-8 items-start">
-                
-                {/* Left: OpenStreetMap Sticky Route Visualizer */}
-                <div className="lg:col-span-5 sticky top-28 space-y-4">
-                  <SriLankaRouteMap
-                    destinations={dailyPlan.map(d => d.city)}
-                    height="460px"
-                    className="shadow-md"
+                <div>
+                  <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                    {model === "A" ? "Total nights from city stays" : "How Long (Nights)"}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={plannedNights}
+                    readOnly={model === "A"}
+                    onChange={(e) => setNights(Number(e.target.value))}
+                    className="mt-1.5 w-full rounded-xl border border-[#46636c]/30 px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
                   />
-                  <div className="bg-white p-4 rounded-2xl border border-border text-xs text-muted-foreground flex items-center justify-between">
-                    <span>{dailyPlan.length} Stops Connected</span>
-                    <span className="font-semibold text-foreground">Zero Backtracking Route</span>
-                  </div>
                 </div>
 
-                {/* Right: Day by Day Cards with Reorder & Linked City Attractions */}
-                <div className="lg:col-span-7 space-y-5">
-                  <div className="flex items-center justify-between px-1">
-                    <h3 className="font-serif text-2xl font-bold text-foreground">Day-by-Day Journey</h3>
-                    <span className="text-xs text-muted-foreground">Use arrows to adjust order</span>
-                  </div>
+                <div>
+                  <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                    Adults
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={adults}
+                    onChange={(e) => setAdults(Number(e.target.value))}
+                    className="mt-1.5 w-full rounded-xl border border-[#46636c]/30 px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
+                  />
+                </div>
 
-                  {dailyPlan.map((day, idx) => (
-                    <div
-                      key={day.dayNumber}
-                      className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-border/80 hover:shadow-md transition-all flex flex-col sm:flex-row gap-5 group"
-                    >
-                      {/* Photo Thumbnail */}
-                      <div className="w-full sm:w-44 h-48 rounded-2xl overflow-hidden relative shrink-0">
-                        <img
-                          src={day.imageUrl}
-                          alt={day.city}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                        <div className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-md text-[#f6ff52] text-xs font-bold px-2.5 py-1 rounded-full">
-                          Day {day.dayNumber}
-                        </div>
-                        <div className="absolute bottom-2.5 left-2.5 bg-white/90 backdrop-blur-md text-[#0c0f12] text-[10px] font-bold px-2 py-0.5 rounded-md">
-                          {day.date}
-                        </div>
-                      </div>
-
-                      {/* Content */}
-                      <div className="flex-1 flex flex-col justify-between">
-                        <div>
-                          {/* Reason & badges */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                              <MapPin className="w-3 h-3" /> {day.city}
-                            </span>
-                            {day.isTransferDay && (
-                              <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                                Transfer Day
-                              </span>
-                            )}
-                          </div>
-
-                          <h4 className="font-serif text-xl font-bold text-foreground mb-1.5">
-                            {day.title}
-                          </h4>
-                          <p className="text-xs text-muted-foreground leading-relaxed mb-3">
-                            {day.description}
-                          </p>
-
-                          {/* Linked Places inside this City */}
-                          {day.places && day.places.length > 0 && (
-                            <div className="mt-3 pt-3 border-t border-border/50">
-                              <span className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground block mb-1.5">
-                                Included Highlights in {day.city}:
-                              </span>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                {day.places.map((place) => (
-                                  <div key={place.id} className="flex items-start gap-1.5 text-xs text-foreground bg-muted/40 p-2 rounded-xl">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
-                                    <div>
-                                      <span className="font-semibold block leading-tight">{place.name}</span>
-                                      <span className="text-[10px] text-muted-foreground">{place.category} • {place.durationHours}h</span>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Card Reordering Footer */}
-                        <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
-                          <span className="text-[11px] text-muted-foreground">
-                            {day.transparencyReason}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => moveDay(idx, 'up')}
-                              disabled={idx === 0}
-                              className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
-                              title="Move day earlier"
-                            >
-                              ▲
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveDay(idx, 'down')}
-                              disabled={idx === dailyPlan.length - 1}
-                              className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
-                              title="Move day later"
-                            >
-                              ▼
-                            </button>
-                          </div>
-                        </div>
-
-                      </div>
-                    </div>
-                  ))}
+                <div>
+                  <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                    Children
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={15}
+                    value={children}
+                    onChange={(e) => setChildren(Number(e.target.value))}
+                    className="mt-1.5 w-full rounded-xl border border-[#46636c]/30 px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
+                  />
                 </div>
               </div>
 
-              {/* ========================================================== */}
-              {/* === ACTION BAR: PDF, EDIT, AND SHINY POPPING "MOVE TO ADD-ONS" === */}
-              {/* ========================================================== */}
-              <div className="mt-12 bg-white p-5 sm:p-6 rounded-3xl border-2 border-[#123a4a]/20 shadow-xl flex flex-col md:flex-row items-center justify-between gap-5 max-w-5xl mx-auto">
-                <div className="text-center md:text-left">
-                  <span className="text-xs font-extrabold uppercase tracking-widest text-amber-700 block">
-                    Next Phase of Your Booking
-                  </span>
-                  <h3 className="font-serif text-2xl font-bold text-foreground">
-                    Customize Hotels, Dining & Adventures
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Select your stays and reserved tables for every stop on your schedule.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-center gap-3 w-full md:w-auto">
-                  {/* Download PDF button */}
-                  <button
-                    type="button"
-                    onClick={() => setPdfPaymentModalOpen(true)}
-                    className="px-5 py-3 rounded-full border border-border text-xs font-bold hover:bg-muted transition-colors flex items-center gap-1.5"
-                  >
-                    <Download className="w-4 h-4 text-foreground" />
-                    <span>Download PDF</span>
-                  </button>
-
-                  {/* Edit Plan button */}
-                  <button
-                    type="button"
-                    onClick={() => setWizardStep(1)}
-                    className="px-5 py-3 rounded-full border border-border text-xs font-bold hover:bg-muted transition-colors flex items-center gap-1.5"
-                  >
-                    <Sliders className="w-4 h-4 text-foreground" />
-                    <span>Edit Plan</span>
-                  </button>
-
-                  {/* SHINY, GLOWING, POPPING "MOVE TO ADD-ONS" CTA */}
-                  <button
-                    type="button"
-                    onClick={() => setPhase(2)}
-                    className="relative group overflow-hidden px-8 py-4 rounded-full bg-gradient-to-r from-[#0c0f12] via-[#1c242b] to-[#0c0f12] text-[#f6ff52] font-extrabold text-sm tracking-wide shadow-[0_0_25px_rgba(246,255,82,0.65)] hover:shadow-[0_0_40px_rgba(246,255,82,0.9)] hover:scale-105 active:scale-95 transition-all duration-300 border border-[#f6ff52]/50 flex items-center gap-2.5 animate-pulse"
-                  >
-                    {/* Shimmer effect */}
-                    <span className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out" />
-                    
-                    <Sparkles className="w-4 h-4 text-[#f6ff52] animate-spin" />
-                    <span className="relative z-10">Move to Add-ons & Bookings</span>
-                    <ArrowRight className="w-4 h-4 text-[#f6ff52] group-hover:translate-x-1 transition-transform relative z-10" />
-                  </button>
-                </div>
-              </div>
-
-            </div>
-          )}
-
-        </main>
-      )}
-
-      {/* ========================================================================= */}
-      {/* ===================== PHASE 2: ADD-ONS WORKSPACE ======================= */}
-      {/* ========================================================================= */}
-      {phase === 2 && (
-        <div className="pt-2">
-          
-          {/* TOP 1/4 SCREEN HEIGHT: STICKY HORIZONTAL CART RAIL & SCHEDULE TRACKER */}
-          <section className="sticky top-28 z-20 bg-[#0c0f12] text-white border-b border-white/10 shadow-2xl px-4 sm:px-8 py-4">
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-              
-              {/* Left: Cart Info & Day Tracker */}
-              <div className="flex-1 w-full md:w-auto overflow-hidden">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#f6ff52]" />
-                    <span className="text-xs font-extrabold uppercase tracking-widest text-[#f6ff52]">
-                      Your Trip Add-ons Cart ({cartItems.length} Bookings)
-                    </span>
-                  </div>
-                  <span className="text-xs text-white/60">
-                    Scroll sideways to review bookings →
-                  </span>
-                </div>
-
-                {/* Horizontal Scrolling Items Rail */}
-                <div className="flex gap-3 overflow-x-auto pb-1.5 custom-scrollbar">
-                  {cartItems.length === 0 ? (
-                    <div className="text-xs text-white/50 italic py-2 px-4 border border-white/10 rounded-xl bg-white/5 whitespace-nowrap">
-                      No add-on bookings yet. Browse the schedule below to add hotels, restaurants, clubs, and adventures.
-                    </div>
-                  ) : (
-                    cartItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="bg-white/10 border border-white/15 px-3.5 py-2 rounded-xl flex items-center gap-3 shrink-0 relative group hover:bg-white/15 transition-colors"
+              {/* Budget Level */}
+              <div>
+                <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                  Choose a budget level
+                </label>
+                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {BUDGET_TIERS.map((tier) => {
+                    const active = budgetTier === tier.id;
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        onClick={() => setBudgetTier(tier.id)}
+                        className={`rounded-2xl border p-4 text-left transition ${
+                          active
+                            ? "border-[#0c0f12] bg-[#b6fce1]/35 ring-1 ring-[#0c0f12]"
+                            : "border-[#123a4a]/15 bg-white hover:border-[#123a4a]/40"
+                        }`}
                       >
-                        <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0">
-                          <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
-                        </div>
-                        <div>
-                          <span className="text-[10px] font-bold text-[#f6ff52] uppercase block leading-none">
-                            Day {item.dayNumber} • {item.category}
+                        <p className="text-sm font-extrabold text-[#0c0f12]">
+                          {tier.label}{" "}
+                          <span className="text-xs font-normal text-[#46636c]">
+                            {tier.sub}
                           </span>
-                          <span className="text-xs font-bold text-white truncate max-w-[140px] block">
-                            {item.title}
-                          </span>
-                          <span className="text-[10px] text-white/70">
-                            ${item.price} • {item.date}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveCartItem(item.id)}
-                          className="text-white/40 hover:text-red-400 ml-1 transition-colors"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))
-                  )}
+                        </p>
+                        <p className="mt-1 text-xs font-bold text-[#123a4a]">
+                          {tier.range}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Right: Running Total & Proceed to Checkout */}
-              <div className="flex items-center gap-4 shrink-0 w-full md:w-auto justify-between md:justify-end border-t md:border-t-0 border-white/10 pt-3 md:pt-0">
-                <div className="text-left md:text-right">
-                  <span className="text-[10px] uppercase tracking-wider text-white/60 block">Add-ons Subtotal</span>
-                  <span className="text-2xl font-serif font-bold text-[#f6ff52]">
-                    ${cartTotal}
+              {/* Lead Traveller Contact */}
+              <div className="border-t border-[#123a4a]/10 pt-5">
+                <p className="text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                  Where should we send your trip plan?
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123a4a]">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={leadFullName}
+                      onChange={(e) => setLeadFullName(e.target.value)}
+                      placeholder="Jamie Lee"
+                      className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-xs text-[#0c0f12]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123a4a]">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={leadEmail ?? user?.email ?? ""}
+                      onChange={(e) => setLeadEmail(e.target.value)}
+                      placeholder="jamie@email.com"
+                      className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-xs text-[#0c0f12]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123a4a]">
+                      WhatsApp / Phone
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={leadPhone}
+                      onChange={(e) => setLeadPhone(e.target.value)}
+                      placeholder="+94 77 123 4567"
+                      className="mt-1 w-full rounded-xl border border-[#46636c]/30 px-3.5 py-2.5 text-xs text-[#0c0f12]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                <span className="text-xs text-[#46636c]">
+                  About 2 minutes • No payment needed
+                </span>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-full bg-[#f6ff52] px-7 py-3.5 text-xs font-extrabold text-[#0c0f12] shadow-sm transition hover:brightness-95"
+                >
+                  {saving ? "Saving Draft..." : "Choose interests →"}
+                </button>
+              </div>
+            </form>
+
+            {/* Sticky Dark Trip Draft Card */}
+            <div className="lg:col-span-4">
+              <div className="sticky top-20 rounded-3xl bg-[#0c0f12] p-6 text-white shadow-lg">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold tracking-widest text-[#b6fce1] uppercase">
+                    Your Trip Draft
+                  </span>
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-[#f6ff52]">
+                    {draft ? draft.referenceCode : "Auto-saves"}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPhase(3)}
-                  className="bg-[#f6ff52] text-[#0c0f12] hover:bg-white px-7 py-3 rounded-full font-extrabold text-xs tracking-wider uppercase transition-all shadow-md flex items-center gap-2"
-                >
-                  <span>Proceed to Checkout</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
 
-            </div>
-          </section>
-
-          {/* BOTTOM 3/4 SCREEN HEIGHT: DAY SELECTOR & CATEGORY BOOKING ENGINE */}
-          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            
-            {/* Header & Back Link */}
-            <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setPhase(1)}
-                  className="text-xs font-bold text-amber-700 hover:underline flex items-center gap-1 mb-1"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back to Full Itinerary
-                </button>
-                <h2 className="font-serif text-3xl font-bold text-[#0c0f12]">
-                  Select Date & Book Services
+                <h2 className="font-editorial mt-3 text-2xl font-bold text-white">
+                  {selectedDestinations.join(" + ")}
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Choose a travel day to view all verified hotels, dining, nightlife, and activities available in that stop.
-                </p>
-              </div>
-
-              {/* Day Schedule Progress Checklist */}
-              <div className="text-xs font-semibold text-muted-foreground bg-white px-4 py-2 rounded-2xl border border-border">
-                <span>Progress: </span>
-                <span className="font-bold text-foreground">
-                  {cartItems.filter(i => i.category === 'Hotel').length} / {dailyPlan.length} Stays Booked
-                </span>
-              </div>
-            </div>
-
-            {/* Travel Schedule Day Selector Tabs */}
-            <div className="flex gap-2.5 overflow-x-auto pb-4 mb-8 custom-scrollbar">
-              {dailyPlan.map((day) => {
-                const isSelected = selectedDayNumber === day.dayNumber;
-                const hasHotel = cartItems.some(i => i.dayNumber === day.dayNumber && i.category === 'Hotel');
-                const hasActivity = cartItems.some(i => i.dayNumber === day.dayNumber && i.category !== 'Hotel');
-
-                return (
-                  <button
-                    key={day.dayNumber}
-                    type="button"
-                    onClick={() => setSelectedDayNumber(day.dayNumber)}
-                    className={`px-5 py-3 rounded-2xl border text-left shrink-0 transition-all ${
-                      isSelected
-                        ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-md"
-                        : "bg-white text-foreground border-border hover:bg-muted"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3 mb-1">
-                      <span className="text-xs font-extrabold uppercase">Day {day.dayNumber}</span>
-                      <div className="flex gap-1">
-                        {hasHotel && <span className="w-2 h-2 rounded-full bg-emerald-400" title="Hotel booked" />}
-                        {hasActivity && <span className="w-2 h-2 rounded-full bg-amber-400" title="Activity booked" />}
-                      </div>
-                    </div>
-                    <span className="font-bold text-sm block truncate">{day.city}</span>
-                    <span className={`text-[10px] ${isSelected ? "text-white/70" : "text-muted-foreground"}`}>
-                      {day.date}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Category Filter Tabs (The 7 Categories) */}
-            <div className="flex flex-wrap gap-2 mb-8">
-              {[
-                { id: "Hotel" as CategoryType, label: "Hotels & Stays", icon: Hotel },
-                { id: "Restaurant" as CategoryType, label: "Restaurants (Food)", icon: Utensils },
-                { id: "NightClub" as CategoryType, label: "Night Clubs", icon: Star },
-                { id: "Pub" as CategoryType, label: "Pubs", icon: Anchor },
-                { id: "Adventure" as CategoryType, label: "Adventures", icon: Zap },
-                { id: "Show" as CategoryType, label: "Shows", icon: Music },
-                { id: "Transport" as CategoryType, label: "Transport & Chauffeurs", icon: Car },
-              ].map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all border ${
-                    activeCategory === cat.id
-                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
-                      : "bg-white border-border text-foreground hover:bg-muted"
-                  }`}
-                >
-                  <cat.icon className="w-4 h-4" />
-                  <span>{cat.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Current Day & City Context Banner */}
-            <div className="bg-white/80 backdrop-blur rounded-2xl p-4 border border-border mb-6 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="w-3 h-3 rounded-full bg-amber-600 animate-ping" />
-                <span className="text-xs font-bold text-foreground">
-                  Showing <span className="text-amber-700 font-extrabold">{activeCategory}</span> options in{" "}
-                  <span className="font-extrabold underline">{currentActiveDay.city}</span> for Day {currentActiveDay.dayNumber} ({currentActiveDay.date})
-                </span>
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {filteredBusinesses.length} verified listings available
-              </span>
-            </div>
-
-            {/* Business Cards Grid */}
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredBusinesses.length === 0 ? (
-                <div className="col-span-full py-16 text-center bg-white rounded-3xl border border-dashed border-border/80">
-                  <p className="text-sm font-semibold text-muted-foreground">
-                    No {activeCategory} options currently listed in {currentActiveDay.city}.
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Try selecting another category or day to discover partnered experiences.
-                  </p>
-                </div>
-              ) : (
-                filteredBusinesses.map((b) => (
-                  <div
-                    key={b.id}
-                    className="bg-white rounded-3xl overflow-hidden border border-border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col group"
-                  >
-                    <div className="h-48 relative overflow-hidden">
-                      <img
-                        src={b.image}
-                        alt={b.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                      <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">
-                        {b.category}
-                      </div>
-                      <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-md text-foreground text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                        <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
-                        <span>{b.rating}</span>
-                      </div>
-                    </div>
-
-                    <div className="p-6 flex-1 flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center gap-1.5 text-amber-700 text-[11px] font-bold uppercase tracking-wider mb-1">
-                          <MapPin className="w-3 h-3" /> {b.city}
-                        </div>
-                        <h3 className="font-bold text-lg text-foreground mb-2 group-hover:text-amber-700 transition-colors">
-                          {b.name}
-                        </h3>
-                        <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 mb-4">
-                          {b.description}
-                        </p>
-
-                        <div className="flex flex-wrap gap-1.5 mb-4">
-                          {b.tags.slice(0, 3).map((tag) => (
-                            <span
-                              key={tag}
-                              className="text-[10px] font-medium bg-muted px-2 py-0.5 rounded-md text-muted-foreground"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="pt-4 border-t border-border flex items-center justify-between">
-                        <div>
-                          <span className="text-[10px] text-muted-foreground block uppercase">Starting from</span>
-                          <span className="text-xl font-serif font-bold text-amber-700">
-                            ${b.basePrice}
-                            <span className="text-xs font-sans text-muted-foreground font-normal">
-                              /{b.pricingUnit}
-                            </span>
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setSelectedBusinessForBooking(b)}
-                          className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black px-5 py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase transition-colors shadow-sm"
-                        >
-                          Book Now
-                        </button>
-                      </div>
-
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-          </main>
-
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* ===================== PHASE 3: CHECKOUT & PAYMENT ====================== */}
-      {/* ========================================================================= */}
-      {phase === 3 && (
-        <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-          
-          {!paymentSuccess ? (
-            <div className="grid md:grid-cols-12 gap-8 items-start">
-              
-              {/* Left Column: Traveler Details & Payment Form */}
-              <div className="md:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#123a4a]/15">
-                <span className="text-[11px] font-extrabold uppercase tracking-widest text-amber-700 block mb-1">
-                  Phase 3 • Final Step
-                </span>
-                <h1 className="font-serif text-3xl font-bold text-[#0c0f12] mb-2">
-                  Complete Your Island Booking
-                </h1>
-                <p className="text-xs text-muted-foreground mb-6">
-                  Review your traveler details and confirm your reservation with full voucher generation.
+                <p className="mt-1 text-xs text-[#d8e3e2]/80">
+                  {nights} nights • {adults} adults
+                  {children > 0 ? `, ${children} children` : ""} • {budgetTier}
                 </p>
 
-                <form onSubmit={handleCompletePayment} className="space-y-5">
-                  <div className="space-y-3">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      Lead Traveler Information
-                    </h4>
-                    <div>
-                      <label className="text-[11px] font-semibold text-foreground block mb-1">Full Name</label>
-                      <input
-                        required
-                        type="text"
-                        placeholder="John Doe"
-                        className="w-full p-3 rounded-xl bg-background border border-border text-xs text-foreground outline-none focus:border-amber-500"
-                        value={preferences.user.name}
-                        onChange={(e) => updatePreference('user', { ...preferences.user, name: e.target.value })}
-                      />
-                    </div>
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[11px] font-semibold text-foreground block mb-1">Email Address</label>
-                        <input
-                          required
-                          type="email"
-                          placeholder="john@example.com"
-                          className="w-full p-3 rounded-xl bg-background border border-border text-xs text-foreground outline-none focus:border-amber-500"
-                          value={preferences.user.email}
-                          onChange={(e) => updatePreference('user', { ...preferences.user, email: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-semibold text-foreground block mb-1">Phone Number</label>
-                        <input
-                          required
-                          type="tel"
-                          placeholder="+94 77 000 0000"
-                          className="w-full p-3 rounded-xl bg-background border border-border text-xs text-foreground outline-none focus:border-amber-500"
-                          value={preferences.user.phone}
-                          onChange={(e) => updatePreference('user', { ...preferences.user, phone: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Payment Details Simulation */}
-                  <div className="pt-4 border-t border-border space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-amber-600" /> Secure Payment Gateway
-                      </h4>
-                      <span className="text-[10px] text-muted-foreground">256-Bit SSL Encrypted</span>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-muted/50 border border-border space-y-3">
-                      <div>
-                        <label className="text-[11px] font-semibold text-foreground block mb-1">Card Number (Simulated)</label>
-                        <div className="relative">
-                          <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                          <input
-                            type="text"
-                            defaultValue="4242 •••• •••• 4242"
-                            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-background border border-border text-xs font-medium"
-                          />
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="text-[11px] font-semibold text-foreground block mb-1">Expiry</label>
-                          <input
-                            type="text"
-                            defaultValue="12/28"
-                            className="w-full p-2.5 rounded-xl bg-background border border-border text-xs font-medium"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] font-semibold text-foreground block mb-1">CVC</label>
-                          <input
-                            type="text"
-                            defaultValue="888"
-                            className="w-full p-2.5 rounded-xl bg-background border border-border text-xs font-medium"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={isProcessingPayment}
-                    className="w-full py-4 rounded-xl bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-extrabold text-sm tracking-wide transition-all shadow-xl flex items-center justify-center gap-2 mt-4"
-                  >
-                    {isProcessingPayment ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-[#f6ff52]" />
-                        <span>Authorizing Payment...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="w-4 h-4 text-[#f6ff52]" />
-                        <span>Pay & Confirm Trip (${grandTotal})</span>
-                      </>
-                    )}
-                  </button>
-                  <p className="text-[10px] text-center text-muted-foreground">
-                    Guaranteed confirmation • Instant digital voucher packet • 24/7 on-island concierge assistance
-                  </p>
-                </form>
-              </div>
-
-              {/* Right Column: Invoice & Booking Summary */}
-              <div className="md:col-span-5 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#123a4a]/15 space-y-5">
-                <h3 className="font-serif text-xl font-bold text-foreground pb-3 border-b border-border">
-                  Order Breakdown
-                </h3>
-
-                <div className="space-y-3 text-xs">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="font-bold block text-foreground">
-                        {dailyPlan.length}-Day Island Itinerary Base
+                <div className="mt-5 space-y-2 border-y border-white/10 py-4 text-xs">
+                  {selectedDestinations.map((stop, idx) => (
+                    <div
+                      key={stop}
+                      className="flex items-center justify-between text-[#d8e3e2]"
+                    >
+                      <span>
+                        <strong className="text-[#b6fce1]">
+                          Stop {idx + 1}
+                        </strong>{" "}
+                        {stop}
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {preferences.adults} Adults ({preferences.accommodation} Level)
-                      </span>
-                    </div>
-                    <span className="font-bold text-foreground">${baseTripCost}</span>
-                  </div>
-
-                  {/* Add-ons list */}
-                  {cartItems.map((item) => (
-                    <div key={item.id} className="flex justify-between items-start pt-2 border-t border-border/40">
-                      <div>
-                        <span className="font-semibold block text-foreground truncate max-w-[200px]">
-                          {item.title}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">
-                          Day {item.dayNumber} • {item.category} ({item.date})
-                        </span>
-                      </div>
-                      <span className="font-semibold text-amber-700">${item.price}</span>
+                      <span className="text-[#d8e3e2]/60">Curated stay & tour</span>
                     </div>
                   ))}
-
-                  <div className="pt-4 border-t-2 border-border flex justify-between items-center text-base font-bold">
-                    <span>Total Amount</span>
-                    <span className="font-serif text-2xl text-amber-700">${grandTotal}</span>
-                  </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-amber-50 text-amber-900 border border-amber-200 text-xs space-y-1">
-                  <span className="font-bold block">Included with Your Booking:</span>
-                  <p className="text-[11px] text-amber-800 leading-relaxed">
-                    • Complete day-by-day printable PDF voucher packet<br />
-                    • Dedicated English-speaking support on WhatsApp<br />
-                    • Free cancellation up to 48 hours prior
+                <div className="mt-5">
+                  <p className="text-[11px] text-[#d8e3e2]/70">
+                    Estimated trip budget
+                  </p>
+                  <p className="font-editorial mt-1 text-3xl font-bold text-[#f6ff52]">
+                    {activeTierObj.range}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#d8e3e2]/65">
+                    Estimate only; supplier availability & cancellation terms
+                    checked before payment.
                   </p>
                 </div>
               </div>
-
             </div>
-          ) : (
-            /* PAYMENT CONFIRMATION SCREEN */
-            <div className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-[#123a4a]/15 text-center max-w-2xl mx-auto space-y-6 animate-in zoom-in-95 duration-500">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                <Check className="w-8 h-8 stroke-[3]" />
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* STEP 2: INTERESTS, PACE & IDEAS FOR YOUR TRIP             */}
+        {/* ========================================================= */}
+        {step === 2 && (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="space-y-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8 lg:col-span-7">
+              <div>
+                <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                  Choose what sounds good
+                </label>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {INTEREST_OPTIONS.map((tag) => {
+                    const active = interests.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleInterest(tag)}
+                        className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+                          active
+                            ? "bg-[#b6fce1] text-[#0c0f12] ring-1 ring-[#0c0f12]"
+                            : "border border-[#123a4a]/15 bg-white text-[#123a4a]"
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
-                <span className="text-xs font-bold text-emerald-600 uppercase tracking-widest block mb-1">
-                  Booking Confirmed
-                </span>
-                <h1 className="font-serif text-3xl sm:text-4xl font-bold text-foreground">
-                  Ayubowan! Your Ceylon Trip is Booked.
-                </h1>
-                <p className="text-xs sm:text-sm text-muted-foreground mt-2">
-                  Booking Reference: <span className="font-bold text-foreground">{bookingRefCode}</span>
-                </p>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-muted/60 border border-border text-left text-xs space-y-2">
-                <div className="flex justify-between font-bold text-foreground">
-                  <span>Itinerary Length:</span>
-                  <span>{dailyPlan.length} Days</span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Start Date:</span>
-                  <span>{preferences.startDate}</span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Total Add-ons Reserved:</span>
-                  <span>{cartItems.length} Bookings</span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Total Paid:</span>
-                  <span className="font-bold text-foreground">${grandTotal}</span>
+                <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                  Set your pace
+                </label>
+                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {PACE_OPTIONS.map((p) => {
+                    const active = pace === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setPace(p.id)}
+                        className={`rounded-2xl border p-4 text-left transition ${
+                          active
+                            ? "border-[#0c0f12] bg-[#b6fce1]/35 ring-1 ring-[#0c0f12]"
+                            : "border-[#123a4a]/15 bg-white"
+                        }`}
+                      >
+                        <p className="text-sm font-extrabold text-[#0c0f12]">
+                          {p.label}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#46636c]">{p.sub}</p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+              <div>
+                <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                  Where would you like to spend more?
+                </label>
+                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <span className="text-[11px] font-semibold text-[#46636c]">
+                      Stay
+                    </span>
+                    <select
+                      value={stayTier}
+                      onChange={(e) => setStayTier(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#123a4a]/20 bg-white px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
+                    >
+                      <option>Comfort | 3 star</option>
+                      <option>Upscale | 4 star</option>
+                      <option>Luxury | 5 star</option>
+                    </select>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-semibold text-[#46636c]">
+                      Food
+                    </span>
+                    <select
+                      value={foodTier}
+                      onChange={(e) => setFoodTier(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#123a4a]/20 bg-white px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
+                    >
+                      <option>Comfort | 3 star</option>
+                      <option>Upscale | 4 star</option>
+                      <option>Luxury | 5 star</option>
+                    </select>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-semibold text-[#46636c]">
+                      Activities
+                    </span>
+                    <select
+                      value={activityTier}
+                      onChange={(e) => setActivityTier(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#123a4a]/20 bg-white px-3 py-2.5 text-xs font-bold text-[#0c0f12]"
+                    >
+                      <option>Comfort | 3 star</option>
+                      <option>Upscale | 4 star</option>
+                      <option>Luxury | 5 star</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                  Special requests (dietary, accessibility, celebrations)
+                </label>
+                <textarea
+                  rows={2}
+                  value={specialNotes}
+                  onChange={(e) => setSpecialNotes(e.target.value)}
+                  placeholder="Vegetarian meals, quiet rooms, child seat, anniversary note..."
+                  className="mt-2 w-full rounded-2xl border border-[#46636c]/30 p-3.5 text-xs text-[#0c0f12]"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-2">
                 <button
                   type="button"
-                  onClick={() => alert(`Downloading full travel voucher packet for ${bookingRefCode}...`)}
-                  className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black px-7 py-3.5 rounded-full font-bold text-xs tracking-wider uppercase transition-all shadow-md flex items-center justify-center gap-2"
+                  onClick={() => setStep(1)}
+                  className="text-xs font-bold text-[#46636c] hover:text-[#0c0f12]"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>Download Voucher Packet (PDF)</span>
+                  ← Back to Basics
                 </button>
-                <Link
-                  href="/bookings"
-                  className="px-7 py-3.5 rounded-full border border-border text-xs font-bold hover:bg-muted transition-colors flex items-center justify-center gap-2"
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="rounded-full bg-[#f6ff52] px-7 py-3.5 text-xs font-extrabold text-[#0c0f12] shadow-sm"
                 >
-                  <span>View in My Trips</span>
-                </Link>
+                  Preview outline & route →
+                </button>
               </div>
             </div>
-          )}
 
-        </main>
-      )}
+            {/* Right Dark Card: Ideas for Your Trip */}
+            <div className="lg:col-span-5">
+              <div className="rounded-3xl bg-[#0c0f12] p-6 text-white shadow-lg">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold tracking-widest text-[#b6fce1] uppercase">
+                    Ideas for your trip
+                  </span>
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="text-[#d8e3e2]/70">Add to Day:</span>
+                    <select
+                      value={selectedDay}
+                      onChange={(e) => setSelectedDay(Number(e.target.value))}
+                      className="rounded-lg bg-[#1c242b] px-2 py-1 font-bold text-[#f6ff52]"
+                    >
+                      {Array.from({ length: Math.max(1, plannedNights) }, (_, i) => i + 1).map(
+                        (d) => (
+                          <option key={d} value={d}>
+                            Day {d}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+                </div>
 
-      {/* ========================================================================= */}
-      {/* ===================== CATEGORY BOOKING MODAL ============================ */}
-      {/* ========================================================================= */}
-      {selectedBusinessForBooking && (
-        <CategoryBookingModal
-          business={selectedBusinessForBooking}
-          defaultDate={currentActiveDay.date}
-          defaultDayNumber={currentActiveDay.dayNumber}
-          onClose={() => setSelectedBusinessForBooking(null)}
-          onAddToCart={handleAddCartItem}
-        />
-      )}
+                <h2 className="font-editorial mt-2 text-2xl font-bold text-white">
+                  A few good starting points
+                </h2>
+                <p className="mt-1 text-xs text-[#d8e3e2]/75">
+                  Matched to {selectedDestinations.join(" + ")} and your pace.
+                </p>
 
-      {/* ========================================================================= */}
-      {/* ===================== PDF DOWNLOAD / PAYMENT MODAL ===================== */}
-      {/* ========================================================================= */}
-      {pdfPaymentModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
-          <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl relative">
-            <button
-              onClick={() => setPdfPaymentModalOpen(false)}
-              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
-            >
-              <X className="w-5 h-5" />
-            </button>
+                <div className="mt-4 space-y-2.5">
+                  {catalog.slice(0, 5).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl bg-white p-3.5 text-[#0c0f12]"
+                    >
+                      <div>
+                        <p className="text-xs font-extrabold text-[#0c0f12]">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-[#46636c]">
+                          {item.destination} • ${item.basePriceUsd} /{" "}
+                          {item.pricingUnit}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleAddCatalogItem(item)}
+                        className="shrink-0 rounded-full bg-[#f6ff52] px-4 py-1.5 text-xs font-extrabold text-[#0c0f12] hover:brightness-95"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  ))}
+                </div>
 
-            <div className="text-center mb-6">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto mb-3">
-                <Download className="w-6 h-6" />
+                <p className="mt-4 text-[11px] text-[#d8e3e2]/65">
+                  Recommendations are ideas. Availability and prices are
+                  checked before booking.
+                </p>
               </div>
-              <h3 className="font-serif text-2xl font-bold text-foreground">
-                Download Full PDF Itinerary
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Unlock high-resolution maps, driving times, and vouchers for your entire {dailyPlan.length}-day journey.
-              </p>
             </div>
-
-            <div className="p-4 rounded-2xl bg-muted/60 border border-border flex justify-between items-center mb-6 text-xs">
-              <span className="font-bold text-foreground">Itinerary Packet Fee</span>
-              <span className="font-serif text-xl font-bold text-amber-600">$25.00</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPdfPaymentModalOpen(false);
-                setPdfDownloaded(true);
-                alert("Itinerary PDF successfully unlocked and downloaded!");
-              }}
-              className="w-full py-3.5 rounded-full bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-bold text-xs uppercase tracking-wider transition-colors shadow-md"
-            >
-              Pay $25 & Download Full PDF
-            </button>
-            <p className="text-[10px] text-center text-muted-foreground mt-2">
-              Credited back 100% when you book through LankaTripStudio.
-            </p>
           </div>
-        </div>
-      )}
+        )}
 
-    </div>
+        {/* ========================================================= */}
+        {/* STEP 3: ITINERARY OUTLINE + OPENSTREETMAP + 3 WAYS TO BOOK*/}
+        {/* ========================================================= */}
+        {step === 3 && (
+          <div className="space-y-10">
+            {model === "A" && <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="font-editorial text-2xl font-bold text-[#0c0f12]">Agency route and inquiry</h2>
+              <p className="mt-2 text-xs text-[#46636c]">Every stop needs at least 3 nights. Priority 3 is most important to you.</p>
+              <button type="button" disabled={saving || !draft} onClick={handleOptimizeRoute}
+                className="mt-4 rounded-full bg-[#f6ff52] px-5 py-3 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50">{saving ? "Working..." : "Optimize route with Haversine distance"}</button>
+              {route && <>
+                <p className="mt-4 text-sm font-bold text-[#123a4a]">{route.destinationsCsv} · {route.totalDistanceKm.toFixed(1)} km between stops</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">{route.days.map((day) =>
+                  <p key={day.dayNumber} className="rounded-xl bg-[#d8e3e2]/40 p-3 text-xs text-[#123a4a]">{day.summary}</p>)}</div>
+                <div className="mt-5"><SriLankaRouteMap destinationsCsv={route.destinationsCsv} showRoute heightClass="h-[360px]" /></div>
+                <label className="mt-5 flex items-center gap-2 text-sm font-semibold text-[#123a4a]">
+                  <input type="checkbox" checked={hotelHelp} onChange={(e) => setHotelHelp(e.target.checked)} />
+                  Get help from the travel agency to check hotels
+                </label>
+                <p className="mt-2 text-xs text-[#46636c]">You can add a hotel from the day cards below, or ask the agency to check options.</p>
+                <button type="button" disabled={saving || inquirySubmitted} onClick={handleSubmitInquiry}
+                  className="mt-4 rounded-full bg-[#0c0f12] px-5 py-3 text-xs font-extrabold text-[#f6ff52] disabled:opacity-50">
+                  {inquirySubmitted ? "Inquiry submitted" : "Submit route inquiry to agency and operations"}
+                </button>
+              </>}
+            </section>}
+            {model === "B" && <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="font-editorial text-2xl font-bold text-[#0c0f12]">Recommended hotels by star tier</h2>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">{([3, 5] as const).map((stars) => <div key={stars} className="rounded-2xl border border-[#123a4a]/15 bg-[#d8e3e2]/30 p-4">
+                <h3 className="text-base font-extrabold text-[#0c0f12]">{stars}-Star Hotels</h3>
+                <div className="mt-3 space-y-2">{catalog.filter((item) => item.category === "Stay" && item.starRating === stars && selectedDestinations.includes(item.destination)).map((hotel) =>
+                  <div key={hotel.id} className="rounded-xl bg-white p-3"><p className="text-xs font-bold">{hotel.title}</p><p className="text-xs text-[#46636c]">{hotel.destination} · ${hotel.basePriceUsd} / {hotel.pricingUnit}</p>
+                    <button type="button" disabled={saving} onClick={() => handleAddCatalogItem(hotel, 1)} className="mt-2 rounded-full bg-[#f6ff52] px-3 py-2 text-xs font-extrabold disabled:opacity-50">Save to Cart</button></div>)}
+                  {!catalog.some((item) => item.category === "Stay" && item.starRating === stars && selectedDestinations.includes(item.destination)) && <p className="text-xs text-[#46636c]">No {stars}-star hotel listed for these destinations yet.</p>}
+                </div>
+              </div>)}</div>
+            </section>}
+            {(model === "B" || route) && <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-extrabold tracking-widest text-[#123a4a] uppercase">{model === "A" ? "Agency guided route" : "Model B · Complete travel itinerary"}</p>
+                  <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Your day-by-day route</h2>
+                  <p className="mt-2 text-xs text-[#46636c]">Choose bookable stays, meals, experiences and transport for each destination. Prices and availability are checked in the basket.</p>
+                </div>
+                <Link href="/plan/summary" className="rounded-full border border-[#123a4a]/20 px-5 py-2.5 text-xs font-extrabold text-[#0c0f12]">View saved trip summary →</Link>
+              </div>
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                {itineraryDays.map(({ day, destination, stay, meal, activity, transport }) => (
+                  <article key={day} className="rounded-2xl border border-[#123a4a]/15 bg-[#d8e3e2]/30 p-5">
+                    <h3 className="font-editorial text-xl font-bold text-[#0c0f12]">Day {day} · {destination}</h3>
+                    <p className="mt-1 text-xs text-[#46636c]">Destination day {day} of {plannedNights}</p>
+                    {model === "A" && route?.days[day - 1] && <p className="mt-2 text-xs font-semibold text-[#123a4a]">Suggested: {route.days[day - 1].activities.join(", ")}</p>}
+                    <div className="mt-4 space-y-3">
+                      {([ ["Stay", stay], ["Meal", meal], ["Activity", activity], ["Transport", transport] ] as const).map(([label, listing]) => (
+                        <div key={label} className="rounded-xl bg-white p-3">
+                          <p className="text-[10px] font-extrabold tracking-wider text-[#123a4a] uppercase">{label}</p>
+                          {listing ? <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                            <div><p className="text-xs font-bold text-[#0c0f12]">{listing.title}</p><p className="text-[11px] text-[#46636c]">{listing.destination} · ${listing.basePriceUsd} / {listing.pricingUnit}</p></div>
+                            <button type="button" disabled={saving} onClick={() => handleAddCatalogItem(listing, day)} className="rounded-full bg-[#f6ff52] px-3 py-2 text-[11px] font-extrabold text-[#0c0f12] disabled:opacity-50">Add to Trip Basket / Book Location</button>
+                          </div> : <p className="mt-1 text-xs text-[#46636c]">No bookable {label.toLowerCase()} listed in {destination} yet.</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>}
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+              {/* Left: Itinerary / OpenStreetMap Toggle Card */}
+              <div className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8 lg:col-span-8">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#123a4a]/10 pb-5">
+                  <div>
+                    <span className="text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
+                      Your Trip Draft
+                    </span>
+                    <h2 className="font-editorial mt-1 text-2xl font-bold text-[#0c0f12]">
+                      {draft?.destinationsCsv ?? destinationsCsv} |{" "}
+                      {draft?.nights ?? nights} nights
+                    </h2>
+                    <p className="mt-1 text-xs text-[#46636c]">
+                      {draft?.adults ?? adults} adults • {budgetTier} stay •{" "}
+                      {pace} pace
+                    </p>
+                  </div>
+
+                  {/* Itinerary vs OpenStreetMap Toggle */}
+                  <div className="flex items-center gap-2 rounded-full bg-[#d8e3e2]/60 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("itinerary")}
+                      className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition ${
+                        viewMode === "itinerary"
+                          ? "bg-[#0c0f12] text-[#f6ff52]"
+                          : "text-[#123a4a]"
+                      }`}
+                    >
+                      Itinerary
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("map")}
+                      className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition ${
+                        viewMode === "map"
+                          ? "bg-[#0c0f12] text-[#f6ff52]"
+                          : "text-[#123a4a]"
+                      }`}
+                    >
+                      Map view (OSM)
+                    </button>
+                  </div>
+                </div>
+
+                {/* VIEW A: DAY-BY-DAY ITINERARY */}
+                {viewMode === "itinerary" && (
+                  <div className="mt-6 space-y-3">
+                    {!draft || draft.items.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-[#123a4a]/25 p-8 text-center">
+                        <p className="text-sm font-bold text-[#0c0f12]">
+                          No experiences added to your itinerary yet
+                        </p>
+                        <p className="mt-1 text-xs text-[#46636c]">
+                          Pick stays, scenic train seats, or safaris from the
+                          Sri Lanka catalog.
+                        </p>
+                        <Link
+                          href="/explore"
+                          className="mt-4 inline-block rounded-full bg-[#0c0f12] px-5 py-2.5 text-xs font-bold text-[#f6ff52]"
+                        >
+                          Explore stays & experiences →
+                        </Link>
+                      </div>
+                    ) : (
+                      draft.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#123a4a]/10 p-4"
+                        >
+                          <div className="flex items-start gap-3.5">
+                            <span className="rounded-full bg-[#f6ff52] px-3 py-1 text-[11px] font-extrabold text-[#0c0f12]">
+                              DAY {item.dayNumber}
+                            </span>
+                            <div>
+                              <h3 className="text-sm font-bold text-[#0c0f12]">
+                                {item.title}
+                              </h3>
+                              <p className="text-xs text-[#46636c]">
+                                {item.destination} • {item.serviceDate} • Qty{" "}
+                                {item.quantity}
+                              </p>
+                              <p className="mt-1 text-[11px] text-[#123a4a]/75">
+                                {item.policySnapshot}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <StatusBadge status={item.supplierStatus} />
+                            <span className="text-sm font-extrabold text-[#0c0f12]">
+                              ${item.lineTotalUsd.toFixed(2)}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => handleRemoveItem(item.id)}
+                              className="text-xs font-semibold text-red-700 hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+
+                    <div className="pt-3">
+                      <Link
+                        href="/explore"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#123a4a]/20 px-4 py-2 text-xs font-bold text-[#0c0f12] hover:bg-[#d8e3e2]/40"
+                      >
+                        + Add a stay, meal, activity or transfer
+                      </Link>
+                    </div>
+                  </div>
+                )}
+
+                {/* VIEW B: ROUTE OVERVIEW · SRI LANKA OPENSTREETMAP */}
+                {viewMode === "map" && (
+                  <div className="mt-6">
+                    <div className="mb-3 flex items-center justify-between">
+                      <p className="text-xs font-bold text-[#0c0f12]">
+                        Route overview • Sri Lanka Tourism OpenStreetMap
+                      </p>
+                      <span className="rounded-full bg-[#b6fce1] px-3 py-0.5 text-[11px] font-extrabold text-[#0c0f12]">
+                        {selectedDestinations.length} stops
+                      </span>
+                    </div>
+                    <SriLankaRouteMap
+                      destinationsCsv={route?.destinationsCsv ?? draft?.destinationsCsv ?? destinationsCsv}
+                      showRoute={model === "A" ? Boolean(route) : true}
+                      selectedHotels={draft?.items.filter((item) => item.category === "Stay").map((item) => ({ name: item.title, destination: item.destination }))}
+                      vehicle={selectedTransport ? {
+                        type: selectedTransport.vehicleType || selectedTransport.title,
+                        capacity: selectedTransport.vehicleCapacity ?? draft?.adults ?? 1,
+                        driverName: selectedTransport.driverName || "Awaiting supplier assignment",
+                        status: selectedTransport.driverStatus || "Pending assignment",
+                      } : undefined}
+                      heightClass="h-[380px]"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Sticky Dark Trip Summary */}
+              <div className="lg:col-span-4">
+                <div className="sticky top-20 rounded-3xl bg-[#0c0f12] p-6 text-white shadow-lg">
+                  <span className="text-[11px] font-bold tracking-widest text-[#b6fce1] uppercase">
+                    Trip Summary
+                  </span>
+                  <h3 className="font-editorial mt-2 text-2xl font-bold text-white">
+                    A clear estimate
+                  </h3>
+                  <p className="mt-1 text-xs text-[#d8e3e2]/75">
+                    {draft?.destinationsCsv ?? destinationsCsv} •{" "}
+                    {draft?.adults ?? adults} travellers
+                  </p>
+
+                  <div className="mt-5 border-y border-white/10 py-4">
+                    <p className="text-xs text-[#d8e3e2]/70">
+                      Selected items estimate
+                    </p>
+                    <p className="font-editorial mt-1 text-4xl font-bold text-[#f6ff52]">
+                      ${(draft?.estimatedTotalUsd ?? 0).toFixed(2)}
+                    </p>
+                    <p className="mt-2 text-[11px] text-[#d8e3e2]/65">
+                      Estimate only. Supplier availability, taxes, fees and item
+                      cancellation rules are reviewed before payment.
+                    </p>
+                  </div>
+
+                  <div className="mt-5 space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => router.push("/basket")}
+                      className="w-full rounded-full bg-[#f6ff52] py-3.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95"
+                    >
+                      Review trip total & checkout →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="w-full rounded-full border border-white/20 py-3 text-xs font-bold text-white hover:bg-white/10"
+                    >
+                      Edit interests & add items
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ========================================================= */}
+            <section className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="font-editorial text-3xl font-bold text-[#0c0f12]">Choose how to continue</h2>
+              <div className="mt-5 grid gap-4 md:grid-cols-2">
+                <div className={`rounded-2xl border p-6 ${model === "A" ? "border-[#0c0f12] bg-[#b6fce1]/30" : "border-[#123a4a]/15"}`}>
+                  <h3 className="font-editorial text-xl font-bold">Model A · Sri Lankan Travel Agency</h3>
+                  <p className="mt-2 text-xs text-[#123a4a]">Plan with a verified agency using your interests and route.</p>
+                  <Link href="/agencies" className="mt-5 inline-block rounded-full bg-[#0c0f12] px-5 py-2.5 text-xs font-extrabold text-[#f6ff52]">Choose an agency →</Link>
+                </div>
+                <div className={`rounded-2xl border p-6 ${model === "B" ? "border-[#0c0f12] bg-[#b6fce1]/30" : "border-[#123a4a]/15"}`}>
+                  <h3 className="font-editorial text-xl font-bold">Model B · Lanka Trip Studio</h3>
+                  <p className="mt-2 text-xs text-[#123a4a]">Book each stop from your complete day-by-day route.</p>
+                  <button type="button" onClick={() => router.push("/basket")} className="mt-5 rounded-full bg-[#f6ff52] px-5 py-2.5 text-xs font-extrabold text-[#0c0f12]">Review Trip Basket →</button>
+                </div>
+              </div>
+              <p className="mt-5 text-xs text-[#46636c]">Only need one hotel, restaurant or venue? <Link href="/explore?model=C" className="font-bold underline">Book a location directly</Link>.</p>
+            </section>
+          </div>
+        )}
+      </div>
+    </main>
   );
 }
 
-export default function TripStudioPlanningPipeline() {
+export default function TripPlannerPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#d8e3e2] p-12 text-center text-sm font-bold text-[#0c0f12]">Loading Trip Studio Planner...</div>}>
-      <TripStudioPlanningPipelineContent />
+    <Suspense
+      fallback={
+        <main className="mx-auto max-w-7xl px-4 py-12">
+          <p className="text-sm text-[#46636c]">Loading Trip Planner...</p>
+        </main>
+      }
+    >
+      <TripPlannerContent />
     </Suspense>
   );
 }

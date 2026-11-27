@@ -63,6 +63,8 @@ dist/
 
 # IDE
 .vscode/
+!/.vscode/
+!/.vscode/settings.json
 
 # Operating system
 .DS_Store

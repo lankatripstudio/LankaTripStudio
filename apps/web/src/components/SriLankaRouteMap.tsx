@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 export interface RouteMarker {
@@ -55,7 +56,7 @@ export function SriLankaRouteMap({
   vehicle,
 }: SriLankaRouteMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<any>(null);
+  const mapInstanceRef = useRef<LeafletMap | null>(null);
 
   useEffect(() => {
     let isCancelled = false;
@@ -116,7 +117,7 @@ export function SriLankaRouteMap({
               day: idx + 1,
             };
           })
-          .filter(Boolean) as any[];
+          .filter((stop): stop is NonNullable<typeof stop> => stop !== null);
       }
 
       if (resolvedStops.length > 0) {
@@ -203,9 +204,10 @@ export function SriLankaRouteMap({
         mapInstanceRef.current = null;
       }
     };
-  }, [destinations, stops, activeDay]);
+  }, [destinations, destinationsCsv, stops, activeDay, onSelectCity]);
 
   return (
+    <div>
     <div
       className={`relative w-full rounded-2xl overflow-hidden border border-border/40 shadow-sm bg-muted ${heightClass || ""} ${className}`}
       style={{ height: heightClass ? undefined : height }}
@@ -215,6 +217,23 @@ export function SriLankaRouteMap({
         <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
         <span>OpenStreetMap • Ceylon Route</span>
       </div>
+    </div>
+    {showRoute && (
+      <div className="mt-3 grid gap-3 text-xs text-[#123a4a] sm:grid-cols-2">
+        <div className="rounded-xl bg-white p-3">
+          <p className="font-extrabold">Route stops</p>
+          <p className="mt-1">{(destinations.length ? destinations : destinationsCsv.split(",").map((city) => city.trim()).filter(Boolean)).join(" → ") || "No destinations selected"}</p>
+        </div>
+        <div className="rounded-xl bg-white p-3">
+          <p className="font-extrabold">Selected hotels</p>
+          <p className="mt-1">{selectedHotels.length ? selectedHotels.map((hotel) => `${hotel.name} (${hotel.destination})`).join(", ") : "No hotel selected yet"}</p>
+        </div>
+        {vehicle && <div className="rounded-xl bg-white p-3 sm:col-span-2">
+          <p className="font-extrabold">Vehicle and driver</p>
+          <p className="mt-1">{vehicle.type} · Capacity {vehicle.capacity} · Driver {vehicle.driverName} · {vehicle.status}</p>
+        </div>}
+      </div>
+    )}
     </div>
   );
 }

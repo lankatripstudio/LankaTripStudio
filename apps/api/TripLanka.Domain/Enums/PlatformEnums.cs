@@ -46,7 +46,8 @@ public enum PaymentStatus
     RefundPending,
     PartiallyRefunded,
     Refunded,
-    Disputed
+    Disputed,
+    PartiallyPaid
 }
 
 public enum ListingCategory

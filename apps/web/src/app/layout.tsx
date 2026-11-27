@@ -1,37 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-export const metadata: Metadata = {
-  title: "Lanka Trip Studio | Plan Your Sri Lanka Trip",
-  description:
-    "Stays, food, adventures, shows and transport in one plan. From first idea to voucher.",
-};
-
-<<<<<<< Updated upstream
-export default function RootLayout({ children }: LayoutProps<"/">) {
-  return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col bg-[#d8e3e2] text-[#123A4A]">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-=======
-
 import { Suspense } from "react";
+
+const editorialSerif = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-editorial",
+  weight: ["600", "700"],
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  weight: ["400", "500", "600", "700", "800"],
+});
+
+
 
 export default function RootLayout({
   children,
@@ -49,8 +35,16 @@ export default function RootLayout({
           </Suspense>
           {children}
         </AuthProvider>
->>>>>>> Stashed changes
       </body>
     </html>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Lanka Trip Studio — Curated Sri Lanka",
+  description: "Stays, food, adventures, shows and transport in one plan.",
+  icons: {
+    icon: "/images/logo.jpeg",
+    apple: "/images/logo.jpeg",
+  },
+};
