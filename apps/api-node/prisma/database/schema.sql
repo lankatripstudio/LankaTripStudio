@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 7XzP2v4RPhKlKtdDXMBnD1bgSH5ha5So7yqs7VdpUno0Q9wCbEmVMmvjQNQZ5EU
+\restrict PK0Mzaf9y8jo6SrPr0XDs1vVCsUB2fbAbFmdt4dFDedNugePkj0Atp4ScqYReei
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -523,7 +523,10 @@ CREATE TABLE public."TripDrafts" (
     "AgencyHotelCheckAssistanceRequested" boolean DEFAULT false NOT NULL,
     "AgencyInquirySubmittedAtUtc" timestamp with time zone,
     "ArrivalColomboActivitiesJson" text DEFAULT '[]'::text NOT NULL,
-    "ArrivalDayPreference" text DEFAULT 'decide_later'::text NOT NULL
+    "ArrivalDayPreference" text DEFAULT 'decide_later'::text NOT NULL,
+    "DepartureActivitiesJson" text DEFAULT '[]'::text NOT NULL,
+    "DepartureDayPreference" text DEFAULT 'decide_later'::text NOT NULL,
+    "DepartureTime" text
 );
 
 
@@ -572,7 +575,10 @@ CREATE TABLE public.booking_inquiries (
     status text DEFAULT 'PENDING'::text NOT NULL,
     "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     "arrivalColomboActivitiesJson" text DEFAULT '[]'::text,
-    "arrivalDayPreference" text DEFAULT 'decide_later'::text
+    "arrivalDayPreference" text DEFAULT 'decide_later'::text,
+    "departureActivitiesJson" text DEFAULT '[]'::text,
+    "departureDayPreference" text DEFAULT 'decide_later'::text,
+    "departureTime" text
 );
 
 
@@ -1123,4 +1129,4 @@ ALTER TABLE ONLY public."Vouchers"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 7XzP2v4RPhKlKtdDXMBnD1bgSH5ha5So7yqs7VdpUno0Q9wCbEmVMmvjQNQZ5EU
+\unrestrict PK0Mzaf9y8jo6SrPr0XDs1vVCsUB2fbAbFmdt4dFDedNugePkj0Atp4ScqYReei

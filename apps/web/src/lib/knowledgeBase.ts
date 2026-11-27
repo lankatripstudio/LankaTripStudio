@@ -7,6 +7,8 @@ import {
   CategoryType
 } from '@/types/travel';
 import { arrivalDayNote, arrivalDayTitle } from '@/lib/arrivalDay';
+import { assessRoute, maxDestinations } from '@/lib/routeFeasibility';
+import { departureDayNote, departureDayTitle } from '@/lib/departureDay';
 
 export const INTEREST_OPTIONS = [
   {
@@ -1021,21 +1023,7 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       .map(name => CITIES_DATABASE.find(c => c.name.toLowerCase() === name.toLowerCase()))
       .filter((c): c is CityData => Boolean(c));
 
-    // If user selected only 1 or 2 cities, automatically augment with connecting cities
-    if (matched.length <= 2) {
-      const existingNames = new Set(matched.map(c => c.name));
-      const logicalAdditions = ['Colombo', 'Kandy', 'Sigiriya', 'Ella', 'Galle'].filter(name => !existingNames.has(name));
-      
-      const augmented = [...matched];
-      for (const name of logicalAdditions) {
-        if (augmented.length >= Math.min(5, Math.ceil(daysCount / 2))) break;
-        const toAdd = CITIES_DATABASE.find(c => c.name === name);
-        if (toAdd) augmented.push(toAdd);
-      }
-      selectedCities = orderCitiesGeographically(augmented);
-    } else {
-      selectedCities = orderCitiesGeographically(matched);
-    }
+    selectedCities = matched;
   } else {
     // Experience Mode: Pick cities matching user's selected interests
     const userInterests = preferences.interests.length > 0 ? preferences.interests : ['Cultural & Heritage', 'Nature & Scenery'];
@@ -1051,14 +1039,14 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     });
 
     scoredCities.sort((a, b) => b.score - a.score);
-    const topCities = scoredCities.slice(0, Math.min(5, Math.ceil(daysCount / 2))).map(s => s.city);
+    const topCities = scoredCities.slice(0, Math.min(maxDestinations(daysCount) + 1, Math.ceil(daysCount / 2))).map(s => s.city);
     
     // Ensure Colombo is present as arrival hub if not already
     if (!topCities.some(c => c.name === 'Colombo')) {
       const colombo = CITIES_DATABASE.find(c => c.name === 'Colombo');
       if (colombo) topCities.unshift(colombo);
     }
-    selectedCities = orderCitiesGeographically(topCities);
+    selectedCities = topCities;
   }
 
   if (selectedCities.length === 0) {
@@ -1072,6 +1060,20 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
   }
   const colombo = CITIES_DATABASE.find((city) => city.name === 'Colombo');
   if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
+  const toRouteCity = (city: CityData) => ({ id: city.id, name: city.name, lat: city.lat, lng: city.lng });
+  if (preferences.planningType === 'destination') {
+    const assessment = assessRoute(selectedCities.map(toRouteCity), daysCount);
+    if (assessment.errors.length) throw new Error(assessment.errors.join(' '));
+  } else {
+    const practical: CityData[] = colombo ? [colombo] : [];
+    for (const city of selectedCities.filter((item) => item.id !== colombo?.id)) {
+      if (assessRoute([...practical, city].map(toRouteCity), daysCount).errors.length === 0) practical.push(city);
+    }
+    selectedCities = practical;
+  }
+  const orderedRoute = assessRoute(selectedCities.map(toRouteCity), daysCount);
+  selectedCities = orderedRoute.ordered.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.id))
+    .filter((city): city is CityData => Boolean(city));
 
   // 2. Distribute Days across Selected Cities
   const result: ItineraryDayPlan[] = [];
@@ -1121,6 +1123,19 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     });
   }
 
+  const finalDay = result.at(-1);
+  if (finalDay) {
+    if (result.length === 1) {
+      finalDay.description += ` ${departureDayNote(preferences)}`;
+      finalDay.places = [];
+      finalDay.suggestedActivities = preferences.departureDayPreference === 'visit' ? preferences.departureActivities : [];
+    } else {
+      finalDay.title = departureDayTitle(preferences);
+      finalDay.description = departureDayNote(preferences);
+      finalDay.places = [];
+      finalDay.suggestedActivities = preferences.departureDayPreference === 'visit' ? preferences.departureActivities : [];
+    }
+  }
   return result;
 }
 

@@ -1,6 +1,8 @@
 import { money, roundMoney } from "../lib/core";
 import type { Prisma } from "../generated/prisma/client";
 import { arrivalDaySummary, type ArrivalDayChoice } from "./arrivalDay";
+import { assessRoute } from "../utils/routeFeasibility";
+import { departureDaySummary, type DepartureDayChoice, DEFAULT_DEPARTURE_DAY } from "./departureDay";
 
 type Stop = Prisma.TripDestinationsGetPayload<{ include: { Cities: { include: { CityActivities: true } } } }>;
 type City = Prisma.CitiesGetPayload<{ include: { CityActivities: true } }>;
@@ -18,29 +20,22 @@ export function interestMatch(city: City, interests: string[]): number {
 }
 export function orderRoute(stops: Stop[], interests: string[]): Stop[] {
   if (!stops.length) return [];
-  const remaining = [...stops];
-  remaining.sort((a, b) => interestMatch(b.Cities, interests) - interestMatch(a.Cities, interests)
-    || b.StayPriority - a.StayPriority || a.Cities.Name.localeCompare(b.Cities.Name));
-  const arrivalIndex = remaining.findIndex((stop) => stop.Cities.Name.toLowerCase() === "colombo");
-  const ordered = [arrivalIndex >= 0 ? remaining.splice(arrivalIndex, 1)[0] : remaining.shift()!];
-  while (remaining.length) {
-    const current = ordered.at(-1)!;
-    remaining.sort((a, b) => haversineKm(current.Cities, a.Cities) - haversineKm(current.Cities, b.Cities)
-      || interestMatch(b.Cities, interests) - interestMatch(a.Cities, interests)
-      || b.StayPriority - a.StayPriority || a.Cities.Name.localeCompare(b.Cities.Name));
-    ordered.push(remaining.shift()!);
-  }
+  void interests;
+  const assessment = assessRoute(stops.map((stop) => ({ id: stop.CityId, name: stop.Cities.Name,
+    lat: stop.Cities.Latitude, lng: stop.Cities.Longitude })), stops.reduce((sum, stop) => sum + stop.StayNights, 0) + 1);
+  const ordered = [
+    ...stops.filter((stop) => stop.Cities.Name.toLowerCase() === "colombo"),
+    ...assessment.ordered.slice(1).map((city) => stops.find((stop) => stop.CityId === city.id)!),
+  ];
   return ordered.map((stop, index) => ({ ...stop, SortOrder: index + 1 }));
 }
 export function routeResponse(tripDraftId: string, stops: Stop[], interests: string[], arrivalDay: ArrivalDayChoice = {
   arrivalDayPreference: "decide_later", arrivalColomboActivities: [],
-}) {
+}, departureDay: DepartureDayChoice = DEFAULT_DEPARTURE_DAY) {
   const ordered = [...stops].sort((a, b) => a.SortOrder - b.SortOrder);
-  let distance = 0;
-  if (ordered.length && ordered[0].Cities.Name.toLowerCase() !== "colombo") {
-    distance += haversineKm({ Latitude: 6.9271, Longitude: 79.8612 }, ordered[0].Cities);
-  }
-  for (let i = 1; i < ordered.length; i++) distance += haversineKm(ordered[i - 1].Cities, ordered[i].Cities);
+  const feasibility = assessRoute(ordered.map((stop) => ({ id: stop.CityId, name: stop.Cities.Name,
+    lat: stop.Cities.Latitude, lng: stop.Cities.Longitude })), ordered.reduce((sum, stop) => sum + stop.StayNights, 0) + 1);
+  const distance = feasibility.legs.reduce((sum, leg) => sum + leg.directKm, 0);
   const days: { dayNumber: number; city: string; activities: string[]; summary: string }[] = [{
     dayNumber: 1, city: "Colombo", activities: arrivalDay.arrivalDayPreference === "visit" ? arrivalDay.arrivalColomboActivities : [],
     summary: arrivalDaySummary(arrivalDay),
@@ -56,10 +51,18 @@ export function routeResponse(tripDraftId: string, stops: Stop[], interests: str
       days.push({ dayNumber, city: stop.Cities.Name, activities: [activity], summary: `Day ${dayNumber}: ${stop.Cities.Name} — ${activity}` });
     }
   }
+  if (days.length > 1) {
+    const last = days[days.length - 1];
+    last.activities = departureDay.departureDayPreference === "visit" ? departureDay.departureActivities : [];
+    last.summary = `Day ${last.dayNumber}: ${departureDaySummary(departureDay)}`;
+  }
   return { tripDraftId, arrivalDayPreference: arrivalDay.arrivalDayPreference,
     arrivalColomboActivities: arrivalDay.arrivalColomboActivities,
+    ...departureDay,
     destinationsCsv: ["Colombo", ...ordered.map((stop) => stop.Cities.Name).filter((name) => name !== "Colombo")].join(", "),
     totalDistanceKm: Math.round(distance * 10) / 10,
+    estimatedRoadKm: feasibility.legs.reduce((sum, leg) => sum + leg.roadKm, 0),
+    estimatedDriveHours: feasibility.totalDriveHours, driveLegs: feasibility.legs, routeWarnings: feasibility.warnings,
     stops: ordered.map((stop) => ({ cityId: stop.CityId, city: stop.Cities.Name, latitude: stop.Cities.Latitude,
       longitude: stop.Cities.Longitude, stayNights: stop.StayNights, stayPriority: stop.StayPriority, sortOrder: stop.SortOrder })), days };
 }

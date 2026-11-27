@@ -338,6 +338,9 @@ model TripDrafts {
   InterestsJson                       String
   ArrivalDayPreference                String             @default("decide_later")
   ArrivalColomboActivitiesJson        String             @default("[]")
+  DepartureDayPreference              String             @default("decide_later")
+  DepartureTime                       String?
+  DepartureActivitiesJson             String             @default("[]")
   SpecialRequests                     String?
   SelectedPath                        Int
   Status                              Int
@@ -406,6 +409,9 @@ model BookingInquiry {
   notes            String?
   arrivalDayPreference String?          @default("decide_later")
   arrivalColomboActivitiesJson String? @default("[]")
+  departureDayPreference String? @default("decide_later")
+  departureTime String?
+  departureActivitiesJson String? @default("[]")
   status           String           @default("PENDING")
   createdAt        DateTime         @default(now()) @db.Timestamptz(6)
 

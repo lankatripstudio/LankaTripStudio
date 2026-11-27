@@ -473,6 +473,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "destinationsCsv": {
+                    "example": "any"
+                  },
+                  "nights": {
+                    "example": "any"
+                  },
                   "leadFullName": {
                     "example": "any"
                   },
@@ -485,13 +491,7 @@
                   "leadCountry": {
                     "example": "any"
                   },
-                  "destinationsCsv": {
-                    "example": "any"
-                  },
                   "startDate": {
-                    "example": "any"
-                  },
-                  "nights": {
                     "example": "any"
                   },
                   "datesFlexible": {
@@ -573,10 +573,25 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "destinationsCsv": {
+                    "example": "any"
+                  },
+                  "nights": {
+                    "example": "any"
+                  },
                   "arrivalDayPreference": {
                     "example": "any"
                   },
                   "arrivalColomboActivities": {
+                    "example": "any"
+                  },
+                  "departureDayPreference": {
+                    "example": "any"
+                  },
+                  "departureTime": {
+                    "example": "any"
+                  },
+                  "departureActivities": {
                     "example": "any"
                   },
                   "leadFullName": {
@@ -591,13 +606,7 @@
                   "leadCountry": {
                     "example": "any"
                   },
-                  "destinationsCsv": {
-                    "example": "any"
-                  },
                   "startDate": {
-                    "example": "any"
-                  },
-                  "nights": {
                     "example": "any"
                   },
                   "datesFlexible": {
@@ -722,6 +731,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "destinationsCsv": {
+                    "example": "any"
+                  },
+                  "nights": {
+                    "example": "any"
+                  },
                   "leadFullName": {
                     "example": "any"
                   },
@@ -734,13 +749,7 @@
                   "leadCountry": {
                     "example": "any"
                   },
-                  "destinationsCsv": {
-                    "example": "any"
-                  },
                   "startDate": {
-                    "example": "any"
-                  },
-                  "nights": {
                     "example": "any"
                   },
                   "datesFlexible": {
@@ -822,10 +831,25 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "destinationsCsv": {
+                    "example": "any"
+                  },
+                  "nights": {
+                    "example": "any"
+                  },
                   "arrivalDayPreference": {
                     "example": "any"
                   },
                   "arrivalColomboActivities": {
+                    "example": "any"
+                  },
+                  "departureDayPreference": {
+                    "example": "any"
+                  },
+                  "departureTime": {
+                    "example": "any"
+                  },
+                  "departureActivities": {
                     "example": "any"
                   },
                   "leadFullName": {
@@ -840,13 +864,7 @@
                   "leadCountry": {
                     "example": "any"
                   },
-                  "destinationsCsv": {
-                    "example": "any"
-                  },
                   "startDate": {
-                    "example": "any"
-                  },
-                  "nights": {
                     "example": "any"
                   },
                   "datesFlexible": {

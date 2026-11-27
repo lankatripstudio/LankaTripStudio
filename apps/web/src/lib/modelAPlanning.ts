@@ -1,6 +1,8 @@
 import { CITIES_DATABASE } from "@/lib/knowledgeBase";
 import type { CityData, CityPlace } from "@/types/travel";
 import { arrivalDayNote, arrivalDayTitle, type ArrivalDayChoice, DEFAULT_ARRIVAL_DAY } from "@/lib/arrivalDay";
+import { assessRoute, maxDestinations } from "@/lib/routeFeasibility";
+import { departureDayNote, departureDayTitle, type DepartureDayChoice, DEFAULT_DEPARTURE_DAY } from "@/lib/departureDay";
 
 export interface ModelAStop {
   cityId: string;
@@ -69,11 +71,16 @@ export function suggestedActivityIds(stops: ModelAStop[], interests: string[]): 
 }
 
 export function suggestedStops(interests: string[], durationDays: number): ModelAStop[] {
-  const count = Math.min(5, Math.floor((durationDays - 1) / 2), durationDays >= 10 ? 4 : 3);
+  const count = Math.min(maxDestinations(durationDays) + 1, Math.floor((durationDays - 1) / 2), durationDays >= 10 ? 4 : 3);
   const ranked = matchedCities(interests);
-  const selected = ranked.slice(0, count);
   const colombo = CITIES_DATABASE.find((city) => city.name === "Colombo");
-  if (colombo && !selected.some((city) => city.id === colombo.id)) selected[count - 1] = colombo;
+  const selected = colombo ? [colombo] : [];
+  for (const city of ranked.filter((item) => item.id !== colombo?.id)) {
+    if (selected.length >= count) break;
+    const trial = [...selected, city];
+    const check = assessRoute(trial.map((item) => ({ id: item.id, name: item.name, lat: item.lat, lng: item.lng })), durationDays);
+    if (!check.errors.length) selected.push(city);
+  }
   return balanceNights(selected.map((city, index) => ({ cityId: city.id, stayNights: 2,
     priority: (index === 0 ? 3 : 2) as 2 | 3 })), durationDays);
 }
@@ -92,31 +99,18 @@ export function balanceNights(stops: ModelAStop[], durationDays: number): ModelA
 
 export function shortestRoute(stops: ModelAStop[]): { stops: ModelAStop[]; distanceKm: number } {
   if (!stops.length) return { stops: [], distanceKm: 0 };
-  const cityById = new Map(CITIES_DATABASE.map((city) => [city.id, city]));
-  const anchor = stops.find((stop) => cityById.get(stop.cityId)?.name === "Colombo");
-  let best: ModelAStop[] = [];
-  let bestDistance = Infinity;
-  let bestPriority = Infinity;
-
-  function explore(prefix: ModelAStop[], remaining: ModelAStop[]) {
-    if (!remaining.length) {
-      const distance = prefix.slice(1).reduce((sum, stop, index) =>
-        sum + haversineKm(cityById.get(prefix[index].cityId)!, cityById.get(stop.cityId)!), 0);
-      const priority = prefix.reduce((sum, stop, index) => sum + index * stop.priority, 0);
-      if (distance < bestDistance - 0.001 || (Math.abs(distance - bestDistance) < 0.001 && priority < bestPriority)) {
-        best = prefix;
-        bestDistance = distance;
-        bestPriority = priority;
-      }
-      return;
-    }
-    for (const stop of remaining) explore([...prefix, stop], remaining.filter((item) => item.cityId !== stop.cityId));
-  }
-  explore(anchor ? [anchor] : [], anchor ? stops.filter((stop) => stop.cityId !== anchor.cityId) : stops);
-  return { stops: best, distanceKm: Math.round(bestDistance) };
+  const assessment = assessRoute(stops.map((stop) => {
+    const city = CITIES_DATABASE.find((item) => item.id === stop.cityId)!;
+    return { id: city.id, name: city.name, lat: city.lat, lng: city.lng };
+  }), stops.reduce((sum, stop) => sum + stop.stayNights, 0) + 1);
+  const colomboStop = stops.find((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)?.name === "Colombo");
+  return { stops: [...(colomboStop ? [colomboStop] : []), ...assessment.ordered.slice(1)
+    .map((city) => stops.find((stop) => stop.cityId === city.id)).filter((stop): stop is ModelAStop => Boolean(stop))],
+    distanceKm: Math.round(assessment.legs.reduce((sum, leg) => sum + leg.directKm, 0)) };
 }
 
-export function itineraryDays(stops: ModelAStop[], interests: string[], startDate: string, selectedPlaceIds: string[], arrivalDay: ArrivalDayChoice = DEFAULT_ARRIVAL_DAY): ModelADay[] {
+export function itineraryDays(stops: ModelAStop[], interests: string[], startDate: string, selectedPlaceIds: string[], arrivalDay: ArrivalDayChoice = DEFAULT_ARRIVAL_DAY,
+  departureDay: DepartureDayChoice = DEFAULT_DEPARTURE_DAY): ModelADay[] {
   if (!startDate || !stops.length) return [];
   const days: ModelADay[] = [];
   let previousCity: CityData | undefined;
@@ -163,10 +157,11 @@ export function itineraryDays(stops: ModelAStop[], interests: string[], startDat
     const dayNumber = days.length + 1;
     days.push({ dayNumber,
       date: new Date(Date.parse(`${startDate}T00:00:00Z`) + (dayNumber - 1) * 86_400_000).toISOString().slice(0, 10),
-      city: last.name, title: `Depart from ${last.name}`,
-      morning: "Enjoy a relaxed final morning and check out.",
-      afternoon: "Transfer onward for your departure or next journey.",
-      evening: "End of planned itinerary.", activities: [],
+      city: last.name, title: departureDayTitle(departureDay),
+      morning: departureDay.departureDayPreference === "visit" ? `Visit ${departureDay.departureActivities.join(", ")}.` :
+        departureDay.departureDayPreference === "airport_direct" ? "Check out and travel directly to the airport." : "Keep the morning flexible.",
+      afternoon: departureDayNote(departureDay),
+      evening: "End of planned itinerary.", activities: departureDay.departureDayPreference === "visit" ? departureDay.departureActivities : [],
     });
   }
   return days;

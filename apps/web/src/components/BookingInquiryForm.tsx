@@ -5,6 +5,7 @@ import { CheckCircle2, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { ArrivalDayChoice } from "@/lib/arrivalDay";
+import type { DepartureDayChoice } from "@/lib/departureDay";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 const TIERS = [
@@ -31,6 +32,7 @@ interface Props {
   notes?: string;
   planDetails?: InquiryPlanDetails;
   arrivalDay?: ArrivalDayChoice;
+  departureDay?: DepartureDayChoice;
   initialArrivalDate?: string;
   initialDepartureDate?: string;
   initialFullName?: string;
@@ -41,7 +43,7 @@ interface Props {
 const inputClass = "mt-1.5 w-full rounded-xl border border-[#0d2b2a]/20 bg-white px-3.5 py-2.5 text-sm text-[#0d2b2a] outline-none focus:border-[#0d2b2a] focus:ring-2 focus:ring-[#b6fce1]";
 
 export function BookingInquiryForm({ label, className, inline = false, agencyId, agencyName, tripId, notes,
-  planDetails, arrivalDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone }: Props) {
+  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone }: Props) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState<string | null>(null);
@@ -82,7 +84,7 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agencyId, tripId, fullName: nameValue, arrivalDate: arrivalValue,
           departureDate: departureValue, phone: phoneValue, email: emailValue,
-          travelExperience, notes: notesValue || undefined, planDetails, ...arrivalDay }),
+          travelExperience, notes: notesValue || undefined, planDetails, ...arrivalDay, ...departureDay }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "We could not send your inquiry. Please try again.");

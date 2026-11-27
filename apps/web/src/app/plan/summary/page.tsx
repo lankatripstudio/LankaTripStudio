@@ -7,6 +7,8 @@ import { fetchModelARoute, ModelARoute } from "@/lib/expertApi";
 import { fetchListings, fetchTripDraft, GUEST_DRAFT_KEY, ListingSummary, TripDraft } from "@/lib/planningApi";
 import { ArrivalDaySummary } from "@/components/ArrivalDaySummary";
 import { arrivalDayNote, arrivalDayTitle } from "@/lib/arrivalDay";
+import { DepartureDaySummary } from "@/components/DepartureDaySummary";
+import { departureDayNote, departureDayTitle } from "@/lib/departureDay";
 
 export default function TripSummaryPage() {
   const [draft, setDraft] = useState<TripDraft | null>(null);
@@ -33,11 +35,14 @@ export default function TripSummaryPage() {
   const days = Array.from({ length: Math.max(1, (draft?.nights ?? 0) + 1, agencyRoute?.days.length ?? 0) }, (_, index) => ({
     number: index + 1,
     destination: index === 0 ? "Colombo" : agencyRoute?.days[index]?.city ?? destinations[(index - 1) % destinations.length] ?? "Sri Lanka",
-    activities: index === 0 ? (draft?.arrivalDayPreference === "visit" ? draft.arrivalColomboActivities : []) : agencyRoute?.days[index]?.activities ?? [],
+    activities: index === 0 ? (draft?.arrivalDayPreference === "visit" ? draft.arrivalColomboActivities : []) :
+      index === Math.max(1, (draft?.nights ?? 0) + 1, agencyRoute?.days.length ?? 0) - 1
+        ? (draft?.departureDayPreference === "visit" ? draft.departureActivities : []) : agencyRoute?.days[index]?.activities ?? [],
     items: draft?.items.filter((item) => item.dayNumber === index + 1) ?? [],
   }));
   const transportItem = draft?.items.find((item) => ["CarRental", "LocalTransport"].includes(item.category));
   const transportListing = catalog.find((listing) => listing.id === transportItem?.listingId);
+  const finalCity = agencyRoute?.days.at(-1)?.city ?? destinations.at(-1) ?? "Colombo";
 
   return <main className="min-h-screen bg-[#d8e3e2] px-4 py-12 text-[#0c0f12] sm:px-6">
     <div className="mx-auto max-w-5xl">
@@ -49,6 +54,7 @@ export default function TripSummaryPage() {
       {draft && <>
         <p className="mt-4 text-sm text-[#123a4a]">{draft.referenceCode} · {draft.nights} nights · {draft.destinationsCsv}</p>
         <div className="mt-5"><ArrivalDaySummary choice={draft} /></div>
+        <div className="mt-3"><DepartureDaySummary choice={draft} city={finalCity} /></div>
         <div className="mt-5 rounded-3xl bg-white p-5">
           <h2 className="font-editorial mb-3 text-xl font-bold">Destinations, hotels and transport</h2>
           <SriLankaRouteMap destinationsCsv={["Colombo", ...(agencyRoute?.destinationsCsv ?? draft.destinationsCsv).split(",").map((city) => city.trim()).filter((city) => city && city !== "Colombo")].join(", ")} showRoute
@@ -61,8 +67,9 @@ export default function TripSummaryPage() {
             } : undefined} />
         </div>
         <div className="mt-6 space-y-4">{days.map((day) => <section key={day.number} className="rounded-3xl bg-white p-6 shadow-sm">
-          <h2 className="font-editorial text-xl font-bold">Day {day.number} · {day.number === 1 ? arrivalDayTitle(draft.arrivalDayPreference) : day.destination}</h2>
+          <h2 className="font-editorial text-xl font-bold">Day {day.number} · {day.number === 1 ? arrivalDayTitle(draft.arrivalDayPreference) : day.number === days.length ? departureDayTitle(draft) : day.destination}</h2>
           {day.number === 1 && <p className="mt-2 text-xs text-[#46636c]">{arrivalDayNote(draft)}</p>}
+          {day.number === days.length && day.number > 1 && <p className="mt-2 text-xs text-[#46636c]">{departureDayNote(draft)}</p>}
           {day.activities.length > 0 && <p className="mt-2 text-xs text-[#123a4a]">{day.number === 1 ? "Selected Colombo activities" : "Suggested"}: {day.activities.join(", ")}</p>}
           {day.items.length ? <ul className="mt-3 space-y-2">{day.items.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2 rounded-xl bg-[#d8e3e2]/40 p-3 text-sm"><span>{item.title} · {item.category}</span><span className="font-bold">${item.lineTotalUsd.toFixed(2)}</span></li>)}</ul> : <p className="mt-3 text-xs text-[#46636c]">No locations added for this day yet.</p>}
         </section>)}</div>

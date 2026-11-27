@@ -11,6 +11,11 @@ import { updateSavedTripArrival } from "@/lib/planningApi";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CITIES_DATABASE, INTEREST_OPTIONS, TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
 import { balanceNights, itineraryDays, matchedCities, rankedPlaces, shortestRoute, suggestedActivityIds, suggestedStops, type ModelAStop } from "@/lib/modelAPlanning";
+import { DestinationFeasibility } from "@/components/DestinationFeasibility";
+import { assessNamedRoute } from "@/lib/routePlanning";
+import { DepartureDaySelector } from "@/components/DepartureDaySelector";
+import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, sightseeingWindowHours, type DepartureDayChoice } from "@/lib/departureDay";
+import { updateSavedTripDeparture } from "@/lib/planningApi";
 
 const DURATIONS = [7, 10, 14];
 const firstInterests = ["Cultural & Heritage", "Nature & Scenery"];
@@ -20,9 +25,10 @@ export function ModelAPlanner() {
   const requestedAgency = searchParams.get("agencyId");
   const [step, setStep] = useState(1);
   const [arrivalDay, setArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  const [departureDay, setDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => { if (active) setArrivalDay(readArrivalDayChoice()); });
+    void Promise.resolve().then(() => { if (active) { setArrivalDay(readArrivalDayChoice()); setDepartureDay(readDepartureDayChoice()); } });
     return () => { active = false; };
   }, []);
   const [interests, setInterests] = useState<string[]>(firstInterests);
@@ -35,8 +41,10 @@ export function ModelAPlanner() {
 
   const rankedCities = matchedCities(interests);
   const route = shortestRoute(stops);
+  const routeCheck = assessNamedRoute(stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name), durationDays);
   const nightsUsed = stops.reduce((sum, stop) => sum + stop.stayNights, 0);
-  const days = nightsUsed === durationDays - 1 ? itineraryDays(route.stops, interests, startDate, selectedPlaceIds, arrivalDay) : [];
+  const days = nightsUsed === durationDays - 1 ? itineraryDays(route.stops, interests, startDate, selectedPlaceIds, arrivalDay, departureDay) : [];
+  const finalCity = CITIES_DATABASE.find((city) => city.id === route.stops.at(-1)?.cityId)?.name ?? "Colombo";
   const selectedActivities = CITIES_DATABASE.flatMap((city) => city.places)
     .filter((place) => selectedPlaceIds.includes(place.id)).map((place) => place.name);
   const chosenAgency = TRAVEL_AGENCIES_DATABASE.find((agency) => agency.id === agencyId);
@@ -48,6 +56,7 @@ export function ModelAPlanner() {
     const nextStops = suggestedStops(next, durationDays);
     setStops(nextStops);
     setSelectedPlaceIds(suggestedActivityIds(nextStops, next));
+    setDepartureDay((current) => ({ ...current, departureActivities: [] }));
     setError(null);
   }
 
@@ -57,13 +66,17 @@ export function ModelAPlanner() {
       setStops(balanceNights(stops.filter((stop) => stop.cityId !== cityId), durationDays));
       const city = CITIES_DATABASE.find((item) => item.id === cityId);
       if (city) setSelectedPlaceIds((current) => current.filter((id) => !city.places.some((place) => place.id === id)));
-    } else if (stops.length >= 5 || (stops.length + 1) * 2 > durationDays - 1) {
-      setError("This trip length can fit fewer cities at a comfortable pace. Increase the duration or remove a city.");
+    } else if ((stops.length + 1) * 2 > durationDays - 1) {
+      setError("This trip needs at least two nights per selected city. Increase the duration or remove a city.");
       return;
     } else {
+      const check = assessNamedRoute([...stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name),
+        CITIES_DATABASE.find((city) => city.id === cityId)!.name], durationDays);
+      if (check.errors.length) { setError(check.errors.join(" ")); return; }
       setStops(balanceNights([...stops, { cityId, stayNights: 2, priority: 2 }], durationDays));
       setSelectedPlaceIds((current) => [...current, ...suggestedActivityIds([{ cityId, stayNights: 2, priority: 2 }], interests)]);
     }
+    setDepartureDay((current) => ({ ...current, departureActivities: [] }));
     setError(null);
   }
 
@@ -76,6 +89,12 @@ export function ModelAPlanner() {
     }
     if (step === 2 && (!stops.length || nightsUsed !== durationDays - 1 || stops.some((stop) => stop.stayNights < 2))) {
       setError(`Choose cities with at least 2 nights each. Allocate exactly ${durationDays - 1} nights in total.`); return;
+    }
+    if (step === 2 && routeCheck.errors.length) { setError(routeCheck.errors.join(" ")); return; }
+    if (step === 2 && departureDay.departureDayPreference === "visit" &&
+      (!departureDay.departureTime || !departureDay.departureActivities.length ||
+        departureDay.departureActivities.length * 1.25 > sightseeingWindowHours(departureDay.departureTime, finalCity))) {
+      setError("Choose a later departure flight or fewer short activities that fit before the CMB airport transfer."); return;
     }
     if (step === 2 && stops.some((stop) => {
       const city = CITIES_DATABASE.find((item) => item.id === stop.cityId)!;
@@ -129,6 +148,7 @@ export function ModelAPlanner() {
                   setDurationDays(days);
                   const nextStops = balanceNights(stops.slice(0, Math.floor((days - 1) / 2)), days);
                   setStops(nextStops);
+                  setDepartureDay((current) => ({ ...current, departureActivities: [] }));
                   const allowed = new Set(nextStops.flatMap((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)?.places.map((place) => place.id) ?? []));
                   setSelectedPlaceIds((current) => current.filter((id) => allowed.has(id)));
                 }} className="mt-1.5 block w-full rounded-xl border border-[#0d2b2a]/20 p-3 text-sm">
@@ -149,6 +169,7 @@ export function ModelAPlanner() {
               <h2 className="font-editorial text-2xl font-bold">2. Shape your matched cities</h2>
               <p className="mt-2 text-sm text-[#46636c]">Suggested cities follow your interests. Choose activities, stays, and priority before reviewing the shortest Haversine route.</p>
               <p className="mt-4 rounded-xl bg-[#b6fce1]/55 px-4 py-3 text-sm font-bold">{nightsUsed} of {durationDays - 1} nights allocated · Minimum 2 per city</p>
+              <div className="mt-3"><DestinationFeasibility cities={stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name)} totalDays={durationDays} /></div>
               <div className="mt-4 space-y-3">
                 {rankedCities.map((city) => {
                   const stop = stops.find((item) => item.cityId === city.id);
@@ -189,7 +210,7 @@ export function ModelAPlanner() {
             </section>
             <aside className="h-fit rounded-3xl bg-[#0d2b2a] p-6 text-white sm:p-8">
               <h2 className="font-editorial text-xl font-bold">Route preview</h2>
-              <p className="mt-2 text-xs text-[#d8e3e2]">Shortest Haversine path across your selected cities{route.stops.some((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)?.name === "Colombo") ? ", starting in Colombo" : ""}. Road distances and times will differ.</p>
+              <p className="mt-2 text-xs text-[#d8e3e2]">Shortest Haversine path from Colombo through your selected cities to CMB. Road distances and times are estimated below.</p>
               <ol className="mt-5 space-y-3">
                 {route.stops.map((stop, index) => {
                   const city = CITIES_DATABASE.find((item) => item.id === stop.cityId)!;
@@ -197,9 +218,13 @@ export function ModelAPlanner() {
                     <span className="font-bold">{city.name} <span className="font-normal text-[#d8e3e2]">· {stop.stayNights} nights</span></span></li>;
                 })}
               </ol>
-              <p className="mt-5 text-sm font-bold text-[#b6fce1]">Approx. {route.distanceKm} km straight-line city connections</p>
+              <p className="mt-5 text-sm font-bold text-[#b6fce1]">Approx. {route.distanceKm} km straight-line route to CMB</p>
               {route.stops.length > 1 && <div className="mt-5 overflow-hidden rounded-2xl"><SriLankaRouteMap destinations={route.stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name)} height="320px" /></div>}
             </aside>
+            <div className="lg:col-span-2"><DepartureDaySelector value={departureDay} finalCity={finalCity} onChange={(next) => {
+              setDepartureDay(next); saveDepartureDayChoice(next); setError(null);
+              void updateSavedTripDeparture(next).catch(() => setError("Departure choice saved on this device, but could not sync to the saved trip."));
+            }} /></div>
           </div>
         )}
 
@@ -241,7 +266,7 @@ export function ModelAPlanner() {
             </section>
             <BookingInquiryForm key={agencyId} inline label="Send this itinerary inquiry" agencyId={agencyId || undefined} agencyName={chosenAgency?.name}
               initialArrivalDate={startDate} initialDepartureDate={departureDate}
-              arrivalDay={arrivalDay} planDetails={{ interests, activities: selectedActivities,
+              arrivalDay={arrivalDay} departureDay={departureDay} planDetails={{ interests, activities: selectedActivities,
                 cities: route.stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name), days }} />
           </div>
         )}

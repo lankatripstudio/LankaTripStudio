@@ -5,6 +5,8 @@ import { categories, csv, id, param, parseJsonArray, route } from "../lib/core";
 import { orderRoute, routeResponse } from "../services/expertRoutingService";
 import { sendInquiry, smtpConfigured } from "../services/mailService";
 import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
+import { assessRoute } from "../utils/routeFeasibility";
+import { parseDepartureDay } from "../services/departureDay";
 
 export const modelARoutes = Router();
 
@@ -22,7 +24,7 @@ modelARoutes.post("/optimize-route", route(async (req, res) => {
     destinations?: { cityId: string; stayNights: number; stayPriority: number }[]; interests?: string[] };
   const destinations = input.destinations ?? [];
   if (!destinations.length) { res.status(400).json({ message: "Choose at least one destination." }); return; }
-  if (destinations.some((stop) => stop.stayNights < 3)) { res.status(400).json({ message: "Each destination needs at least 3 nights." }); return; }
+  if (destinations.some((stop) => stop.stayNights < 1)) { res.status(400).json({ message: "Each selected destination needs at least one night." }); return; }
   if (destinations.some((stop) => stop.stayPriority < 1 || stop.stayPriority > 3)) { res.status(400).json({ message: "StayPriority must be 1, 2, or 3." }); return; }
   if (new Set(destinations.map((stop) => stop.cityId)).size !== destinations.length) { res.status(400).json({ message: "Choose each city only once." }); return; }
   if (destinations.reduce((sum, stop) => sum + stop.stayNights, 0) > 30) { res.status(400).json({ message: "A route can contain at most 30 nights." }); return; }
@@ -39,6 +41,20 @@ modelARoutes.post("/optimize-route", route(async (req, res) => {
   if (!agency) { res.status(400).json({ message: "Choose a verified travel agency." }); return; }
   const cities = await db.cities.findMany({ where: { Id: { in: destinations.map((stop) => stop.cityId) } }, include: { CityActivities: true } });
   if (cities.length !== destinations.length) { res.status(400).json({ message: "One or more selected cities do not exist." }); return; }
+  const totalDays = destinations.reduce((sum, stop) => sum + stop.stayNights, 0) + 1;
+  if (totalDays > 3 && destinations.some((stop) => stop.stayNights < 2)) {
+    res.status(400).json({ message: "Trips longer than 3 days need at least 2 nights per destination." }); return;
+  }
+  const feasibility = assessRoute(cities.map((city) => ({ id: city.Id, name: city.Name,
+    lat: city.Latitude, lng: city.Longitude })), totalDays);
+  if (feasibility.errors.length) { res.status(400).json({ message: feasibility.errors.join(" "),
+    maxDestinations: feasibility.maxDestinations, driveLegs: feasibility.legs }); return; }
+  const departureDay = parseDepartureDay({
+    departureDayPreference: req.body?.departureDayPreference ?? draft.DepartureDayPreference,
+    departureTime: req.body?.departureTime ?? draft.DepartureTime ?? "",
+    departureActivities: req.body?.departureActivities ?? JSON.parse(draft.DepartureActivitiesJson),
+  }, feasibility.ordered.at(-1)?.name ?? "Colombo", true);
+  if (departureDay.error) { res.status(400).json({ message: departureDay.error }); return; }
   const byId = new Map(cities.map((city) => [city.Id, city]));
   const timestamp = new Date();
   const stops = destinations.map((stop) => ({ Id: id(), TripDraftId: draft.Id, CityId: stop.cityId,
@@ -61,10 +77,12 @@ modelARoutes.post("/optimize-route", route(async (req, res) => {
       DestinationsCsv: ordered.map((stop) => stop.Cities.Name).join(", "), Nights: ordered.reduce((sum, stop) => sum + stop.StayNights, 0),
       InterestsJson: JSON.stringify(interests), AssignedStaffOrAgencyId: agency.Id, AgencyInquirySubmittedAtUtc: null, UpdatedAtUtc: timestamp,
       ArrivalDayPreference: arrivalDay.arrivalDayPreference, ArrivalColomboActivitiesJson: JSON.stringify(arrivalDay.arrivalColomboActivities),
+      DepartureDayPreference: departureDay.choice.departureDayPreference, DepartureTime: departureDay.choice.departureTime || null,
+      DepartureActivitiesJson: JSON.stringify(departureDay.choice.departureActivities),
     } });
     await tx.auditLogs.create({ data: auditData("Modified", "TripDraft", draft.Id, draft, updated) });
   });
-  res.json(routeResponse(draft.Id, ordered, interests, arrivalDay));
+  res.json(routeResponse(draft.Id, ordered, interests, arrivalDay, departureDay.choice));
 }));
 
 modelARoutes.get("/:tripId/route", route(async (req, res) => {
@@ -76,7 +94,8 @@ modelARoutes.get("/:tripId/route", route(async (req, res) => {
   res.json(routeResponse(tripId, stops, parseJsonArray(draft.InterestsJson), {
     arrivalDayPreference: draft.ArrivalDayPreference as "visit" | "rest" | "decide_later",
     arrivalColomboActivities: JSON.parse(draft.ArrivalColomboActivitiesJson),
-  }));
+  }, { departureDayPreference: draft.DepartureDayPreference as "visit" | "airport_direct" | "decide_later",
+    departureTime: draft.DepartureTime ?? "", departureActivities: JSON.parse(draft.DepartureActivitiesJson) }));
 }));
 
 modelARoutes.post("/:tripId/submit-inquiry", route(async (req, res) => {
@@ -88,16 +107,18 @@ modelARoutes.post("/:tripId/submit-inquiry", route(async (req, res) => {
   const agency = await verifiedAgency(draft.AssignedStaffOrAgencyId);
   if (!agency?.ContactEmail) { res.status(400).json({ message: "The selected agency has no verified contact email." }); return; }
   const stops = await db.tripDestinations.findMany({ where: { TripDraftId: tripId }, include: { Cities: { include: { CityActivities: true } } }, orderBy: { SortOrder: "asc" } });
-  if (!stops.length || stops.some((stop) => stop.StayNights < 3)) { res.status(400).json({ message: "Optimize a route with at least 3 nights per city first." }); return; }
+  if (!stops.length) { res.status(400).json({ message: "Optimize a route first." }); return; }
   if (!smtpConfigured) { res.status(503).json({ message: "Inquiry email is unavailable until SMTP settings are configured." }); return; }
   const arrivalDay = { arrivalDayPreference: draft.ArrivalDayPreference as "visit" | "rest" | "decide_later",
     arrivalColomboActivities: JSON.parse(draft.ArrivalColomboActivitiesJson) as string[] };
-  const routeData = routeResponse(tripId, stops, parseJsonArray(draft.InterestsJson), arrivalDay);
+  const departureDay = { departureDayPreference: draft.DepartureDayPreference as "visit" | "airport_direct" | "decide_later",
+    departureTime: draft.DepartureTime ?? "", departureActivities: JSON.parse(draft.DepartureActivitiesJson) as string[] };
+  const routeData = routeResponse(tripId, stops, parseJsonArray(draft.InterestsJson), arrivalDay, departureDay);
   const summary = ["Colombo (arrival)", ...stops.filter((stop) => stop.Cities.Name !== "Colombo")
     .map((stop) => `${stop.Cities.Name} (${stop.StayNights} nights, priority ${stop.StayPriority})`)].join(" -> ");
   const hotels = await db.itineraryItems.findMany({ where: { TripDraftId: tripId, Category: 0 }, include: { Listings: true } });
   const help = Boolean(req.body?.hotelCheckAssistanceRequested);
-  const body = `Model A agency inquiry ${draft.ReferenceCode}\nTraveler: ${draft.LeadFullName}\nEmail: ${draft.LeadEmail}\nPhone: ${draft.LeadPhone}\nAgency: ${agency.BusinessName}\nArrival-day preference: ${arrivalDay.arrivalDayPreference}\nColombo activities: ${arrivalDay.arrivalColomboActivities.join(", ") || "None"}\nHotel check assistance requested: ${help ? "Yes" : "No"}\nRoute: ${summary}\nSelected hotels: ${hotels.length ? hotels.map((hotel) => hotel.Listings?.Title ?? hotel.CustomTitle).join(", ") : "None selected"}\n${routeData.days.map((day) => day.summary).join("\n")}`;
+  const body = `Model A agency inquiry ${draft.ReferenceCode}\nTraveler: ${draft.LeadFullName}\nEmail: ${draft.LeadEmail}\nPhone: ${draft.LeadPhone}\nAgency: ${agency.BusinessName}\nArrival-day preference: ${arrivalDay.arrivalDayPreference}\nColombo activities: ${arrivalDay.arrivalColomboActivities.join(", ") || "None"}\nDeparture-day preference: ${departureDay.departureDayPreference}\nDeparture flight: ${departureDay.departureTime || "Not provided"}\nDeparture activities: ${departureDay.departureActivities.join(", ") || "None"}\nHotel check assistance requested: ${help ? "Yes" : "No"}\nRoute: ${summary}\nSelected hotels: ${hotels.length ? hotels.map((hotel) => hotel.Listings?.Title ?? hotel.CustomTitle).join(", ") : "None selected"}\n${routeData.days.map((day) => day.summary).join("\n")}`;
   const sent = await sendInquiry(agency.ContactEmail, `Lanka Trip Studio agency inquiry ${draft.ReferenceCode}`, body);
   if (!sent.agencySent || !sent.operationsSent) { res.status(503).json({ message: "Inquiry email delivery failed. Please retry.", agencyEmailSent: sent.agencySent, operationsEmailSent: sent.operationsSent }); return; }
   const submitted = new Date();

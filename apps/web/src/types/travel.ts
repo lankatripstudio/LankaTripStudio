@@ -98,6 +98,9 @@ export interface TourPreferences {
   flightArrivalTime: string; // e.g. '10:00'
   arrivalDayPreference: 'visit' | 'rest' | 'decide_later';
   arrivalColomboActivities: string[];
+  departureDayPreference: 'visit' | 'airport_direct' | 'decide_later';
+  departureTime: string;
+  departureActivities: string[];
   pace: PaceType;
   activityDensity: ActivityDensityType;
   physicalIntensity: PhysicalIntensityType;

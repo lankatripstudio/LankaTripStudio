@@ -15,6 +15,8 @@ import { AgencyPackage, TourPreferences } from "@/types/travel";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
+import { DepartureDaySelector } from "@/components/DepartureDaySelector";
+import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
 
 function AgencyProfileContent({
   params,
@@ -47,9 +49,10 @@ function AgencyProfileContent({
   const [customInterests, setCustomInterests] = useState<string[]>([agency.specialties[0] || "Cultural & Heritage"]);
   const [customNotes, setCustomNotes] = useState("");
   const [customArrivalDay, setCustomArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  const [customDepartureDay, setCustomDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => { if (active) setCustomArrivalDay(readArrivalDayChoice()); });
+    void Promise.resolve().then(() => { if (active) { setCustomArrivalDay(readArrivalDayChoice()); setCustomDepartureDay(readDepartureDayChoice()); } });
     return () => { active = false; };
   }, []);
   const [clientName, setClientName] = useState("");
@@ -59,8 +62,7 @@ function AgencyProfileContent({
   // Custom Itinerary Result & Inquiry Submission
   const [generatedPlan, setGeneratedPlan] = useState<any[] | null>(null);
 
-  const handleGenerateCustomItinerary = () => {
-    const prefs: TourPreferences = {
+  const customPreferences: TourPreferences = {
       planningType: 'experience',
       duration: customDuration,
       durationDays: customDays,
@@ -71,6 +73,7 @@ function AgencyProfileContent({
       selectedDestinations: [],
       flightArrivalTime: '10:00',
       ...customArrivalDay,
+      ...customDepartureDay,
       pace: 'Moderate',
       activityDensity: 'balanced',
       physicalIntensity: 'Moderate',
@@ -78,8 +81,10 @@ function AgencyProfileContent({
       specialRequirements: customNotes,
       user: { name: clientName, email: clientEmail, phone: clientPhone }
     };
+  const customFinalCity = generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).at(-1)?.city ?? "Colombo";
 
-    const plan = generateExpertItinerary(prefs);
+  const handleGenerateCustomItinerary = () => {
+    const plan = generateExpertItinerary(customPreferences);
     setGeneratedPlan(plan);
   };
 
@@ -391,6 +396,9 @@ function AgencyProfileContent({
               <ArrivalDaySelector value={customArrivalDay} onChange={(choice) => {
                 setCustomArrivalDay(choice); saveArrivalDayChoice(choice); setGeneratedPlan(null);
               }} />
+              <DepartureDaySelector value={customDepartureDay} finalCity={customFinalCity} onChange={(choice) => {
+                setCustomDepartureDay(choice); saveDepartureDayChoice(choice); setGeneratedPlan(null);
+              }} />
 
               {/* Travelers */}
               <div>
@@ -519,6 +527,7 @@ function AgencyProfileContent({
 
                   <BookingInquiryForm label={`Submit itinerary to ${agency.name}`} agencyId={agency.id} agencyName={agency.name}
                     arrivalDay={customArrivalDay}
+                    departureDay={customDepartureDay}
                     initialArrivalDate={customStartDate}
                     initialDepartureDate={new Date(new Date(`${customStartDate}T00:00:00Z`).getTime() + customDays * 86_400_000).toISOString().slice(0, 10)}
                     initialFullName={clientName} initialEmail={clientEmail} initialPhone={clientPhone}

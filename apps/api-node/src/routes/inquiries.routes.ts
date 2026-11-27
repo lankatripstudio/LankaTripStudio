@@ -6,6 +6,7 @@ import { requireRole } from "../middleware/auth";
 import { parseDateOnly } from "../services/consultationSlots";
 import { sendMail } from "../services/mailService";
 import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
+import { departureDaySummary, parseDepartureDay } from "../services/departureDay";
 
 export const inquiryRoutes = Router();
 
@@ -28,6 +29,9 @@ const inputSchema = z.object({
   notes: z.string().trim().max(2500).optional().nullable(),
   arrivalDayPreference: z.enum(["visit", "rest", "decide_later"]).optional(),
   arrivalColomboActivities: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
+  departureDayPreference: z.enum(["visit", "airport_direct", "decide_later"]).optional(),
+  departureTime: z.string().optional(),
+  departureActivities: z.array(z.string().trim().min(1).max(120)).max(12).optional(),
   planDetails: z.object({
     interests: z.array(z.string().trim().min(1).max(80)).max(12),
     activities: z.array(z.string().trim().min(1).max(120)).max(30),
@@ -51,6 +55,9 @@ inquiryRoutes.post("/", route(async (req, res) => {
   const input = parsed.data;
   const arrivalDay = parseArrivalDay(input);
   if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
+  const finalCity = input.planDetails?.cities.at(-1) || "Colombo";
+  const departureDay = parseDepartureDay(input, finalCity, true);
+  if (departureDay.error) { res.status(400).json({ message: departureDay.error }); return; }
   const arrivalDate = parseDateOnly(input.arrivalDate);
   const departureDate = parseDateOnly(input.departureDate);
   if (!arrivalDate || !departureDate || departureDate < arrivalDate) {
@@ -89,7 +96,7 @@ inquiryRoutes.post("/", route(async (req, res) => {
     ...input.planDetails.days.map((day) =>
       `Day ${day.dayNumber} (${day.date}, ${day.city}): Morning: ${day.morning} Afternoon: ${day.afternoon} Evening: ${day.evening}`),
   ].join("\n") : "";
-  const notes = [input.notes, arrivalDaySummary(arrivalDay), planNotes].filter(Boolean).join("\n\n") || null;
+  const notes = [input.notes, arrivalDaySummary(arrivalDay), departureDaySummary(departureDay.choice), planNotes].filter(Boolean).join("\n\n") || null;
   const inquiry = await db.bookingInquiry.create({ data: {
     agencyId: input.agencyId || null,
     tripId: input.tripId || null,
@@ -99,6 +106,9 @@ inquiryRoutes.post("/", route(async (req, res) => {
     travelExperience: input.travelExperience,
     arrivalDayPreference: arrivalDay.arrivalDayPreference,
     arrivalColomboActivitiesJson: JSON.stringify(arrivalDay.arrivalColomboActivities),
+    departureDayPreference: departureDay.choice.departureDayPreference,
+    departureTime: departureDay.choice.departureTime || null,
+    departureActivitiesJson: JSON.stringify(departureDay.choice.departureActivities),
     notes,
   } });
   const message = [
@@ -112,6 +122,9 @@ inquiryRoutes.post("/", route(async (req, res) => {
     `Travel experience: ${inquiry.travelExperience}`,
     `Arrival-day preference: ${arrivalDay.arrivalDayPreference}`,
     `Colombo activities: ${arrivalDay.arrivalColomboActivities.join(", ") || "None"}`,
+    `Departure-day preference: ${departureDay.choice.departureDayPreference}`,
+    `Departure flight time: ${departureDay.choice.departureTime || "Not provided"}`,
+    `Departure activities: ${departureDay.choice.departureActivities.join(", ") || "None"}`,
     ...(input.tripId ? [`Trip plan: ${input.tripId}`] : []),
     ...(inquiry.notes ? [`Notes: ${inquiry.notes}`] : []),
   ].join("\n");
@@ -142,6 +155,7 @@ inquiryRoutes.get("/", requireRole("Admin", "Agency"), route(async (req, res) =>
   res.json(inquiries.map((inquiry) => ({
     ...inquiry,
     arrivalColomboActivities: JSON.parse(inquiry.arrivalColomboActivitiesJson ?? "[]"),
+    departureActivities: JSON.parse(inquiry.departureActivitiesJson ?? "[]"),
     arrivalDate: inquiry.arrivalDate.toISOString().slice(0, 10),
     departureDate: inquiry.departureDate.toISOString().slice(0, 10),
   })));

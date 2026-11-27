@@ -13,6 +13,11 @@ import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal"
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 import { updateSavedTripArrival } from "@/lib/planningApi";
+import { DepartureDaySelector } from "@/components/DepartureDaySelector";
+import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
+import { updateSavedTripDeparture } from "@/lib/planningApi";
+import { DestinationFeasibility } from "@/components/DestinationFeasibility";
+import { assessNamedRoute } from "@/lib/routePlanning";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
 
 const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: CategoryType }[] = [
@@ -25,15 +30,40 @@ const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: Category
   { id: "Show", label: "Shows", icon: Music, type: "Show" },
   { id: "Transport", label: "Transport & Chauffeurs", icon: Car, type: "Transport" },
 ];
+const MODEL_C_SETUP_KEY = "lts_model_c_trip_setup";
 
 export default function ExploreMarketplacePage() {
   const [arrivalDay, setArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  const [departureDay, setDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
+  const [tripDays, setTripDays] = useState(7);
+  const [tripStartDate, setTripStartDate] = useState("");
+  const [plannedCities, setPlannedCities] = useState<string[]>(["Colombo"]);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const [arrivalSaveError, setArrivalSaveError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => { if (active) setArrivalDay(readArrivalDayChoice()); });
+    void Promise.resolve().then(() => { if (active) {
+      setArrivalDay(readArrivalDayChoice()); setDepartureDay(readDepartureDayChoice());
+      try {
+        const saved = JSON.parse(localStorage.getItem(MODEL_C_SETUP_KEY) ?? "null");
+        if (Number.isInteger(saved?.tripDays)) setTripDays(saved.tripDays);
+        if (typeof saved?.tripStartDate === "string") setTripStartDate(saved.tripStartDate);
+        if (Array.isArray(saved?.plannedCities)) setPlannedCities(saved.plannedCities.filter((city: unknown): city is string => typeof city === "string"));
+      } catch { /* Use defaults when an older saved setup is invalid. */ }
+    } });
     return () => { active = false; };
   }, []);
+  const modelCRoute = assessNamedRoute(plannedCities, tripDays);
+  const finalCity = modelCRoute.ordered.at(-1)?.name ?? "Colombo";
+  function updateModelCSetup(next: { days: number; date: string; cities: string[] }) {
+    setTripDays(next.days); setTripStartDate(next.date); setPlannedCities(next.cities);
+    if (next.cities.join("|") !== plannedCities.join("|")) {
+      const cleared = { ...departureDay, departureActivities: [] };
+      setDepartureDay(cleared); saveDepartureDayChoice(cleared);
+      void updateSavedTripDeparture(cleared).catch(() => setArrivalSaveError("Departure choice saved on this device, but could not sync to the saved trip."));
+    }
+    localStorage.setItem(MODEL_C_SETUP_KEY, JSON.stringify({ tripDays: next.days, tripStartDate: next.date, plannedCities: next.cities }));
+  }
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [selectedDestination, setSelectedDestination] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -102,11 +132,40 @@ export default function ExploreMarketplacePage() {
       </section>
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8">
+        <section className="mb-5 rounded-3xl bg-white p-5 text-[#0d2b2a] sm:p-6">
+          <h2 className="font-editorial text-xl font-bold">Set up your direct-booking trip</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-bold">Arrival date<input type="date" value={tripStartDate}
+              onChange={(event) => updateModelCSetup({ days: tripDays, date: event.target.value, cities: plannedCities })}
+              className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
+            <label className="text-sm font-bold">Trip duration<select value={tripDays}
+              onChange={(event) => updateModelCSetup({ days: Number(event.target.value), date: tripStartDate, cities: plannedCities })}
+              className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3">
+              {[3, 5, 7, 10, 14, 21].map((days) => <option key={days} value={days}>{days} days</option>)}
+            </select></label>
+          </div>
+          <p className="mt-4 text-sm font-bold">Cities you plan to visit</p>
+          <div className="mt-2 flex flex-wrap gap-2">{CITIES_DATABASE.map((city) => <button key={city.id} type="button"
+            aria-pressed={plannedCities.includes(city.name)} onClick={() => {
+              if (city.name === "Colombo") return;
+              const next = plannedCities.includes(city.name) ? plannedCities.filter((name) => name !== city.name) : [...plannedCities, city.name];
+              const check = assessNamedRoute(next, tripDays);
+              if (!plannedCities.includes(city.name) && check.errors.length) { setRouteError(check.errors.join(" ")); return; }
+              setRouteError(null); updateModelCSetup({ days: tripDays, date: tripStartDate, cities: next });
+            }} className={`rounded-full border px-3 py-2 text-xs font-bold ${plannedCities.includes(city.name) ? "border-[#0d2b2a] bg-[#b6fce1]" : "border-[#0d2b2a]/20"}`}>
+            {city.name}{city.name === "Colombo" ? " (arrival)" : ""}</button>)}</div>
+          {routeError && <p role="alert" className="mt-2 text-xs font-bold text-red-700">{routeError}</p>}
+          <div className="mt-4"><DestinationFeasibility cities={plannedCities} totalDays={tripDays} /></div>
+        </section>
         <ArrivalDaySelector value={arrivalDay} onChange={(next) => {
           setArrivalDay(next); saveArrivalDayChoice(next); setArrivalSaveError(null);
           void updateSavedTripArrival(next).catch(() => setArrivalSaveError("Saved on this device, but your trip draft could not be updated. Please try again."));
         }} />
         {arrivalSaveError && <p role="alert" className="mt-2 text-xs text-red-700">{arrivalSaveError}</p>}
+        <div className="mt-5"><DepartureDaySelector value={departureDay} finalCity={finalCity} onChange={(next) => {
+          setDepartureDay(next); saveDepartureDayChoice(next); setArrivalSaveError(null);
+          void updateSavedTripDeparture(next).catch(() => setArrivalSaveError("Departure choice saved on this device, but could not sync to the saved trip."));
+        }} /></div>
       </div>
 
       {/* FILTER CONTROLS BAR */}
