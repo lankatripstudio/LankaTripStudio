@@ -148,3 +148,16 @@
 body {
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
 }
+
+@keyframes hero-ken-burns {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.09); }
+}
+
+.hero-ken-burns {
+  animation: hero-ken-burns 7s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-ken-burns { animation: none; }
+}

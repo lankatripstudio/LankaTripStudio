@@ -40,7 +40,7 @@ export default function RootLayout({
 export const metadata: Metadata = {
   title: "Lanka Trip Studio | Plan Your Sri Lanka Trip",
   description:
-    "Stays, food, adventures, shows and transport in one plan. From first idea to voucher.",
+    "Plan your Sri Lanka trip with personalized itineraries based on your interests. Explore destinations, cultural experiences, wildlife and beautiful beaches.",
   icons: {
     icon: "/images/logo.jpeg",
     apple: "/images/logo.jpeg",
