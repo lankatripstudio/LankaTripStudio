@@ -2,12 +2,13 @@
 
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
 import {
-  Calendar, Users, DollarSign, Coffee, Compass, Check, ChevronRight, ChevronLeft,
+  Calendar, Users, Coffee, Compass, Check, ChevronRight, ChevronLeft,
   MapPin, Download, Share2, Phone, Loader2,
   Landmark, Mountain, Palmtree, Binoculars, Utensils, Activity,
-  Hotel, BedDouble, Star, Crown, Zap, AlertCircle,
+  Hotel, Star, Zap, AlertCircle,
   Heart, Bookmark, TrendingUp, Sparkles, ArrowRight, ArrowLeft,
   CreditCard, Lock, ShieldCheck, Trash2, Clock, Car, Music, Anchor,
   Eye, CheckCircle2, Sliders, Info, X
@@ -15,6 +16,17 @@ import {
 import { format } from "date-fns";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
+import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
+import { readArrivalDayChoice, saveArrivalDayChoice } from "@/lib/arrivalDay";
+import { updateSavedTripArrival } from "@/lib/planningApi";
+import { ModelAPlanner } from "@/components/ModelAPlanner";
+import { DestinationFeasibility } from "@/components/DestinationFeasibility";
+import { assessNamedRoute } from "@/lib/routePlanning";
+import { DepartureDaySelector } from "@/components/DepartureDaySelector";
+import { readDepartureDayChoice, saveDepartureDayChoice, sightseeingWindowHours } from "@/lib/departureDay";
+import { updateSavedTripDeparture } from "@/lib/planningApi";
+import { dateAfter, tripDays } from "@/lib/tripDates";
 import {
   CITIES_DATABASE,
   INTEREST_OPTIONS,
@@ -27,7 +39,6 @@ import {
   CartAddOnItem,
   BusinessListing,
   CategoryType,
-  AccommodationTierType,
   PaceType,
   ActivityDensityType,
   PhysicalIntensityType,
@@ -59,13 +70,6 @@ const INTENSITY_OPTIONS = [
   { id: 'Hard' as PhysicalIntensityType, label: 'Hard', desc: 'Challenging rock climbs, Pidurangala pre-dawn trek, high endurance.' },
 ];
 
-const ACCOMMODATION_OPTIONS = [
-  { id: 'Standard' as AccommodationTierType, icon: Hotel, title: 'Standard', desc: 'Clean, verified 3-star equivalent hotels & eco-lodges.' },
-  { id: 'Comfort' as AccommodationTierType, icon: BedDouble, title: 'Comfort', desc: 'Charming 3-4 star boutique stays with pools & breakfast.' },
-  { id: 'Superior' as AccommodationTierType, icon: Star, title: 'Superior', desc: 'Premium 4-5 star heritage villas, tea estate bungalows.' },
-  { id: 'Luxury' as AccommodationTierType, icon: Crown, title: 'Luxury', desc: 'Iconic 5-star luxury resorts (Aman, Heritance, Jetwing).' },
-];
-
 const MEAL_PLAN_OPTIONS: MealPlanType[] = [
   'Room Only',
   'Bed & Breakfast',
@@ -81,14 +85,17 @@ const INITIAL_PREFERENCES: TourPreferences = {
   startDate: '',
   adults: 2,
   children: 0,
-  budget: 1600,
   interests: ['Cultural & Heritage', 'Nature & Scenery', 'Wildlife & Safari'],
-  selectedDestinations: ['Colombo', 'Kandy', 'Sigiriya', 'Ella', 'Galle'],
+  selectedDestinations: ['Colombo', 'Kandy', 'Sigiriya', 'Ella'],
   flightArrivalTime: '10:00',
+  arrivalDayPreference: 'decide_later',
+  arrivalColomboActivities: [],
+  departureDayPreference: 'decide_later',
+  departureTime: '',
+  departureActivities: [],
   pace: 'Moderate',
   activityDensity: 'balanced',
   physicalIntensity: 'Moderate',
-  accommodation: 'Superior',
   mealPlan: 'Half Board',
   specialRequirements: '',
   user: { name: '', email: '', phone: '', country: 'Sri Lanka' }
@@ -96,14 +103,23 @@ const INITIAL_PREFERENCES: TourPreferences = {
 
 function TripStudioPlanningPipelineContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const { user } = useAuth();
 
   // 3-Phase Pipeline state: 1: Plan Itinerary, 2: Add-Ons, 3: Checkout
   const [phase, setPhase] = useState<1 | 2 | 3>(1);
 
   // Phase 1 Wizard Step
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
-  const [preferences, setPreferences] = useState<TourPreferences>(INITIAL_PREFERENCES);
+  const [preferences, setPreferences] = useState<TourPreferences>({
+    ...INITIAL_PREFERENCES,
+    user: {
+      name: '',
+      email: '',
+      phone: '',
+      country: 'Sri Lanka',
+    },
+  });
+  const [departureDate, setDepartureDate] = useState("");
   const [showCustomSlider, setShowCustomSlider] = useState(false);
   const [customDays, setCustomDays] = useState(15);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -127,18 +143,33 @@ function TripStudioPlanningPipelineContent() {
 
   // Set initial tentative start date to 14 days from now if empty
   useEffect(() => {
-    if (!preferences.startDate) {
-      const defaultDate = new Date();
-      defaultDate.setDate(defaultDate.getDate() + 14);
+    const defaultDate = new Date();
+    defaultDate.setDate(defaultDate.getDate() + 14);
+    const initialDate = defaultDate.toISOString().split('T')[0];
+    void Promise.resolve().then(() => {
+      setDepartureDate((current) => current || dateAfter(initialDate, INITIAL_PREFERENCES.durationDays - 1));
       setPreferences(prev => ({
-        ...prev,
-        startDate: defaultDate.toISOString().split('T')[0]
+      ...prev,
+      startDate: prev.startDate || initialDate,
+      ...readArrivalDayChoice(),
+      ...readDepartureDayChoice(),
+      // Pre-fill traveller info from AuthContext when logged in (editable by user)
+      user: {
+        name: prev.user.name || user?.fullName || '',
+        email: prev.user.email || user?.email || '',
+        phone: prev.user.phone || '',
+        country: prev.user.country || 'Sri Lanka',
+      },
       }));
-    }
-  }, []);
+    });
+  }, [user]);
 
-  const updatePreference = (key: keyof TourPreferences, value: any) => {
-    setPreferences(prev => ({ ...prev, [key]: value }));
+  const updatePreference = (key: keyof TourPreferences, value: TourPreferences[keyof TourPreferences]) => {
+    if (key === 'startDate') setDepartureDate(dateAfter(String(value), preferences.durationDays - 1));
+    if (key === 'durationDays') setDepartureDate(dateAfter(preferences.startDate, Number(value) - 1));
+    setPreferences(prev => ({ ...prev, [key]: value,
+      ...(['selectedDestinations', 'interests', 'durationDays', 'planningType'].includes(key) ? { departureActivities: [] } : {}) }));
+    if (['startDate', 'durationDays', 'selectedDestinations', 'interests', 'planningType'].includes(key)) setDailyPlan([]);
     setValidationError(null);
   };
 
@@ -146,15 +177,29 @@ function TripStudioPlanningPipelineContent() {
   const validateCurrentStep = (stepNumber: number): string | null => {
     if (stepNumber === 1) {
       if (preferences.adults < 1) return "Please include at least 1 adult traveler.";
-      if (!preferences.startDate) return "Please choose a tentative start date.";
+      if (tripDays(preferences.startDate, departureDate) !== preferences.durationDays || preferences.durationDays < 3 || preferences.durationDays > 31)
+        return "Choose valid arrival and departure dates for a trip of 3 to 31 days.";
+      if (preferences.arrivalDayPreference === 'visit' && !preferences.arrivalColomboActivities.length) return "Choose at least one Colombo place for arrival day.";
       return null;
     }
     if (stepNumber === 3) {
+      if (preferences.departureDayPreference === 'visit') {
+        let finalCity = 'Colombo';
+        try { finalCity = generateExpertItinerary({ ...preferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
+        catch (cause) { return cause instanceof Error ? cause.message : 'Choose a feasible route first.'; }
+        if (!preferences.departureTime || !preferences.departureActivities.length ||
+          preferences.departureActivities.length * 1.25 > sightseeingWindowHours(preferences.departureTime, finalCity))
+          return "Choose departure activities that fit before the CMB airport transfer, or choose direct airport travel.";
+      }
       if (preferences.planningType === 'experience' && preferences.interests.length === 0) {
         return "Please select at least 1 interest to craft your itinerary.";
       }
       if (preferences.planningType === 'destination' && preferences.selectedDestinations.length === 0) {
         return "Please select at least 1 city destination.";
+      }
+      if (preferences.planningType === 'destination') {
+        const assessment = assessNamedRoute(preferences.selectedDestinations, preferences.durationDays);
+        if (assessment.errors.length) return assessment.errors.join(" ");
       }
       return null;
     }
@@ -168,12 +213,12 @@ function TripStudioPlanningPipelineContent() {
       return;
     }
     setValidationError(null);
-    setWizardStep((prev) => (Math.min(prev + 1, 4) as any));
+    setWizardStep((prev) => (Math.min(prev + 1, 4) as 1 | 2 | 3 | 4));
   };
 
   const handlePrevStep = () => {
     setValidationError(null);
-    setWizardStep((prev) => (Math.max(prev - 1, 1) as any));
+    setWizardStep((prev) => (Math.max(prev - 1, 1) as 1 | 2 | 3 | 4));
   };
 
   // Generate Itinerary using the Expert System
@@ -185,17 +230,19 @@ function TripStudioPlanningPipelineContent() {
     }
     setIsGenerating(true);
     setTimeout(() => {
-      const plan = generateExpertItinerary(preferences);
-      setDailyPlan(plan);
-      setIsGenerating(false);
-      setWizardStep(4); // Move to Itinerary Review
+      try {
+        const plan = generateExpertItinerary(preferences);
+        setDailyPlan(plan);
+        setWizardStep(4); // Move to Itinerary Review
+      } catch (cause) { setValidationError(cause instanceof Error ? cause.message : "This route is not feasible for the trip length."); }
+      finally { setIsGenerating(false); }
     }, 700);
   };
 
   // Reorder days in itinerary
   const moveDay = (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= dailyPlan.length) return;
+    if (index === 0 || index === dailyPlan.length - 1 || targetIndex < 1 || targetIndex >= dailyPlan.length - 1) return;
     const updated = [...dailyPlan];
     const temp = updated[index];
     updated[index] = updated[targetIndex];
@@ -223,8 +270,7 @@ function TripStudioPlanningPipelineContent() {
   };
 
   const cartTotal = cartItems.reduce((sum, item) => sum + item.price, 0);
-  const baseTripCost = (preferences.budget || 1200) * (preferences.adults || 2);
-  const grandTotal = baseTripCost + cartTotal;
+  const grandTotal = cartTotal;
 
   // Final Checkout Submission
   const handleCompletePayment = (e: React.FormEvent) => {
@@ -248,6 +294,10 @@ function TripStudioPlanningPipelineContent() {
   const filteredBusinesses = BUSINESS_PARTNERS_DATABASE.filter(
     b => b.city.toLowerCase() === currentActiveDay.city.toLowerCase() && b.category === activeCategory
   );
+  const interestRouteCities = preferences.planningType === 'experience' ? (() => {
+    try { return [...new Set(generateExpertItinerary(preferences).map((day) => day.city))]; }
+    catch { return []; }
+  })() : [];
 
   return (
     <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
@@ -284,8 +334,10 @@ function TripStudioPlanningPipelineContent() {
             <button
               onClick={() => {
                 if (dailyPlan.length === 0) {
-                  const plan = generateExpertItinerary(preferences);
-                  setDailyPlan(plan);
+                  const routeError = validateCurrentStep(3);
+                  if (routeError) { setValidationError(routeError); setPhase(1); setWizardStep(3); return; }
+                  try { setDailyPlan(generateExpertItinerary(preferences)); }
+                  catch (cause) { setValidationError(cause instanceof Error ? cause.message : "This route is not feasible."); return; }
                 }
                 setPhase(2);
               }}
@@ -435,6 +487,21 @@ function TripStudioPlanningPipelineContent() {
                   </div>
 
                   <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Departure date</label>
+                    <input type="date" required min={preferences.startDate || undefined} value={departureDate}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        setDepartureDate(next);
+                        const days = tripDays(preferences.startDate, next);
+                        if (days && days >= 3 && days <= 31) {
+                          setPreferences((current) => ({ ...current, durationDays: days, duration: `${days} Days`, departureActivities: [] }));
+                          setDailyPlan([]);
+                        }
+                      }} className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm" />
+                    <p className="mt-1 text-[10px] text-muted-foreground">{preferences.durationDays} days · {preferences.durationDays - 1} nights</p>
+                  </div>
+
+                  <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
                       Flight Arrival Time (at Colombo CMB)
                     </label>
@@ -448,13 +515,22 @@ function TripStudioPlanningPipelineContent() {
                       />
                     </div>
                     <p className="text-[10px] text-muted-foreground mt-1">
-                      Adjusts Day 1: immediate sightseeing vs. coastal rest
+                      Helps time your arrival-day transfer and chosen activities
                     </p>
                   </div>
                 </div>
 
-                {/* Travelers & Budget */}
-                <div className="grid sm:grid-cols-2 gap-4">
+                <ArrivalDaySelector value={preferences} onChange={(choice) => {
+                  const next = { ...preferences, ...choice };
+                  setPreferences(next);
+                  if (dailyPlan.length) setDailyPlan(generateExpertItinerary(next));
+                  saveArrivalDayChoice(choice);
+                  void updateSavedTripArrival(choice).catch(() => setValidationError("Your arrival choice is saved on this device, but could not sync to the saved trip."));
+                  setValidationError(null);
+                }} />
+
+                {/* Travelers */}
+                <div>
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
                       Travelers
@@ -491,30 +567,6 @@ function TripStudioPlanningPipelineContent() {
                     </div>
                   </div>
 
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                        Budget per Person (USD)
-                      </label>
-                      <span className="text-lg font-serif font-bold text-amber-600">
-                        ${preferences.budget}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min="500"
-                      max="5000"
-                      step="100"
-                      value={preferences.budget}
-                      onChange={(e) => updatePreference('budget', parseInt(e.target.value))}
-                      className="w-full accent-amber-600 cursor-pointer mt-3"
-                    />
-                    <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                      <span>$500 (Economy)</span>
-                      <span>$2,500 (Boutique)</span>
-                      <span>$5,000+ (Unlimited Luxury)</span>
-                    </div>
-                  </div>
                 </div>
 
                 {/* Pace of Travel */}
@@ -590,33 +642,6 @@ function TripStudioPlanningPipelineContent() {
                         </button>
                       ))}
                     </div>
-                  </div>
-                </div>
-
-                {/* Accommodation & Meal Plan */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                    Accommodation Tier
-                  </label>
-                  <div className="grid sm:grid-cols-4 gap-3">
-                    {ACCOMMODATION_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updatePreference('accommodation', opt.id)}
-                        className={`p-3.5 rounded-xl border text-left transition-all ${
-                          preferences.accommodation === opt.id
-                            ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                            : "bg-background border-border text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        <opt.icon className={`w-5 h-5 mb-1.5 ${preferences.accommodation === opt.id ? "text-[#f6ff52]" : "text-amber-600"}`} />
-                        <h4 className="font-bold text-xs">{opt.title}</h4>
-                        <p className={`text-[10px] mt-0.5 ${preferences.accommodation === opt.id ? "text-white/80" : "text-muted-foreground"}`}>
-                          {opt.desc}
-                        </p>
-                      </button>
-                    ))}
                   </div>
                 </div>
 
@@ -812,6 +837,7 @@ function TripStudioPlanningPipelineContent() {
                     height="320px"
                     className="border border-border/80"
                   />
+                  <DestinationFeasibility cities={preferences.selectedDestinations} totalDays={preferences.durationDays} />
 
                   <div>
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block mb-2">
@@ -828,6 +854,8 @@ function TripStudioPlanningPipelineContent() {
                               const updated = isSelected
                                 ? preferences.selectedDestinations.filter(c => c !== city.name)
                                 : [...preferences.selectedDestinations, city.name];
+                              const assessment = assessNamedRoute(updated, preferences.durationDays);
+                              if (!isSelected && assessment.errors.length) { setValidationError(assessment.errors.join(" ")); return; }
                               updatePreference('selectedDestinations', updated);
                             }}
                             className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
@@ -849,6 +877,23 @@ function TripStudioPlanningPipelineContent() {
                   </div>
                 </div>
               )}
+
+              {preferences.planningType === 'experience' &&
+                <DestinationFeasibility cities={interestRouteCities} totalDays={preferences.durationDays} />}
+
+              <DepartureDaySelector value={preferences} finalCity={(() => {
+                try { return generateExpertItinerary({ ...preferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
+                catch { return 'Colombo'; }
+              })()} onChange={(choice) => {
+                const next = { ...preferences, ...choice };
+                setPreferences(next);
+                if (dailyPlan.length) {
+                  try { setDailyPlan(generateExpertItinerary(next)); }
+                  catch (cause) { setValidationError(cause instanceof Error ? cause.message : "Choose a feasible route first."); }
+                }
+                saveDepartureDayChoice(choice);
+                void updateSavedTripDeparture(choice).catch(() => setValidationError("Departure choice saved on this device, but could not sync to the saved trip."));
+              }} />
 
               {/* Action Nav */}
               <div className="flex items-center justify-between pt-6 border-t border-border">
@@ -886,6 +931,24 @@ function TripStudioPlanningPipelineContent() {
           {wizardStep === 4 && (
             <div className="space-y-8 animate-in fade-in duration-500">
 
+              <section className="mx-auto max-w-5xl rounded-3xl bg-[#0d2b2a] p-6 text-white sm:p-8">
+                <h2 className="font-editorial text-2xl font-bold">Send this route to a travel agency</h2>
+                <p className="mt-2 text-sm text-[#d8e3e2]">Ask an agency for a package based on your itinerary.</p>
+                <BookingInquiryForm label="Inquire about this route" initialArrivalDate={preferences.startDate}
+                  arrivalDay={preferences}
+                  departureDay={preferences}
+                  initialDepartureDate={departureDate}
+                  initialFullName={preferences.user.name || user?.fullName || undefined}
+                  initialEmail={preferences.user.email || user?.email || undefined}
+                  initialPhone={preferences.user.phone || undefined}
+                  notes={`Route: ${[...new Set(dailyPlan.map((day) => day.city))].join(", ")}. Interests: ${preferences.interests.join(", ")}.`}
+                  planDetails={{ interests: preferences.interests, activities: [...new Set(dailyPlan.flatMap((day) => day.suggestedActivities))].slice(0, 30),
+                    cities: [...new Set(dailyPlan.map((day) => day.city))], days: dailyPlan.map((day) => ({
+                      dayNumber: day.dayNumber, date: day.date, city: day.city, morning: day.description,
+                      afternoon: day.suggestedActivities.join(", ") || "Flexible activities", evening: day.title })) }}
+                  className="mt-5 rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0d2b2a] hover:bg-white" />
+              </section>
+
               {/* Itinerary Header */}
               <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#123a4a]/15 text-center">
                 <span className="text-xs font-extrabold uppercase tracking-widest text-amber-700 block mb-1">
@@ -907,14 +970,6 @@ function TripStudioPlanningPipelineContent() {
                   <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-amber-600" />
                     <span>{preferences.adults} Adults, {preferences.children} Kids</span>
-                  </span>
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <DollarSign className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Est. ${preferences.budget} / person</span>
-                  </span>
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <Hotel className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{preferences.accommodation} Level</span>
                   </span>
                 </div>
               </div>
@@ -1014,7 +1069,7 @@ function TripStudioPlanningPipelineContent() {
                             <button
                               type="button"
                               onClick={() => moveDay(idx, 'up')}
-                              disabled={idx === 0}
+                              disabled={idx <= 1 || idx === dailyPlan.length - 1}
                               className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
                               title="Move day earlier"
                             >
@@ -1023,7 +1078,7 @@ function TripStudioPlanningPipelineContent() {
                             <button
                               type="button"
                               onClick={() => moveDay(idx, 'down')}
-                              disabled={idx === dailyPlan.length - 1}
+                              disabled={idx === 0 || idx >= dailyPlan.length - 2}
                               className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
                               title="Move day later"
                             >
@@ -1481,7 +1536,7 @@ function TripStudioPlanningPipelineContent() {
 
                   <button
                     type="submit"
-                    disabled={isProcessingPayment}
+                    disabled={isProcessingPayment || grandTotal <= 0}
                     className="w-full py-4 rounded-xl bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-extrabold text-sm tracking-wide transition-all shadow-xl flex items-center justify-center gap-2 mt-4"
                   >
                     {isProcessingPayment ? (
@@ -1497,7 +1552,7 @@ function TripStudioPlanningPipelineContent() {
                     )}
                   </button>
                   <p className="text-[10px] text-center text-muted-foreground">
-                    Guaranteed confirmation • Instant digital voucher packet • 24/7 on-island concierge assistance
+                    {grandTotal > 0 ? "Only selected items are included in this total." : "Add a stay or activity before checkout."}
                   </p>
                 </form>
               </div>
@@ -1509,17 +1564,7 @@ function TripStudioPlanningPipelineContent() {
                 </h3>
 
                 <div className="space-y-3 text-xs">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="font-bold block text-foreground">
-                        {dailyPlan.length}-Day Island Itinerary Base
-                      </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {preferences.adults} Adults ({preferences.accommodation} Level)
-                      </span>
-                    </div>
-                    <span className="font-bold text-foreground">${baseTripCost}</span>
-                  </div>
+                  <p className="text-[11px] text-muted-foreground">Your total reflects the stays and experiences you selected.</p>
 
                   {/* Add-ons list */}
                   {cartItems.map((item) => (
@@ -1678,10 +1723,15 @@ function TripStudioPlanningPipelineContent() {
   );
 }
 
+function PlanningModelRouter() {
+  const searchParams = useSearchParams();
+  return searchParams.get("model") === "A" ? <ModelAPlanner /> : <TripStudioPlanningPipelineContent />;
+}
+
 export default function TripStudioPlanningPipeline() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#d8e3e2] p-12 text-center text-sm font-bold text-[#0c0f12]">Loading Trip Studio Planner...</div>}>
-      <TripStudioPlanningPipelineContent />
+      <PlanningModelRouter />
     </Suspense>
   );
 }

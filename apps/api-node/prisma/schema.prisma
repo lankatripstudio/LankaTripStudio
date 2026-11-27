@@ -1,0 +1,421 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+  moduleFormat        = "cjs"
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TravelExperience {
+  Budget
+  Medium
+  Luxury
+}
+
+model AgencyPackages {
+  Id              String    @id(map: "PK_AgencyPackages") @db.Uuid
+  SupplierId      String    @db.Uuid
+  Title           String
+  DurationNights  Int
+  DestinationsCsv String
+  HighlightsJson  String
+  PriceFromUsd    Decimal   @db.Decimal(18, 2)
+  IsActive        Boolean
+  CreatedAtUtc    DateTime  @db.Timestamptz(6)
+  UpdatedAtUtc    DateTime  @db.Timestamptz(6)
+  Suppliers       Suppliers @relation(fields: [SupplierId], references: [Id], onUpdate: NoAction, map: "FK_AgencyPackages_Suppliers_SupplierId")
+
+  @@index([SupplierId], map: "IX_AgencyPackages_SupplierId")
+}
+
+model AspNetRoleClaims {
+  Id          Int         @id(map: "PK_AspNetRoleClaims") @default(autoincrement())
+  RoleId      String      @db.Uuid
+  ClaimType   String?
+  ClaimValue  String?
+  AspNetRoles AspNetRoles @relation(fields: [RoleId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetRoleClaims_AspNetRoles_RoleId")
+
+  @@index([RoleId], map: "IX_AspNetRoleClaims_RoleId")
+}
+
+model AspNetRoles {
+  Id               String             @id(map: "PK_AspNetRoles") @db.Uuid
+  Name             String?            @db.VarChar(256)
+  NormalizedName   String?            @unique(map: "RoleNameIndex") @db.VarChar(256)
+  ConcurrencyStamp String?
+  AspNetRoleClaims AspNetRoleClaims[]
+  AspNetUserRoles  AspNetUserRoles[]
+}
+
+model AspNetUserClaims {
+  Id          Int         @id(map: "PK_AspNetUserClaims") @default(autoincrement())
+  UserId      String      @db.Uuid
+  ClaimType   String?
+  ClaimValue  String?
+  AspNetUsers AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserClaims_AspNetUsers_UserId")
+
+  @@index([UserId], map: "IX_AspNetUserClaims_UserId")
+}
+
+model AspNetUserLogins {
+  LoginProvider       String
+  ProviderKey         String
+  ProviderDisplayName String?
+  UserId              String      @db.Uuid
+  AspNetUsers         AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserLogins_AspNetUsers_UserId")
+
+  @@id([LoginProvider, ProviderKey], map: "PK_AspNetUserLogins")
+  @@index([UserId], map: "IX_AspNetUserLogins_UserId")
+}
+
+model AspNetUserRoles {
+  UserId      String      @db.Uuid
+  RoleId      String      @db.Uuid
+  AspNetRoles AspNetRoles @relation(fields: [RoleId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserRoles_AspNetRoles_RoleId")
+  AspNetUsers AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserRoles_AspNetUsers_UserId")
+
+  @@id([UserId, RoleId], map: "PK_AspNetUserRoles")
+  @@index([RoleId], map: "IX_AspNetUserRoles_RoleId")
+}
+
+model AspNetUserTokens {
+  UserId        String      @db.Uuid
+  LoginProvider String
+  Name          String
+  Value         String?
+  AspNetUsers   AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserTokens_AspNetUsers_UserId")
+
+  @@id([UserId, LoginProvider, Name], map: "PK_AspNetUserTokens")
+}
+
+model AspNetUsers {
+  Id                   String             @id(map: "PK_AspNetUsers") @db.Uuid
+  UserName             String?            @db.VarChar(256)
+  NormalizedUserName   String?            @unique(map: "UserNameIndex") @db.VarChar(256)
+  Email                String?            @db.VarChar(256)
+  NormalizedEmail      String?            @db.VarChar(256)
+  EmailConfirmed       Boolean
+  PasswordHash         String?
+  SecurityStamp        String?
+  ConcurrencyStamp     String?
+  PhoneNumber          String?
+  PhoneNumberConfirmed Boolean
+  TwoFactorEnabled     Boolean
+  LockoutEnd           DateTime?          @db.Timestamptz(6)
+  LockoutEnabled       Boolean
+  AccessFailedCount    Int
+  AspNetUserClaims     AspNetUserClaims[]
+  AspNetUserLogins     AspNetUserLogins[]
+  AspNetUserRoles      AspNetUserRoles[]
+  AspNetUserTokens     AspNetUserTokens[]
+
+  @@index([NormalizedEmail], map: "EmailIndex")
+}
+
+model AuditLogs {
+  Id           String   @id(map: "PK_AuditLogs") @db.Uuid
+  TimestampUtc DateTime @db.Timestamptz(6)
+  ActorUserId  String
+  ActorRole    String
+  Action       String
+  EntityName   String
+  EntityId     String
+  BeforeJson   String?
+  AfterJson    String?
+  Source       String
+}
+
+model Bookings {
+  Id                String           @id(map: "PK_Bookings") @db.Uuid
+  BookingReference  String           @unique(map: "IX_Bookings_BookingReference")
+  TripDraftId       String           @db.Uuid
+  QuoteId           String?          @db.Uuid
+  OperationalStatus Int
+  PaymentStatus     Int
+  TotalAmountUsd    Decimal          @db.Decimal(18, 2)
+  PaidAmountUsd     Decimal          @db.Decimal(18, 2)
+  Currency          String
+  CreatedAtUtc      DateTime         @db.Timestamptz(6)
+  UpdatedAtUtc      DateTime         @db.Timestamptz(6)
+  TripDrafts        TripDrafts       @relation(fields: [TripDraftId], references: [Id], onUpdate: NoAction, map: "FK_Bookings_TripDrafts_TripDraftId")
+  PaymentLedgers    PaymentLedgers[]
+  Vouchers          Vouchers[]
+
+  @@index([TripDraftId], map: "IX_Bookings_TripDraftId")
+}
+
+model Cities {
+  Id               String             @id(map: "PK_Cities") @db.Uuid
+  Name             String             @unique(map: "IX_Cities_Name")
+  Province         String
+  Latitude         Float
+  Longitude        Float
+  Description      String
+  ImageUrl         String
+  CreatedAtUtc     DateTime           @db.Timestamptz(6)
+  UpdatedAtUtc     DateTime           @db.Timestamptz(6)
+  CityActivities   CityActivities[]
+  TripDestinations TripDestinations[]
+}
+
+model CityActivities {
+  Id                String   @id(map: "PK_CityActivities") @db.Uuid
+  CityId            String   @db.Uuid
+  Name              String
+  Category          String
+  DurationHours     Float
+  EstimatedPriceUsd Decimal  @db.Decimal(18, 2)
+  Description       String
+  CreatedAtUtc      DateTime @db.Timestamptz(6)
+  UpdatedAtUtc      DateTime @db.Timestamptz(6)
+  Cities            Cities   @relation(fields: [CityId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_CityActivities_Cities_CityId")
+
+  @@unique([CityId, Name], map: "IX_CityActivities_CityId_Name")
+}
+
+model ItineraryItems {
+  Id                       String     @id(map: "PK_ItineraryItems") @db.Uuid
+  TripDraftId              String     @db.Uuid
+  ListingId                String?    @db.Uuid
+  DayNumber                Int
+  SortOrder                Int
+  ServiceDate              DateTime   @db.Date
+  CustomTitle              String
+  Category                 Int
+  Quantity                 Int
+  EstimatedPriceUsd        Decimal    @db.Decimal(18, 2)
+  ConfirmedPriceUsd        Decimal?   @db.Decimal(18, 2)
+  SupplierStatus           Int
+  SupplierReplyDeadlineUtc DateTime?  @db.Timestamptz(6)
+  PolicySnapshot           String
+  CreatedAtUtc             DateTime   @db.Timestamptz(6)
+  UpdatedAtUtc             DateTime   @db.Timestamptz(6)
+  Listings                 Listings?  @relation(fields: [ListingId], references: [Id], onDelete: NoAction, onUpdate: NoAction, map: "FK_ItineraryItems_Listings_ListingId")
+  TripDrafts               TripDrafts @relation(fields: [TripDraftId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_ItineraryItems_TripDrafts_TripDraftId")
+
+  @@index([ListingId], map: "IX_ItineraryItems_ListingId")
+  @@index([TripDraftId], map: "IX_ItineraryItems_TripDraftId")
+}
+
+model Listings {
+  Id                         String           @id(map: "PK_Listings") @db.Uuid
+  SupplierId                 String           @db.Uuid
+  Title                      String
+  Category                   Int
+  Destination                String
+  StarRating                 Int?
+  BasePriceUsd               Decimal          @db.Decimal(18, 2)
+  PricingUnit                String
+  RequiresManualCheck        Boolean
+  AllowsDeposit              Boolean
+  CancellationPolicyText     String
+  FreeCancellationDaysBefore Int?
+  IsPublished                Boolean
+  CreatedAtUtc               DateTime         @db.Timestamptz(6)
+  UpdatedAtUtc               DateTime         @db.Timestamptz(6)
+  Description                String           @default("") @db.VarChar(2000)
+  ImageUrl                   String           @default("")
+  DriverName                 String           @default("")
+  DriverStatus               String           @default("")
+  VehicleCapacity            Int?
+  VehicleType                String           @default("")
+  ItineraryItems             ItineraryItems[]
+  Suppliers                  Suppliers        @relation(fields: [SupplierId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Listings_Suppliers_SupplierId")
+
+  @@index([SupplierId], map: "IX_Listings_SupplierId")
+}
+
+model PartnerAgreements {
+  Id                 String   @id(map: "PK_PartnerAgreements") @db.Uuid
+  UserId             String   @db.Uuid
+  PartnerRole        String
+  BusinessName       String
+  ContactEmail       String
+  SltdaLicenseNumber String
+  CommissionRate     Decimal  @db.Decimal(18, 2)
+  AgreementVersion   String
+  SignatoryName      String
+  SignatoryTitle     String
+  SignatureDataUrl   String
+  SignedAtUtc        DateTime @db.Timestamptz(6)
+  EmailSent          Boolean
+}
+
+model PaymentLedgers {
+  Id                    String   @id(map: "PK_PaymentLedgers") @db.Uuid
+  BookingId             String   @db.Uuid
+  GatewayProvider       String
+  GatewayTransactionRef String
+  EntryType             String
+  Amount                Decimal  @db.Decimal(18, 2)
+  Currency              String
+  GatewayFee            Decimal  @db.Decimal(18, 2)
+  IsSettled             Boolean
+  MaskedCardLast4       String?
+  CreatedAtUtc          DateTime @db.Timestamptz(6)
+  UpdatedAtUtc          DateTime @db.Timestamptz(6)
+  ItineraryItemId       String?  @db.Uuid
+  Bookings              Bookings @relation(fields: [BookingId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_PaymentLedgers_Bookings_BookingId")
+
+  @@unique([GatewayProvider, GatewayTransactionRef], map: "IX_PaymentLedgers_GatewayProvider_GatewayTransactionRef")
+  @@index([BookingId], map: "IX_PaymentLedgers_BookingId")
+}
+
+model Quotes {
+  Id                             String     @id(map: "PK_Quotes") @db.Uuid
+  TripDraftId                    String     @db.Uuid
+  Version                        Int
+  ItemsSubtotalUsd               Decimal    @db.Decimal(18, 2)
+  TaxesUsd                       Decimal    @db.Decimal(18, 2)
+  ServiceFeeUsd                  Decimal    @db.Decimal(18, 2)
+  PlatformCommissionDisclosedUsd Decimal    @db.Decimal(18, 2)
+  TotalUsd                       Decimal    @db.Decimal(18, 2)
+  EligibleDepositUsd             Decimal?   @db.Decimal(18, 2)
+  ExpiresAtUtc                   DateTime   @db.Timestamptz(6)
+  IsAccepted                     Boolean
+  CreatedAtUtc                   DateTime   @db.Timestamptz(6)
+  UpdatedAtUtc                   DateTime   @db.Timestamptz(6)
+  TripDrafts                     TripDrafts @relation(fields: [TripDraftId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Quotes_TripDrafts_TripDraftId")
+
+  @@index([TripDraftId], map: "IX_Quotes_TripDraftId")
+}
+
+model Suppliers {
+  Id                 String           @id(map: "PK_Suppliers") @db.Uuid
+  SupplierCode       String           @unique(map: "IX_Suppliers_SupplierCode")
+  OwnerUserId        String           @db.Uuid
+  BusinessName       String
+  PrimaryCategory    Int
+  CityDistrict       String
+  ContactEmail       String
+  ContactPhone       String
+  SltdaLicenseNumber String?
+  LicenseExpiryDate  DateTime?        @db.Date
+  VerificationStatus Int
+  CommissionRate     Decimal          @db.Decimal(18, 2)
+  BankAccountMasked  String?
+  CreatedAtUtc       DateTime         @db.Timestamptz(6)
+  UpdatedAtUtc       DateTime         @db.Timestamptz(6)
+  AgencyPackages     AgencyPackages[]
+  Listings           Listings[]
+}
+
+model TripDestinations {
+  Id           String     @id(map: "PK_TripDestinations") @db.Uuid
+  TripDraftId  String     @db.Uuid
+  CityId       String     @db.Uuid
+  StayNights   Int
+  StayPriority Int
+  SortOrder    Int
+  CreatedAtUtc DateTime   @db.Timestamptz(6)
+  UpdatedAtUtc DateTime   @db.Timestamptz(6)
+  Cities       Cities     @relation(fields: [CityId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_TripDestinations_Cities_CityId")
+  TripDrafts   TripDrafts @relation(fields: [TripDraftId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_TripDestinations_TripDrafts_TripDraftId")
+
+  @@unique([TripDraftId, CityId], map: "IX_TripDestinations_TripDraftId_CityId")
+  @@index([CityId], map: "IX_TripDestinations_CityId")
+}
+
+model TripDrafts {
+  Id                                  String             @id(map: "PK_TripDrafts") @db.Uuid
+  ReferenceCode                       String             @unique(map: "IX_TripDrafts_ReferenceCode")
+  TravelerUserId                      String?            @db.Uuid
+  LeadFullName                        String
+  LeadEmail                           String
+  LeadPhone                           String
+  LeadCountry                         String
+  DestinationsCsv                     String
+  StartDate                           DateTime?          @db.Date
+  Nights                              Int
+  DatesFlexible                       Boolean
+  Adults                              Int
+  Children                            Int
+  Pace                                String
+  InterestsJson                       String
+  ArrivalDayPreference                String             @default("decide_later")
+  ArrivalColomboActivitiesJson        String             @default("[]")
+  DepartureDayPreference              String             @default("decide_later")
+  DepartureTime                       String?
+  DepartureActivitiesJson             String             @default("[]")
+  SpecialRequests                     String?
+  SelectedPath                        Int
+  Status                              Int
+  AssignedStaffOrAgencyId             String?            @db.Uuid
+  Version                             Int
+  CreatedAtUtc                        DateTime           @db.Timestamptz(6)
+  UpdatedAtUtc                        DateTime           @db.Timestamptz(6)
+  AgencyHotelCheckAssistanceRequested Boolean            @default(false)
+  AgencyInquirySubmittedAtUtc         DateTime?          @db.Timestamptz(6)
+  Bookings                            Bookings[]
+  ItineraryItems                      ItineraryItems[]
+  Quotes                              Quotes[]
+  TripDestinations                    TripDestinations[]
+}
+
+model Vouchers {
+  Id                      String   @id(map: "PK_Vouchers") @db.Uuid
+  VoucherCode             String   @unique(map: "IX_Vouchers_VoucherCode")
+  BookingId               String   @db.Uuid
+  ItineraryItemId         String   @db.Uuid
+  SupplierConfirmationRef String
+  PdfStoragePath          String
+  IssuedAtUtc             DateTime @db.Timestamptz(6)
+  CreatedAtUtc            DateTime @db.Timestamptz(6)
+  UpdatedAtUtc            DateTime @db.Timestamptz(6)
+  Bookings                Bookings @relation(fields: [BookingId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Vouchers_Bookings_BookingId")
+
+  @@index([BookingId], map: "IX_Vouchers_BookingId")
+}
+
+model EFMigrationsHistory {
+  MigrationId    String @id(map: "PK___EFMigrationsHistory") @db.VarChar(150)
+  ProductVersion String @db.VarChar(32)
+
+  @@map("__EFMigrationsHistory")
+}
+
+model ConsultationBooking {
+  id               String   @id @default(uuid()) @db.Uuid
+  fullName         String
+  email            String
+  phone            String
+  arrivalDate      DateTime @db.Date
+  departureDate    DateTime @db.Date
+  timeZone         String
+  consultationDate String
+  slotStartUtc     DateTime @db.Timestamptz(6)
+  status           String   @default("CONFIRMED")
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([slotStartUtc], map: "consultation_bookings_active_slot_unique", where: { status: { not: "CANCELLED" } })
+  @@index([consultationDate, status])
+  @@map("consultation_bookings")
+}
+
+model BookingInquiry {
+  id               String           @id @default(uuid()) @db.Uuid
+  agencyId         String?
+  tripId           String?          @db.Uuid
+  fullName         String
+  arrivalDate      DateTime         @db.Date
+  departureDate    DateTime         @db.Date
+  phone            String
+  email            String
+  travelExperience TravelExperience
+  notes            String?
+  arrivalDayPreference String?          @default("decide_later")
+  arrivalColomboActivitiesJson String? @default("[]")
+  departureDayPreference String? @default("decide_later")
+  departureTime String?
+  departureActivitiesJson String? @default("[]")
+  status           String           @default("PENDING")
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@index([agencyId, createdAt])
+  @@index([tripId])
+  @@map("booking_inquiries")
+}

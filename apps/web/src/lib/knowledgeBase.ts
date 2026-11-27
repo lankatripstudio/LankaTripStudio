@@ -4,9 +4,11 @@ import {
   TravelAgency, 
   TourPreferences, 
   ItineraryDayPlan,
-  AccommodationTierType,
   CategoryType
 } from '@/types/travel';
+import { arrivalDayNote, arrivalDayTitle } from '@/lib/arrivalDay';
+import { assessRoute, maxDestinations } from '@/lib/routeFeasibility';
+import { departureDayNote, departureDayTitle } from '@/lib/departureDay';
 
 export const INTEREST_OPTIONS = [
   {
@@ -1021,21 +1023,7 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       .map(name => CITIES_DATABASE.find(c => c.name.toLowerCase() === name.toLowerCase()))
       .filter((c): c is CityData => Boolean(c));
 
-    // If user selected only 1 or 2 cities, automatically augment with connecting cities
-    if (matched.length <= 2) {
-      const existingNames = new Set(matched.map(c => c.name));
-      const logicalAdditions = ['Colombo', 'Kandy', 'Sigiriya', 'Ella', 'Galle'].filter(name => !existingNames.has(name));
-      
-      const augmented = [...matched];
-      for (const name of logicalAdditions) {
-        if (augmented.length >= Math.min(5, Math.ceil(daysCount / 2))) break;
-        const toAdd = CITIES_DATABASE.find(c => c.name === name);
-        if (toAdd) augmented.push(toAdd);
-      }
-      selectedCities = orderCitiesGeographically(augmented);
-    } else {
-      selectedCities = orderCitiesGeographically(matched);
-    }
+    selectedCities = matched;
   } else {
     // Experience Mode: Pick cities matching user's selected interests
     const userInterests = preferences.interests.length > 0 ? preferences.interests : ['Cultural & Heritage', 'Nature & Scenery'];
@@ -1051,14 +1039,14 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     });
 
     scoredCities.sort((a, b) => b.score - a.score);
-    const topCities = scoredCities.slice(0, Math.min(5, Math.ceil(daysCount / 2))).map(s => s.city);
+    const topCities = scoredCities.slice(0, Math.min(maxDestinations(daysCount) + 1, Math.ceil(daysCount / 2))).map(s => s.city);
     
     // Ensure Colombo is present as arrival hub if not already
     if (!topCities.some(c => c.name === 'Colombo')) {
       const colombo = CITIES_DATABASE.find(c => c.name === 'Colombo');
       if (colombo) topCities.unshift(colombo);
     }
-    selectedCities = orderCitiesGeographically(topCities);
+    selectedCities = topCities;
   }
 
   if (selectedCities.length === 0) {
@@ -1070,6 +1058,22 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       CITIES_DATABASE[4], // Galle
     ];
   }
+  const colombo = CITIES_DATABASE.find((city) => city.name === 'Colombo');
+  if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
+  const toRouteCity = (city: CityData) => ({ id: city.id, name: city.name, lat: city.lat, lng: city.lng });
+  if (preferences.planningType === 'destination') {
+    const assessment = assessRoute(selectedCities.map(toRouteCity), daysCount);
+    if (assessment.errors.length) throw new Error(assessment.errors.join(' '));
+  } else {
+    const practical: CityData[] = colombo ? [colombo] : [];
+    for (const city of selectedCities.filter((item) => item.id !== colombo?.id)) {
+      if (assessRoute([...practical, city].map(toRouteCity), daysCount).errors.length === 0) practical.push(city);
+    }
+    selectedCities = practical;
+  }
+  const orderedRoute = assessRoute(selectedCities.map(toRouteCity), daysCount);
+  selectedCities = orderedRoute.ordered.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.id))
+    .filter((city): city is CityData => Boolean(city));
 
   // 2. Distribute Days across Selected Cities
   const result: ItineraryDayPlan[] = [];
@@ -1081,9 +1085,11 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     const dateFormatted = currentDate.toISOString().split('T')[0];
 
     // Pick city for this day: spread evenly
-    const cityIndex = Math.min(Math.floor((i / daysCount) * selectedCities.length), selectedCities.length - 1);
+    const cityAtDay = (index: number) => index === 0 ? 0 : Math.min(
+      Math.floor(index * selectedCities.length / Math.max(1, daysCount - 1)), selectedCities.length - 1);
+    const cityIndex = cityAtDay(i);
     const city = selectedCities[cityIndex];
-    const prevCity = i > 0 ? selectedCities[Math.min(Math.floor(((i - 1) / daysCount) * selectedCities.length), selectedCities.length - 1)] : null;
+    const prevCity = i > 0 ? selectedCities[cityAtDay(i - 1)] : null;
     const isTransferDay = i > 0 && prevCity?.name !== city.name;
 
     // Day 1 special logic based on flight arrival
@@ -1092,15 +1098,9 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     let transparencyReason = `Selected for your interest in ${preferences.interests[0] || 'Ceylon Discovery'}`;
 
     if (dayNumber === 1) {
-      if (flightHour >= 15) {
-        dayTitle = `Arrival at CMB & Relaxing Evening in ${city.name}`;
-        dayDesc = `After landing at Colombo CMB at ${preferences.flightArrivalTime}, private transfer to your hotel. Unwind with seaside dining and a restful evening.`;
-        transparencyReason = 'Adapted for your afternoon/evening flight arrival.';
-      } else {
-        dayTitle = `Morning Arrival & First Impressions of ${city.name}`;
-        dayDesc = `Morning flight arrival at Colombo CMB. Meet your private chauffeur and begin your introduction to the island.`;
-        transparencyReason = 'Adapted for your morning flight arrival to maximize sightseeing.';
-      }
+      dayTitle = arrivalDayTitle(preferences.arrivalDayPreference);
+      dayDesc = arrivalDayNote(preferences);
+      transparencyReason = flightHour >= 15 ? 'Arrival in Colombo after 15:00; confirm timing for selected activities.' : 'Arrival day follows your selected preference.';
     } else if (isTransferDay) {
       dayTitle = `Journey from ${prevCity?.name} to ${city.name}`;
       dayDesc = `Scenic transfer across Sri Lanka's picturesque countryside with stops at key viewpoints and local plantations.`;
@@ -1118,12 +1118,26 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       personalizationNote: `Tailored for ${preferences.pace} pace (${preferences.activityDensity} density)`,
       isTransferDay,
       driveTimeHours: isTransferDay ? 2.5 : 0,
-      places: city.places,
-      suggestedActivities: city.places.map(p => p.name),
-      accommodationTier: preferences.accommodation || 'Superior'
+      places: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'
+        ? city.places.filter((place) => preferences.arrivalColomboActivities.includes(place.name)) : []) : city.places,
+      suggestedActivities: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'
+        ? preferences.arrivalColomboActivities : []) : city.places.map(p => p.name),
     });
   }
 
+  const finalDay = result.at(-1);
+  if (finalDay) {
+    if (result.length === 1) {
+      finalDay.description += ` ${departureDayNote(preferences)}`;
+      finalDay.places = [];
+      finalDay.suggestedActivities = preferences.departureDayPreference === 'visit' ? preferences.departureActivities : [];
+    } else {
+      finalDay.title = departureDayTitle(preferences);
+      finalDay.description = departureDayNote(preferences);
+      finalDay.places = [];
+      finalDay.suggestedActivities = preferences.departureDayPreference === 'visit' ? preferences.departureActivities : [];
+    }
+  }
   return result;
 }
 

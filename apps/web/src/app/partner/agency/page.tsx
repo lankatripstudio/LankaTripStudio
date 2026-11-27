@@ -13,6 +13,7 @@ import {
   PlannerTripSummary,
 } from "@/lib/partnerApi";
 import { PartnerAgreementPanel } from "@/components/PartnerAgreementPanel";
+import { BookingInquiryList } from "@/components/BookingInquiryList";
 
 export default function AgencyPortalPage() {
   const { user, isLoading: authLoading } = useAuth();
@@ -108,6 +109,7 @@ export default function AgencyPortalPage() {
 
   const navItems: SidebarNavItem[] = [
     { id: "trips", label: "Assigned trips", badge: trips.length },
+    { id: "inquiries", label: "Booking inquiries" },
     { id: "meetings", label: "Meeting calendar", badge: meetings.length },
     { id: "plans", label: "Trip plans" },
     { id: "suppliers", label: "Suppliers" },
@@ -134,6 +136,7 @@ export default function AgencyPortalPage() {
             <h1 className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
               {section === "trips" &&
                 `${greeting} Matched trip delivery`}
+              {section === "inquiries" && "Booking inquiries"}
               {section === "meetings" &&
                 "Meeting calendar • March (Colombo UTC+5:30)"}
               {section === "plans" && "Trip plans proposal workbench"}
@@ -165,6 +168,8 @@ export default function AgencyPortalPage() {
             {message}
           </div>
         )}
+
+        {section === "inquiries" && <BookingInquiryList />}
 
         {/* Active Trip Selector Pills */}
         {trips.length > 0 && (

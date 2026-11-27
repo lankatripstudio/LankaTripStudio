@@ -7,6 +7,7 @@ import {
   ArrowRight, Compass, Sparkles, Phone, Mail, Globe2, Car
 } from "lucide-react";
 import { TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
+import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 
 export default function AgenciesDirectoryPage() {
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>("All");
@@ -41,6 +42,9 @@ export default function AgenciesDirectoryPage() {
             <span className="flex items-center gap-1.5">
               <Car className="w-4 h-4 text-[#f6ff52]" /> Modern AC Fleet & National Chauffeur Guides
             </span>
+          </div>
+          <div className="mt-8">
+            <BookingInquiryForm label="Ask us to match an agency" className="rounded-full bg-[#b6fce1] px-6 py-3 text-sm font-extrabold text-[#0d2b2a] hover:bg-white" />
           </div>
         </div>
       </section>
@@ -161,12 +165,18 @@ export default function AgenciesDirectoryPage() {
 
                   {/* Button 2: Design Based on Your Interest */}
                   <Link
-                    href={`/agencies/${agency.slug}?view=custom`}
+                    href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}`}
                     className="flex-1 px-6 py-3.5 rounded-full bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-extrabold text-xs tracking-wider uppercase text-center transition-all shadow-md flex items-center justify-center gap-2"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-[#f6ff52]" />
                     <span>Design Based on Your Interest</span>
                   </Link>
+                  <BookingInquiryForm
+                    label="Inquire about a package"
+                    agencyId={agency.id}
+                    agencyName={agency.name}
+                    className="flex-1 rounded-full border border-[#0d2b2a] px-5 py-3 text-center text-xs font-extrabold uppercase text-[#0d2b2a] hover:bg-[#b6fce1]"
+                  />
                 </div>
 
               </div>

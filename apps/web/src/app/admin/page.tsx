@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SidebarNavItem, WorkspaceSidebar } from "@/components/WorkspaceSidebar";
+import { BookingInquiryList } from "@/components/BookingInquiryList";
 import { fetchPlannerTrips, PlannerTripSummary } from "@/lib/partnerApi";
 import {
   AdminSupplierItem,
@@ -145,11 +146,11 @@ export default function AdminOpsPage() {
 
   useEffect(() => {
     if (!isAdmin) {
-      setLoading(false);
+      void Promise.resolve().then(() => setLoading(false));
       return;
     }
 
-    loadData()
+    void Promise.resolve().then(loadData)
       .catch((err: unknown) =>
         setError(
           err instanceof Error ? err.message : "Failed to load admin data."
@@ -277,6 +278,7 @@ export default function AdminOpsPage() {
       badge: pendingSuppliers.length,
     },
     { id: "queue", label: "Booking queue", badge: bookingsQueue.length },
+    { id: "inquiries", label: "Booking inquiries" },
     { id: "payments", label: "Payments & payouts" },
     {
       id: "refunds",
@@ -308,6 +310,7 @@ export default function AdminOpsPage() {
               {section === "suppliers" &&
                 "Supplier approvals • verification queue"}
               {section === "queue" && "Booking queue • platform-wide operations"}
+              {section === "inquiries" && "Booking inquiries • package preferences"}
               {section === "payments" && "Payments & payout operations"}
               {section === "refunds" && "Refunds & disputes • case review"}
               {section === "featured" && "Featured listings • placement review"}
@@ -348,6 +351,8 @@ export default function AdminOpsPage() {
             {error}
           </div>
         )}
+
+        {section === "inquiries" && <BookingInquiryList />}
 
         {/* 1. OVERVIEW (Screen 13) */}
         {section === "overview" && (

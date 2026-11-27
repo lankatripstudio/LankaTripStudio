@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, use, Suspense } from "react";
+import { useState, useEffect, use, Suspense } from "react";
 import Link from "next/link";
 import { notFound, useSearchParams } from "next/navigation";
 import { 
@@ -12,6 +12,16 @@ import { TRAVEL_AGENCIES_DATABASE, INTEREST_OPTIONS } from "@/lib/knowledgeBase"
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { generateExpertItinerary } from "@/lib/knowledgeBase";
 import { AgencyPackage, TourPreferences } from "@/types/travel";
+import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
+import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
+import { DepartureDaySelector } from "@/components/DepartureDaySelector";
+import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
+import { useAuth } from "@/context/AuthContext";
+import type { ItineraryDayPlan } from "@/types/travel";
+import { dateAfter, tripDays } from "@/lib/tripDates";
+import { DestinationFeasibility } from "@/components/DestinationFeasibility";
+import { sightseeingWindowHours } from "@/lib/departureDay";
 
 function AgencyProfileContent({
   params,
@@ -39,48 +49,63 @@ function AgencyProfileContent({
     d.setDate(d.getDate() + 21);
     return d.toISOString().split("T")[0];
   });
+  const [customDepartureDate, setCustomDepartureDate] = useState(() => dateAfter(customStartDate, customDays - 1));
   const [customAdults, setCustomAdults] = useState(2);
   const [customChildren, setCustomChildren] = useState(0);
-  const [customBudget, setCustomBudget] = useState(1500);
   const [customInterests, setCustomInterests] = useState<string[]>([agency.specialties[0] || "Cultural & Heritage"]);
   const [customNotes, setCustomNotes] = useState("");
-  const [clientName, setClientName] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
+  const [customArrivalDay, setCustomArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  const [customDepartureDay, setCustomDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) { setCustomArrivalDay(readArrivalDayChoice()); setCustomDepartureDay(readDepartureDayChoice()); } });
+    return () => { active = false; };
+  }, []);
+  // Traveller info – pre-filled from AuthProvider when logged in, editable via BookingInquiryForm
+  const { user } = useAuth();
   
   // Custom Itinerary Result & Inquiry Submission
-  const [generatedPlan, setGeneratedPlan] = useState<any[] | null>(null);
-  const [inquirySubmitted, setInquirySubmitted] = useState(false);
-  const [packageInquirySubmitted, setPackageInquirySubmitted] = useState(false);
+  const [generatedPlan, setGeneratedPlan] = useState<ItineraryDayPlan[] | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
 
-  const handleGenerateCustomItinerary = () => {
-    const prefs: TourPreferences = {
+  const customPreferences: TourPreferences = {
       planningType: 'experience',
       duration: customDuration,
       durationDays: customDays,
       startDate: customStartDate,
       adults: customAdults,
       children: customChildren,
-      budget: customBudget,
       interests: customInterests,
       selectedDestinations: [],
       flightArrivalTime: '10:00',
+      ...customArrivalDay,
+      ...customDepartureDay,
       pace: 'Moderate',
       activityDensity: 'balanced',
       physicalIntensity: 'Moderate',
-      accommodation: 'Superior',
       mealPlan: 'Half Board',
       specialRequirements: customNotes,
-      user: { name: clientName, email: clientEmail, phone: clientPhone }
+      // Pre-filled from AuthContext; BookingInquiryForm allows editing
+      user: { name: user?.fullName ?? '', email: user?.email ?? '', phone: '' }
     };
+  const customFinalCity = generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).at(-1)?.city ?? "Colombo";
+  const customRouteCities = [...new Set(generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).map((day) => day.city))];
 
-    const plan = generateExpertItinerary(prefs);
+  const handleGenerateCustomItinerary = () => {
+    if (tripDays(customStartDate, customDepartureDate) !== customDays || customDays < 3 || customDays > 31) {
+      setCustomError("Choose valid arrival and departure dates for 3 to 31 days."); return;
+    }
+    if (customArrivalDay.arrivalDayPreference === "visit" && !customArrivalDay.arrivalColomboActivities.length) {
+      setCustomError("Choose Colombo activities for your arrival day."); return;
+    }
+    if (customDepartureDay.departureDayPreference === "visit" && (!customDepartureDay.departureTime ||
+      !customDepartureDay.departureActivities.length ||
+      customDepartureDay.departureActivities.length * 1.25 > sightseeingWindowHours(customDepartureDay.departureTime, customFinalCity))) {
+      setCustomError("Choose departure activities that fit before your CMB airport transfer."); return;
+    }
+    setCustomError(null);
+    const plan = generateExpertItinerary(customPreferences);
     setGeneratedPlan(plan);
-  };
-
-  const handleSubmitAgencyInquiry = (e: React.FormEvent) => {
-    e.preventDefault();
-    setInquirySubmitted(true);
   };
 
   return (
@@ -146,9 +171,8 @@ function AgencyProfileContent({
               <span>View Existing Packages ({agency.packages.length})</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("custom")}
+            <Link
+              href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}`}
               className={`px-7 py-3.5 rounded-full font-bold text-xs tracking-wider uppercase transition-all flex items-center gap-2 ${
                 activeTab === "custom"
                   ? "bg-[#f6ff52] text-[#0c0f12] shadow-md"
@@ -157,7 +181,7 @@ function AgencyProfileContent({
             >
               <Sparkles className="w-4 h-4 text-[#f6ff52]" />
               <span>Design Based on Your Interest</span>
-            </button>
+            </Link>
           </div>
         </div>
       </section>
@@ -181,7 +205,6 @@ function AgencyProfileContent({
                   type="button"
                   onClick={() => {
                     setSelectedPackage(pkg);
-                    setPackageInquirySubmitted(false);
                   }}
                   className={`w-full p-5 rounded-3xl border text-left transition-all flex flex-col justify-between ${
                     selectedPackage?.id === pkg.id
@@ -316,52 +339,14 @@ function AgencyProfileContent({
 
                 {/* Package Inquiry Submission Form */}
                 <div className="pt-6 border-t border-border">
-                  {!packageInquirySubmitted ? (
-                    <div className="p-6 rounded-3xl bg-muted/60 border border-border space-y-4">
-                      <h4 className="font-serif text-xl font-bold text-foreground">
-                        Book / Inquire on this {selectedPackage.title}
-                      </h4>
-                      <p className="text-xs text-muted-foreground">
-                        Submit your contact details. A specialist from {agency.name} will contact you within 24 hours.
-                      </p>
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          setPackageInquirySubmitted(true);
-                        }}
-                        className="grid sm:grid-cols-3 gap-3"
-                      >
-                        <input
-                          required
-                          type="text"
-                          placeholder="Your Name"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                        />
-                        <input
-                          required
-                          type="email"
-                          placeholder="Email Address"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                        />
-                        <button
-                          type="submit"
-                          className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-bold text-xs uppercase tracking-wider py-3 rounded-xl transition-all shadow-md"
-                        >
-                          Send Inquiry to Agency
-                        </button>
-                      </form>
-                    </div>
-                  ) : (
-                    <div className="p-6 rounded-3xl bg-emerald-50 text-emerald-900 border border-emerald-200 text-center space-y-2 animate-in fade-in">
-                      <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                        <Check className="w-5 h-5 stroke-[3]" />
-                      </div>
-                      <h4 className="font-serif text-xl font-bold">Inquiry Sent Successfully!</h4>
-                      <p className="text-xs text-emerald-800 max-w-md mx-auto">
-                        <strong>We will contact you within 24 hours.</strong> Your request has been dispatched directly to the {agency.name} senior reservations team.
-                      </p>
-                    </div>
-                  )}
+                  <div className="rounded-3xl border border-border bg-muted/60 p-6 space-y-4">
+                    <h4 className="font-serif text-xl font-bold text-foreground">Inquire about {selectedPackage.title}</h4>
+                    <p className="text-xs text-muted-foreground">Share your travel dates and package preference with {agency.name}.</p>
+                    <BookingInquiryForm key={selectedPackage.id} label="Send inquiry to agency" agencyId={agency.id} agencyName={agency.name}
+                      finalCity={selectedPackage.destinations.at(-1) ?? "Colombo"}
+                      notes={`Package: ${selectedPackage.title}. Destinations: ${selectedPackage.destinations.join(", ")}.`}
+                      className="rounded-full bg-[#0d2b2a] px-6 py-3 text-xs font-extrabold uppercase text-[#b6fce1] hover:bg-[#16403e]" />
+                  </div>
                 </div>
 
               </div>
@@ -407,6 +392,8 @@ function AgencyProfileContent({
                       const val = parseInt(e.target.value);
                       setCustomDays(val);
                       setCustomDuration(`${val} Days`);
+                      setCustomDepartureDate(dateAfter(customStartDate, val - 1));
+                      setGeneratedPlan(null);
                     }}
                   >
                     <option value={5}>5 Days (Compact Journey)</option>
@@ -414,6 +401,7 @@ function AgencyProfileContent({
                     <option value={9}>9 Days (Heritage & Coast)</option>
                     <option value={12}>12 Days (Grand Ceylon Loop)</option>
                     <option value={15}>15 Days (Complete Island Tour)</option>
+                    {![5, 7, 9, 12, 15].includes(customDays) && <option value={customDays}>{customDays} Days (Your dates)</option>}
                   </select>
                 </div>
                 <div>
@@ -424,13 +412,32 @@ function AgencyProfileContent({
                     type="date"
                     className="w-full p-3 rounded-xl bg-background border border-border text-xs font-bold"
                     value={customStartDate}
-                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    onChange={(e) => { setCustomStartDate(e.target.value); setCustomDepartureDate(dateAfter(e.target.value, customDays - 1)); setGeneratedPlan(null); }}
                   />
                 </div>
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">Departure Date</label>
+                  <input type="date" required min={customStartDate} value={customDepartureDate}
+                    onChange={(event) => {
+                      setCustomDepartureDate(event.target.value);
+                      setGeneratedPlan(null);
+                      const days = tripDays(customStartDate, event.target.value);
+                      if (days && days >= 3 && days <= 31) { setCustomDays(days); setCustomDuration(`${days} Days`); }
+                    }} className="w-full p-3 rounded-xl bg-background border border-border text-xs font-bold" />
+                </div>
               </div>
+              <DestinationFeasibility cities={customRouteCities} totalDays={customDays} />
+              {customError && <p role="alert" className="text-xs font-bold text-red-700">{customError}</p>}
 
-              {/* Travelers & Budget */}
-              <div className="grid sm:grid-cols-2 gap-4">
+              <ArrivalDaySelector value={customArrivalDay} onChange={(choice) => {
+                setCustomArrivalDay(choice); saveArrivalDayChoice(choice); setGeneratedPlan(null);
+              }} />
+              <DepartureDaySelector value={customDepartureDay} finalCity={customFinalCity} onChange={(choice) => {
+                setCustomDepartureDay(choice); saveDepartureDayChoice(choice); setGeneratedPlan(null);
+              }} />
+
+              {/* Travelers */}
+              <div>
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">
                     Travelers Count
@@ -461,23 +468,6 @@ function AgencyProfileContent({
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      Budget / Person (USD)
-                    </label>
-                    <span className="font-bold text-amber-700">${customBudget}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="600"
-                    max="4500"
-                    step="100"
-                    value={customBudget}
-                    onChange={(e) => setCustomBudget(parseInt(e.target.value))}
-                    className="w-full accent-amber-600 mt-3"
-                  />
-                </div>
               </div>
 
               {/* Interests Multi-Select */}
@@ -496,6 +486,7 @@ function AgencyProfileContent({
                           setCustomInterests(prev =>
                             isSelected ? prev.filter(i => i !== opt.id) : [...prev, opt.id]
                           );
+                          setGeneratedPlan(null);
                         }}
                         className={`p-3.5 rounded-xl border text-left text-xs transition-all ${
                           isSelected
@@ -544,7 +535,7 @@ function AgencyProfileContent({
                 {/* Day Cards Preview */}
                 <div className="space-y-3">
                   {generatedPlan.map((d) => (
-                    <div key={d.dayNumber} className="p-4 rounded-2xl bg-muted/40 border border-border flex items-center justify-between text-xs">
+                    <div key={d.dayNumber} className="p-4 rounded-2xl bg-muted/40 border border-border text-xs">
                       <div className="flex items-center gap-3">
                         <span className="w-7 h-7 rounded-full bg-amber-600 text-white font-bold flex items-center justify-center text-[11px]">
                           {d.dayNumber}
@@ -554,9 +545,8 @@ function AgencyProfileContent({
                           <span className="text-[10px] text-muted-foreground">{d.city} • {d.date}</span>
                         </div>
                       </div>
-                      <span className="text-[10px] text-muted-foreground hidden sm:inline">
-                        {d.suggestedActivities?.slice(0, 2).join(", ")}
-                      </span>
+                      <p className="mt-2 text-xs text-muted-foreground">{d.description}</p>
+                      {d.suggestedActivities.length > 0 && <p className="mt-1 text-xs">Activities: {d.suggestedActivities.join(", ")}</p>}
                     </div>
                   ))}
                 </div>
@@ -571,64 +561,18 @@ function AgencyProfileContent({
                     This skips self-service checkout. {agency.name}&apos;s dedicated travel specialist will review your tailored days and contact you within 24 hours with an official quote.
                   </p>
 
-                  {!inquirySubmitted ? (
-                    <form onSubmit={handleSubmitAgencyInquiry} className="space-y-3">
-                      <div className="grid sm:grid-cols-3 gap-3">
-                        <input
-                          required
-                          type="text"
-                          placeholder="Your Full Name"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                          value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
-                        />
-                        <input
-                          required
-                          type="email"
-                          placeholder="Email Address"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                          value={clientEmail}
-                          onChange={(e) => setClientEmail(e.target.value)}
-                        />
-                        <input
-                          required
-                          type="tel"
-                          placeholder="Phone Number"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                          value={clientPhone}
-                          onChange={(e) => setClientPhone(e.target.value)}
-                        />
-                      </div>
-                      <textarea
-                        rows={2}
-                        placeholder="Any additional notes or flight details..."
-                        className="w-full p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                        value={customNotes}
-                        onChange={(e) => setCustomNotes(e.target.value)}
-                      />
-                      <button
-                        type="submit"
-                        className="w-full py-3.5 rounded-xl bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-bold text-xs uppercase tracking-wider transition-all shadow-md"
-                      >
-                        Submit Itinerary to {agency.name}
-                      </button>
-                    </form>
-                  ) : (
-                    <div className="p-6 rounded-2xl bg-white text-center space-y-2 border border-emerald-300">
-                      <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                        <Check className="w-6 h-6 stroke-[3]" />
-                      </div>
-                      <h4 className="font-serif text-2xl font-bold text-foreground">
-                        Itinerary Received!
-                      </h4>
-                      <p className="text-sm font-semibold text-emerald-700">
-                        We will contact you within 24 hours.
-                      </p>
-                      <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                        Your custom itinerary has been sent directly to the private desk of {agency.name}. A senior trip consultant will be in touch with your customized pricing.
-                      </p>
-                    </div>
-                  )}
+                  <BookingInquiryForm label={`Submit itinerary to ${agency.name}`} agencyId={agency.id} agencyName={agency.name}
+                    arrivalDay={customArrivalDay}
+                    departureDay={customDepartureDay}
+                    initialArrivalDate={customStartDate}
+                    initialDepartureDate={customDepartureDate}
+                    initialFullName={user?.fullName ?? undefined} initialEmail={user?.email ?? undefined} initialPhone={undefined}
+                    notes={`Interests: ${customInterests.join(", ")}. ${customNotes} Route: ${generatedPlan?.map((day: { destination?: string; city?: string }) => day.destination || day.city).filter(Boolean).join(", ") || "Custom route"}.`}
+                    planDetails={{ interests: customInterests, activities: [...new Set(generatedPlan.flatMap((day) => day.suggestedActivities as string[]))].slice(0, 30),
+                      cities: [...new Set(generatedPlan.map((day) => day.city as string))], days: generatedPlan.map((day) => ({
+                        dayNumber: day.dayNumber, date: day.date, city: day.city, morning: day.description,
+                        afternoon: (day.suggestedActivities as string[]).join(", ") || "Flexible activities", evening: day.title })) }}
+                    className="w-full rounded-xl bg-[#0d2b2a] px-6 py-3.5 text-xs font-extrabold uppercase text-[#b6fce1] hover:bg-[#16403e]" />
                 </div>
 
               </div>

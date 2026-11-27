@@ -15,6 +15,7 @@ const ACCOUNT_ROLES = [
 export default function RegisterPage() {
   const router = useRouter();
   const { register } = useAuth();
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("Traveler");
@@ -26,7 +27,7 @@ export default function RegisterPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await register(email, password, role);
+      await register(email, password, role, fullName);
       router.push("/");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Registration failed.");
@@ -55,6 +56,11 @@ export default function RegisterPage() {
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <label className="block text-sm font-medium text-[#123a4a]">Full name
+            <input required minLength={2} maxLength={120} autoComplete="name" value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#46636c]/30 bg-white px-3.5 py-2.5 text-sm text-[#0c0f12] focus:border-[#0c0f12] focus:outline-none" />
+          </label>
           <div>
             <label className="block text-sm font-medium text-[#123a4a]">
               Account type

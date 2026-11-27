@@ -1,8 +1,76 @@
 import Link from "next/link";
+import Image from "next/image";
+import type { Metadata } from "next";
+import { HeroSlideshow } from "@/components/HeroSlideshow";
+import { FreeCallBookingModal } from "@/components/FreeCallBookingModal";
 import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
+
+const HOME_DESCRIPTION =
+  "Plan your Sri Lanka trip with personalized itineraries based on your interests. Explore destinations, cultural experiences, wildlife and beautiful beaches.";
+
+export const metadata: Metadata = {
+  title: "Sri Lanka Travel Planner & Custom Itineraries | Lanka Trip Studio",
+  description: HOME_DESCRIPTION,
+  keywords: [
+    "Sri Lanka travel planner",
+    "tailor-made Sri Lanka tours",
+    "custom Sri Lanka itineraries",
+    "personalized Sri Lanka trip",
+    "7-day Sri Lanka itinerary",
+    "10-day Sri Lanka itinerary",
+    "2-week Sri Lanka route",
+    "Colombo to Ella train",
+    "private driver Sri Lanka",
+    "Sri Lanka wildlife safari tours",
+    "Cultural Triangle heritage",
+    "Sri Lanka surf trips",
+    "luxury Sri Lanka resorts",
+    "Sigiriya Lion Rock",
+    "Ella Nine Arch Bridge",
+    "Nuwara Eliya tea plantations",
+    "Mirissa beaches",
+    "Yala National Park safari",
+    "Galle Fort",
+    "Kandy Temple of the Tooth",
+  ],
+  openGraph: {
+    title: "Plan a Sri Lanka Trip That Feels Like Yours | Lanka Trip Studio",
+    description: HOME_DESCRIPTION,
+    type: "website",
+    locale: "en_LK",
+    siteName: "Lanka Trip Studio",
+  },
+};
 
 const CATEGORIES = ["Stays", "Food", "Adventures", "Shows", "Transport"];
 const DESTINATIONS = Object.values(SRI_LANKA_PLACES);
+
+const PLANNING_FEATURES = [
+  {
+    title: "Start with your interests",
+    description:
+      "Choose wildlife safaris, Cultural Triangle heritage, surf trips, Colombo to Ella rail journeys, South Coast beaches or luxury resorts. We match the destinations that fit.",
+  },
+  {
+    title: "Travel at a human pace",
+    description:
+      "Shape a 7-day, 10-day or 2-week Sri Lanka route with minimum stay pacing, the shortest practical driving routes, and private driver or guide options.",
+  },
+  {
+    title: "Bring in local expertise",
+    description:
+      "Send your itinerary to verified Sri Lankan travel agencies for custom tour packages, hotel checks and end-to-end arrangements.",
+  },
+];
+
+const POPULAR_ROUTES = [
+  { title: "7-day Sri Lanka route", detail: "A first taste of the island", href: "/plan" },
+  { title: "10-day Sri Lanka itinerary", detail: "Culture, hills and coast", href: "/plan" },
+  { title: "Colombo to Ella rail journey", detail: "Tea country and Nine Arch Bridge", href: "/explore?destination=Ella" },
+  { title: "Sigiriya from Kandy", detail: "Cultural Triangle heritage", href: "/explore?destination=Sigiriya" },
+  { title: "Yala National Park safari", detail: "Wildlife and the deep south", href: "/explore?destination=Yala" },
+  { title: "Galle Fort & South Sri Lanka beaches", detail: "Heritage streets and sandy bays", href: "/explore?destination=Galle" },
+];
 
 const HOW_IT_WORKS = [
   { title: "Discover", desc: "Places, search, filters" },
@@ -12,56 +80,74 @@ const HOW_IT_WORKS = [
   { title: "Travel", desc: "My trips, support, reviews" },
 ];
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TravelAgency",
+      name: "Lanka Trip Studio",
+      description: HOME_DESCRIPTION,
+      areaServed: { "@type": "Country", name: "Sri Lanka" },
+      serviceType: ["Custom Sri Lanka itineraries", "Tailor-made Sri Lanka tours"],
+      ...(siteUrl ? { "@id": `${siteUrl}/#travel-agency`, url: siteUrl } : {}),
+    },
+    {
+      "@type": "WebSite",
+      name: "Lanka Trip Studio",
+      description: HOME_DESCRIPTION,
+      inLanguage: "en",
+      about: { "@type": "Place", name: "Sri Lanka" },
+      ...(siteUrl ? { "@id": `${siteUrl}/#website`, url: siteUrl, publisher: { "@id": `${siteUrl}/#travel-agency` } } : {}),
+    },
+  ],
+};
+
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12]">
-      {/* HERO SECTION (Screen 01 — Sigiriya Full-Bleed with Left Mist Gradient) */}
-      <section className="relative overflow-hidden bg-[#cfdcd9]">
-        <img
-          src="/images/sigiriya.jpg"
-          alt="Sigiriya Lion Rock, Sri Lanka"
-          className="absolute inset-0 h-full w-full object-cover object-center"
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(216,227,226,0.96) 0%, rgba(216,227,226,0.82) 34%, rgba(216,227,226,0.22) 65%, rgba(12,15,18,0.10) 100%)",
-          }}
-        />
+      {/* Sri Lanka's signature experiences, one scene at a time. */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
+      />
 
-        <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+      <HeroSlideshow>
+        <div className="max-w-xl">
           <div className="max-w-xl">
             <span className="inline-block rounded-full bg-[#f6ff52] px-3.5 py-1 text-[10px] font-extrabold tracking-widest text-[#0c0f12] uppercase">
               New • Registered in Sri Lanka
             </span>
 
-            <h1 className="font-editorial mt-5 text-5xl leading-[1.03] font-bold tracking-tight text-[#0c0f12] sm:text-6xl">
+            <h1 className="font-editorial mt-5 text-5xl leading-[1.03] font-bold tracking-tight text-white sm:text-6xl">
               Bring the island
               <br />
               into your trip.
             </h1>
 
-            <p className="mt-4 max-w-md text-sm leading-relaxed font-medium text-[#123a4a] sm:text-base">
+            <p className="mt-4 max-w-md text-sm leading-relaxed font-medium text-[#e7f4ef] sm:text-base">
               Stays, food, adventures, shows and transport in one plan.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
-                href="/plan"
+                href="#planning-models"
                 className="rounded-full bg-[#f6ff52] px-7 py-3.5 text-xs font-extrabold text-[#0c0f12] shadow-sm transition hover:brightness-95"
               >
                 Plan my trip →
               </Link>
-              <Link
-                href="/plan?mode=planner"
+              <FreeCallBookingModal
+                label="Book a free planning call"
                 className="rounded-full bg-white px-6 py-3.5 text-xs font-bold text-[#0c0f12] shadow-sm transition hover:bg-[#f7f9f9]"
-              >
-                Book a free planning call
-              </Link>
+              />
             </div>
 
-            <div className="mt-7 inline-flex flex-wrap items-center gap-4 border-l-2 border-[#0c0f12] pl-3 text-[11px] font-bold text-[#0c0f12]">
+            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs font-bold text-[#b6fce1]">
+              <Link href="/explore" className="underline-offset-4 hover:underline">Explore destinations →</Link>
+              <Link href="/agencies" className="underline-offset-4 hover:underline">Find a travel agency →</Link>
+            </div>
+
+            <div className="mt-7 inline-flex flex-wrap items-center gap-4 border-l-2 border-[#b6fce1] pl-3 text-[11px] font-bold text-white/90">
               <span>Pay securely</span>
               <span>•</span>
               <span>Clear refund rules</span>
@@ -70,14 +156,67 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+      </HeroSlideshow>
+
+      <section className="bg-[#0d2b2a] px-4 py-12 text-white sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl">
+          <p className="text-[11px] font-extrabold tracking-[0.18em] text-[#b6fce1] uppercase">Built around your interests</p>
+          <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-12">
+            <div>
+              <h2 className="font-editorial max-w-xl text-3xl font-bold leading-tight sm:text-4xl">
+                A Sri Lanka trip that fits the way you travel.
+              </h2>
+              <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#d8e3e2]">
+                Lanka Trip Studio is a bespoke Sri Lanka travel planner for tailor-made tours and custom itineraries, from your first idea to a ready-to-book route.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {PLANNING_FEATURES.map((feature) => (
+                <div key={feature.title} className="rounded-2xl border border-[#b6fce1]/20 bg-white/5 p-4">
+                  <h3 className="font-editorial text-lg font-semibold text-[#b6fce1]">{feature.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#e2eeeb]">{feature.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="mt-6">
+            <FreeCallBookingModal
+              label="Book a free consultation"
+              className="rounded-full border border-[#b6fce1] px-5 py-2.5 text-xs font-bold text-[#b6fce1] transition hover:bg-[#b6fce1] hover:text-[#0d2b2a]"
+            />
+          </div>
+        </div>
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-extrabold tracking-[0.16em] text-[#46636c] uppercase">Start somewhere inspiring</p>
+            <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0d2b2a]">Popular Sri Lanka Routes & Experiences</h2>
+          </div>
+          <Link href="#planning-models" className="text-xs font-bold text-[#0d2b2a] underline decoration-[#0d2b2a]/40 underline-offset-4 hover:decoration-[#0d2b2a]">
+            Build your own route →
+          </Link>
+        </div>
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {POPULAR_ROUTES.map((item) => (
+            <Link key={item.title} href={item.href} className="group flex items-center justify-between gap-4 rounded-2xl border border-[#0d2b2a]/15 bg-white px-5 py-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#0d2b2a]/40 hover:shadow-md">
+              <span>
+                <span className="block text-sm font-extrabold text-[#0d2b2a]">{item.title}</span>
+                <span className="mt-1 block text-xs text-[#46636c]">{item.detail}</span>
+              </span>
+              <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#b6fce1] text-[#0d2b2a] transition group-hover:translate-x-0.5">→</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section id="planning-models" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-12 sm:px-6 lg:px-8">
         <p className="text-xs font-extrabold tracking-widest text-[#123a4a] uppercase">Your journey, your choice</p>
         <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Choose how you wish to travel</h2>
         <div className="mt-6 grid gap-5 md:grid-cols-3">
           {[
-            { title: "Model A — Travel Agency", description: "Plan your trip through a verified Sri Lankan travel agency (ready-made packages or custom interest-based plans).", href: "/agencies", action: "Explore agencies" },
+            { title: "Model A — Travel Agency", description: "Build an interest-based route, review every day, then send it to a Sri Lankan travel agency.", href: "/plan?model=A", action: "Plan with an agency" },
             { title: "Model B — Plan with Lanka Trip Studio", description: "Build your own complete day-by-day Sri Lankan itinerary under the guidance of Lanka Trip Studio and book every stop.", href: "/plan?model=B", action: "Build my itinerary" },
             { title: "Model C — Book Specific Locations Only", description: "Browse and book individual places directly—hotels, restaurants, night clubs, pubs, adventures, and transport.", href: "/explore?model=C", action: "Browse locations" },
           ].map((model) => (
@@ -135,10 +274,12 @@ export default function HomePage() {
               className="group overflow-hidden rounded-3xl border border-[#123a4a]/10 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md"
             >
               <div className="relative h-40 w-full overflow-hidden bg-[#123a4a]">
-                <img
+                <Image
                   src={dest.imageUrl}
-                  alt={dest.name}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  alt={`${dest.name}, Sri Lanka`}
+                  fill
+                  sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                  className="object-cover transition duration-500 group-hover:scale-105"
                   loading="lazy"
                 />
               </div>
