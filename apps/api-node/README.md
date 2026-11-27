@@ -1,17 +1,21 @@
 # Lanka Trip Studio Node API
 
-An Express 5 and TypeScript implementation of the existing ASP.NET API. It runs beside `apps/api` and uses the existing `trip_lanka_db` PostgreSQL database. The Prisma schema was introspected from that database; no database migration is applied by this project.
+An Express 5 and TypeScript implementation of the existing ASP.NET API. It runs beside `apps/api` and uses the existing `trip_lanka_db` PostgreSQL database. The Prisma schema includes a `consultation_bookings` table with a partial unique index for active slots.
 
 ## Setup
 
 1. Run `npm install` in this directory.
-2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `JWT_SECRET`, `JWT_ISSUER`, and `JWT_AUDIENCE` to the values used by the existing API. Set the SMTP values to enable outbound mail. Keep `.env` private.
+2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `JWT_SECRET`, `JWT_ISSUER`, and `JWT_AUDIENCE` to the values used by the existing API. Set the SMTP values to enable outbound mail and `WEB_ORIGIN` to the web app origin. Keep `.env` private.
 3. Run `npm run prisma:generate` to generate the Prisma client from `prisma/schema.prisma`.
 4. Run `npm run dev` for development, or `npm run build` followed by `npm start` for the production build. The default port is `5158`.
 
 `npm run prisma:pull` refreshes the Prisma schema from the current database. Review the diff before keeping an introspection update. It does not change tables or data.
 
+Run `npx prisma db push` when applying schema changes to a new database. For consultation booking, the web app uses `NEXT_PUBLIC_CONSULTATIONS_API_URL`, then `NEXT_PUBLIC_API_URL`, then `http://localhost:5158` as the API origin. Point one of these at the Node API.
+
 To create a SQL backup of the existing database on Windows, run `npm run db:dump`. This uses the `DATABASE_URL` in `.env` and the PostgreSQL 18 `pg_dump.exe` installation. Set `PG_DUMP_PATH` if the executable is elsewhere. The backup is saved as `prisma/triplanka_full_dump.sql`, is ignored by Git, and an existing backup is never overwritten.
+
+Run `npm run db:schema` to refresh the tracked structure-only `prisma/database/schema.sql` snapshot. Run `npm run swagger` to refresh the API document served at `/api-docs`.
 
 ## API routes
 
@@ -26,6 +30,7 @@ To create a SQL backup of the existing database on Windows, run `npm run db:dump
 | `agreement.routes.ts` | `/api/partner/agreement`, `/sign`, `/:id/pdf` |
 | `adminFinance.routes.ts` | `/api/admin` supplier verification, audit and booking overrides; `/api/finance` overview, settlement and refunds |
 | `agency.routes.ts` | Agency brief/proposal/confirmation and Model B recommendations |
+| `consultations.routes.ts` | `GET /api/consultations/slots` and `POST /api/consultations/book` |
 
 The server also exposes `/api/health`, `/WeatherForecast`, and `/uploads`. Existing upload files can be served from the ASP.NET app's `wwwroot/uploads` directory.
 

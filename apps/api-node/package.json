@@ -11,6 +11,8 @@
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate",
     "db:dump": "node scripts/backup.mjs",
+    "db:schema": "node scripts/backup.mjs --schema-only",
+    "swagger": "node scripts/swagger.mjs",
     "smoke": "tsx scripts/smoke.ts"
   },
   "keywords": [],
@@ -42,7 +44,7 @@
     "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.23.1",
     "@types/swagger-ui-express": "^4.1.8",
-    "prisma": "^8.0.0-rc.36",
+    "prisma": "^7.10.1",
     "swagger-autogen": "^2.23.7",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",

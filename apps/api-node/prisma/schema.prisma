@@ -3,6 +3,7 @@ generator client {
   output              = "../src/generated/prisma"
   importFileExtension = "ts"
   moduleFormat        = "cjs"
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -364,4 +365,22 @@ model EFMigrationsHistory {
   ProductVersion String @db.VarChar(32)
 
   @@map("__EFMigrationsHistory")
+}
+
+model ConsultationBooking {
+  id               String   @id @default(uuid()) @db.Uuid
+  fullName         String
+  email            String
+  phone            String
+  arrivalDate      DateTime @db.Date
+  departureDate    DateTime @db.Date
+  timeZone         String
+  consultationDate String
+  slotStartUtc     DateTime @db.Timestamptz(6)
+  status           String   @default("CONFIRMED")
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([slotStartUtc], map: "consultation_bookings_active_slot_unique", where: { status: { not: "CANCELLED" } })
+  @@index([consultationDate, status])
+  @@map("consultation_bookings")
 }

@@ -13,11 +13,12 @@ import { supplierRoutes, plannerRoutes } from "./routes/partner.routes";
 import { agreementRoutes } from "./routes/agreement.routes";
 import { adminRoutes, financeRoutes } from "./routes/adminFinance.routes";
 import { agencyRoutes, modelBRoutes } from "./routes/agency.routes";
+import { consultationRoutes } from "./routes/consultations.routes";
 import swaggerUi from "swagger-ui-express";
 import swaggerDocument from "./swagger-output.json";
 
 const app = express();
-app.use(cors({ origin: "http://localhost:3000" }));
+app.use(cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:3000" }));
 app.use(express.json({ limit: "7mb" }));
 app.use(optionalAuth);
 app.use("/uploads", express.static(path.resolve(process.cwd(), "public/uploads")));
@@ -47,6 +48,8 @@ app.use("/api/partner/agency", agencyRoutes);
 app.use("/api/partner/agreement", agreementRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/finance", financeRoutes);
+app.use("/api/consultations", consultationRoutes);
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 const handleError: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
   const issue = err as { status?: number; code?: string; message?: string };
@@ -65,12 +68,3 @@ void db.$connect()
   .catch((err: unknown) => { console.error("Database connection failed:", err); process.exitCode = 1; });
 
 export { app };
-
-const swaggerSpec = {
-  openapi: "3.0.0",
-  info: { title: "Lanka Trip Studio API", version: "1.0.0" },
-  servers: [{ url: "http://localhost:5262" }],
-};
-
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));

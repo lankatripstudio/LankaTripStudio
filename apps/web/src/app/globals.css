@@ -149,6 +149,8 @@ body {
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
 }
 
+html { scroll-behavior: smooth; }
+
 @keyframes hero-ken-burns {
   from { transform: scale(1.02); }
   to { transform: scale(1.09); }
@@ -159,5 +161,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   .hero-ken-burns { animation: none; }
 }

@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
-import { existsSync, renameSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -13,8 +13,11 @@ const executable = process.env.PG_DUMP_PATH ?? path.join(
 );
 if (!existsSync(executable)) throw new Error(`pg_dump.exe was not found at ${executable}`);
 
-const output = path.resolve("prisma", "triplanka_full_dump.sql");
-if (existsSync(output)) throw new Error(`Backup already exists: ${output}`);
+const schemaOnly = process.argv.includes("--schema-only");
+const output = schemaOnly
+  ? path.resolve("prisma", "database", "schema.sql")
+  : path.resolve("prisma", "triplanka_full_dump.sql");
+if (!schemaOnly && existsSync(output)) throw new Error(`Backup already exists: ${output}`);
 const temporary = `${output}.tmp-${randomUUID()}`;
 const environment = {
   ...process.env,
@@ -27,12 +30,18 @@ const environment = {
 try {
   const result = spawnSync(executable, [
     "--no-password", "--clean", "--if-exists", "--file", temporary,
+    ...(schemaOnly ? ["--schema-only", "--no-owner", "--no-privileges"] : []),
     decodeURIComponent(url.pathname.slice(1)),
   ], { env: environment, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`pg_dump failed with exit code ${result.status}`);
-  renameSync(temporary, output);
-  console.log(`Backup saved to ${output}`);
+  if (schemaOnly) {
+    writeFileSync(output, `${readFileSync(temporary, "utf8").trimEnd()}\n`);
+    rmSync(temporary);
+  } else {
+    renameSync(temporary, output);
+  }
+  console.log(`${schemaOnly ? "Schema" : "Backup"} saved to ${output}`);
 } catch (error) {
   rmSync(temporary, { force: true });
   throw error;

@@ -1,9 +1,8 @@
--- Schema-only snapshot of Lanka Trip Studio. No application rows, owners, or grants.
--- Generated from PostgreSQL 18; compatible with the project PostgreSQL 15+ setup.
 --
 -- PostgreSQL database dump
 --
 
+\restrict Jncad7YQuo9C3jFF2sWOKGwpnwkdVuDcLn1BmHAXHpdfqfoh6YHQcbC4cpdEaLa
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -11,6 +10,7 @@
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -19,12 +19,96 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
---
--- Name: public; Type: SCHEMA; Schema: -; Owner: -
---
-
-CREATE SCHEMA IF NOT EXISTS public;
-
+ALTER TABLE IF EXISTS ONLY public."Vouchers" DROP CONSTRAINT IF EXISTS "FK_Vouchers_Bookings_BookingId";
+ALTER TABLE IF EXISTS ONLY public."TripDestinations" DROP CONSTRAINT IF EXISTS "FK_TripDestinations_TripDrafts_TripDraftId";
+ALTER TABLE IF EXISTS ONLY public."TripDestinations" DROP CONSTRAINT IF EXISTS "FK_TripDestinations_Cities_CityId";
+ALTER TABLE IF EXISTS ONLY public."Quotes" DROP CONSTRAINT IF EXISTS "FK_Quotes_TripDrafts_TripDraftId";
+ALTER TABLE IF EXISTS ONLY public."PaymentLedgers" DROP CONSTRAINT IF EXISTS "FK_PaymentLedgers_Bookings_BookingId";
+ALTER TABLE IF EXISTS ONLY public."Listings" DROP CONSTRAINT IF EXISTS "FK_Listings_Suppliers_SupplierId";
+ALTER TABLE IF EXISTS ONLY public."ItineraryItems" DROP CONSTRAINT IF EXISTS "FK_ItineraryItems_TripDrafts_TripDraftId";
+ALTER TABLE IF EXISTS ONLY public."ItineraryItems" DROP CONSTRAINT IF EXISTS "FK_ItineraryItems_Listings_ListingId";
+ALTER TABLE IF EXISTS ONLY public."CityActivities" DROP CONSTRAINT IF EXISTS "FK_CityActivities_Cities_CityId";
+ALTER TABLE IF EXISTS ONLY public."Bookings" DROP CONSTRAINT IF EXISTS "FK_Bookings_TripDrafts_TripDraftId";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserTokens" DROP CONSTRAINT IF EXISTS "FK_AspNetUserTokens_AspNetUsers_UserId";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserRoles" DROP CONSTRAINT IF EXISTS "FK_AspNetUserRoles_AspNetUsers_UserId";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserRoles" DROP CONSTRAINT IF EXISTS "FK_AspNetUserRoles_AspNetRoles_RoleId";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserLogins" DROP CONSTRAINT IF EXISTS "FK_AspNetUserLogins_AspNetUsers_UserId";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserClaims" DROP CONSTRAINT IF EXISTS "FK_AspNetUserClaims_AspNetUsers_UserId";
+ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "FK_AspNetRoleClaims_AspNetRoles_RoleId";
+ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "FK_AgencyPackages_Suppliers_SupplierId";
+DROP INDEX IF EXISTS public."consultation_bookings_consultationDate_status_idx";
+DROP INDEX IF EXISTS public.consultation_bookings_active_slot_unique;
+DROP INDEX IF EXISTS public."UserNameIndex";
+DROP INDEX IF EXISTS public."RoleNameIndex";
+DROP INDEX IF EXISTS public."IX_Vouchers_VoucherCode";
+DROP INDEX IF EXISTS public."IX_Vouchers_BookingId";
+DROP INDEX IF EXISTS public."IX_TripDrafts_ReferenceCode";
+DROP INDEX IF EXISTS public."IX_TripDestinations_TripDraftId_CityId";
+DROP INDEX IF EXISTS public."IX_TripDestinations_CityId";
+DROP INDEX IF EXISTS public."IX_Suppliers_SupplierCode";
+DROP INDEX IF EXISTS public."IX_Quotes_TripDraftId";
+DROP INDEX IF EXISTS public."IX_PaymentLedgers_GatewayProvider_GatewayTransactionRef";
+DROP INDEX IF EXISTS public."IX_PaymentLedgers_BookingId";
+DROP INDEX IF EXISTS public."IX_Listings_SupplierId";
+DROP INDEX IF EXISTS public."IX_ItineraryItems_TripDraftId";
+DROP INDEX IF EXISTS public."IX_ItineraryItems_ListingId";
+DROP INDEX IF EXISTS public."IX_CityActivities_CityId_Name";
+DROP INDEX IF EXISTS public."IX_Cities_Name";
+DROP INDEX IF EXISTS public."IX_Bookings_TripDraftId";
+DROP INDEX IF EXISTS public."IX_Bookings_BookingReference";
+DROP INDEX IF EXISTS public."IX_AspNetUserRoles_RoleId";
+DROP INDEX IF EXISTS public."IX_AspNetUserLogins_UserId";
+DROP INDEX IF EXISTS public."IX_AspNetUserClaims_UserId";
+DROP INDEX IF EXISTS public."IX_AspNetRoleClaims_RoleId";
+DROP INDEX IF EXISTS public."IX_AgencyPackages_SupplierId";
+DROP INDEX IF EXISTS public."EmailIndex";
+ALTER TABLE IF EXISTS ONLY public.consultation_bookings DROP CONSTRAINT IF EXISTS consultation_bookings_pkey;
+ALTER TABLE IF EXISTS ONLY public."__EFMigrationsHistory" DROP CONSTRAINT IF EXISTS "PK___EFMigrationsHistory";
+ALTER TABLE IF EXISTS ONLY public."Vouchers" DROP CONSTRAINT IF EXISTS "PK_Vouchers";
+ALTER TABLE IF EXISTS ONLY public."TripDrafts" DROP CONSTRAINT IF EXISTS "PK_TripDrafts";
+ALTER TABLE IF EXISTS ONLY public."TripDestinations" DROP CONSTRAINT IF EXISTS "PK_TripDestinations";
+ALTER TABLE IF EXISTS ONLY public."Suppliers" DROP CONSTRAINT IF EXISTS "PK_Suppliers";
+ALTER TABLE IF EXISTS ONLY public."Quotes" DROP CONSTRAINT IF EXISTS "PK_Quotes";
+ALTER TABLE IF EXISTS ONLY public."PaymentLedgers" DROP CONSTRAINT IF EXISTS "PK_PaymentLedgers";
+ALTER TABLE IF EXISTS ONLY public."PartnerAgreements" DROP CONSTRAINT IF EXISTS "PK_PartnerAgreements";
+ALTER TABLE IF EXISTS ONLY public."Listings" DROP CONSTRAINT IF EXISTS "PK_Listings";
+ALTER TABLE IF EXISTS ONLY public."ItineraryItems" DROP CONSTRAINT IF EXISTS "PK_ItineraryItems";
+ALTER TABLE IF EXISTS ONLY public."CityActivities" DROP CONSTRAINT IF EXISTS "PK_CityActivities";
+ALTER TABLE IF EXISTS ONLY public."Cities" DROP CONSTRAINT IF EXISTS "PK_Cities";
+ALTER TABLE IF EXISTS ONLY public."Bookings" DROP CONSTRAINT IF EXISTS "PK_Bookings";
+ALTER TABLE IF EXISTS ONLY public."AuditLogs" DROP CONSTRAINT IF EXISTS "PK_AuditLogs";
+ALTER TABLE IF EXISTS ONLY public."AspNetUsers" DROP CONSTRAINT IF EXISTS "PK_AspNetUsers";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserTokens" DROP CONSTRAINT IF EXISTS "PK_AspNetUserTokens";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserRoles" DROP CONSTRAINT IF EXISTS "PK_AspNetUserRoles";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserLogins" DROP CONSTRAINT IF EXISTS "PK_AspNetUserLogins";
+ALTER TABLE IF EXISTS ONLY public."AspNetUserClaims" DROP CONSTRAINT IF EXISTS "PK_AspNetUserClaims";
+ALTER TABLE IF EXISTS ONLY public."AspNetRoles" DROP CONSTRAINT IF EXISTS "PK_AspNetRoles";
+ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "PK_AspNetRoleClaims";
+ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "PK_AgencyPackages";
+DROP TABLE IF EXISTS public.consultation_bookings;
+DROP TABLE IF EXISTS public."__EFMigrationsHistory";
+DROP TABLE IF EXISTS public."Vouchers";
+DROP TABLE IF EXISTS public."TripDrafts";
+DROP TABLE IF EXISTS public."TripDestinations";
+DROP TABLE IF EXISTS public."Suppliers";
+DROP TABLE IF EXISTS public."Quotes";
+DROP TABLE IF EXISTS public."PaymentLedgers";
+DROP TABLE IF EXISTS public."PartnerAgreements";
+DROP TABLE IF EXISTS public."Listings";
+DROP TABLE IF EXISTS public."ItineraryItems";
+DROP TABLE IF EXISTS public."CityActivities";
+DROP TABLE IF EXISTS public."Cities";
+DROP TABLE IF EXISTS public."Bookings";
+DROP TABLE IF EXISTS public."AuditLogs";
+DROP TABLE IF EXISTS public."AspNetUsers";
+DROP TABLE IF EXISTS public."AspNetUserTokens";
+DROP TABLE IF EXISTS public."AspNetUserRoles";
+DROP TABLE IF EXISTS public."AspNetUserLogins";
+DROP TABLE IF EXISTS public."AspNetUserClaims";
+DROP TABLE IF EXISTS public."AspNetRoles";
+DROP TABLE IF EXISTS public."AspNetRoleClaims";
+DROP TABLE IF EXISTS public."AgencyPackages";
+SET default_tablespace = '';
 
 SET default_table_access_method = heap;
 
@@ -453,6 +537,25 @@ CREATE TABLE public."__EFMigrationsHistory" (
 
 
 --
+-- Name: consultation_bookings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.consultation_bookings (
+    id uuid NOT NULL,
+    "fullName" text NOT NULL,
+    email text NOT NULL,
+    phone text NOT NULL,
+    "arrivalDate" date NOT NULL,
+    "departureDate" date NOT NULL,
+    "timeZone" text NOT NULL,
+    "consultationDate" text NOT NULL,
+    "slotStartUtc" timestamp(6) with time zone NOT NULL,
+    status text DEFAULT 'CONFIRMED'::text NOT NULL,
+    "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
 -- Name: AgencyPackages PK_AgencyPackages; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -629,6 +732,14 @@ ALTER TABLE ONLY public."__EFMigrationsHistory"
 
 
 --
+-- Name: consultation_bookings consultation_bookings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.consultation_bookings
+    ADD CONSTRAINT consultation_bookings_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: EmailIndex; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -797,6 +908,20 @@ CREATE UNIQUE INDEX "UserNameIndex" ON public."AspNetUsers" USING btree ("Normal
 
 
 --
+-- Name: consultation_bookings_active_slot_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX consultation_bookings_active_slot_unique ON public.consultation_bookings USING btree ("slotStartUtc") WHERE (status <> 'CANCELLED'::text);
+
+
+--
+-- Name: consultation_bookings_consultationDate_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "consultation_bookings_consultationDate_status_idx" ON public.consultation_bookings USING btree ("consultationDate", status);
+
+
+--
 -- Name: AgencyPackages FK_AgencyPackages_Suppliers_SupplierId; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -935,3 +1060,5 @@ ALTER TABLE ONLY public."Vouchers"
 --
 -- PostgreSQL database dump complete
 --
+
+\unrestrict Jncad7YQuo9C3jFF2sWOKGwpnwkdVuDcLn1BmHAXHpdfqfoh6YHQcbC4cpdEaLa

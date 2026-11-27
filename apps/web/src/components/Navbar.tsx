@@ -8,6 +8,7 @@ import { fetchTripDraft, GUEST_DRAFT_KEY } from "@/lib/planningApi";
 
 export function Navbar() {
   const pathname = usePathname();
+  const planningHref = pathname === "/" ? "#planning-models" : "/#planning-models";
   const { user, logout } = useAuth();
   const [basketCount, setBasketCount] = useState(0);
 
@@ -81,11 +82,11 @@ export function Navbar() {
           <Link href="/explore" className={navLinkClass("/explore")}>
             Explore
           </Link>
-          <Link href="/plan" className={navLinkClass("/plan")}>
+          <Link href={planningHref} className={navLinkClass("/plan")}>
             Plan
           </Link>
           <Link href="/bookings" className={navLinkClass("/bookings")}>
-            My trips
+            Bookings
           </Link>
           <Link href="/#how-it-works" className={navLinkClass("/#how-it-works")}>
             Help

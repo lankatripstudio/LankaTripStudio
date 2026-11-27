@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
+import { FreeCallBookingModal } from "@/components/FreeCallBookingModal";
 import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
 
 const HOME_DESCRIPTION =
@@ -130,17 +131,15 @@ export default function HomePage() {
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
-                href="/plan"
+                href="#planning-models"
                 className="rounded-full bg-[#f6ff52] px-7 py-3.5 text-xs font-extrabold text-[#0c0f12] shadow-sm transition hover:brightness-95"
               >
                 Plan my trip →
               </Link>
-              <Link
-                href="/plan?mode=planner"
+              <FreeCallBookingModal
+                label="Book a free planning call"
                 className="rounded-full bg-white px-6 py-3.5 text-xs font-bold text-[#0c0f12] shadow-sm transition hover:bg-[#f7f9f9]"
-              >
-                Book a free planning call
-              </Link>
+              />
             </div>
 
             <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs font-bold text-[#b6fce1]">
@@ -180,6 +179,12 @@ export default function HomePage() {
               ))}
             </div>
           </div>
+          <div className="mt-6">
+            <FreeCallBookingModal
+              label="Book a free consultation"
+              className="rounded-full border border-[#b6fce1] px-5 py-2.5 text-xs font-bold text-[#b6fce1] transition hover:bg-[#b6fce1] hover:text-[#0d2b2a]"
+            />
+          </div>
         </div>
       </section>
 
@@ -189,7 +194,7 @@ export default function HomePage() {
             <p className="text-[11px] font-extrabold tracking-[0.16em] text-[#46636c] uppercase">Start somewhere inspiring</p>
             <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0d2b2a]">Popular Sri Lanka Routes & Experiences</h2>
           </div>
-          <Link href="/plan" className="text-xs font-bold text-[#0d2b2a] underline decoration-[#0d2b2a]/40 underline-offset-4 hover:decoration-[#0d2b2a]">
+          <Link href="#planning-models" className="text-xs font-bold text-[#0d2b2a] underline decoration-[#0d2b2a]/40 underline-offset-4 hover:decoration-[#0d2b2a]">
             Build your own route →
           </Link>
         </div>
@@ -206,7 +211,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <section id="planning-models" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-12 sm:px-6 lg:px-8">
         <p className="text-xs font-extrabold tracking-widest text-[#123a4a] uppercase">Your journey, your choice</p>
         <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Choose how you wish to travel</h2>
         <div className="mt-6 grid gap-5 md:grid-cols-3">
