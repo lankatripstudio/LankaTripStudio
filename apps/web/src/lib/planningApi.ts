@@ -53,6 +53,8 @@ export interface TripDraft extends ArrivalDayChoice, DepartureDayChoice {
   leadCountry: string;
   destinationsCsv: string;
   startDate: string | null;
+  departureDate: string | null;
+  totalDays: number;
   nights: number;
   datesFlexible: boolean;
   adults: number;
@@ -75,7 +77,8 @@ export interface CreateTripDraftPayload extends Partial<ArrivalDayChoice>, Parti
   leadPhone: string;
   leadCountry: string;
   destinationsCsv: string;
-  startDate: string | null;
+  startDate: string;
+  departureDate: string;
   nights: number;
   datesFlexible: boolean;
   adults: number;

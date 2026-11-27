@@ -111,6 +111,8 @@ test("Model B keeps the departure day free of sightseeing on a direct airport tr
   const days = generateExpertItinerary(preferences);
   assert.equal(days.length, 3);
   assert.deepEqual(days[0].suggestedActivities, ["Gangaramaya Temple"]);
+  assert.equal(days[1].city, "Kandy");
+  assert.equal(days[2].city, "Kandy");
   assert.deepEqual(days.at(-1)?.places, []);
   assert.deepEqual(days.at(-1)?.suggestedActivities, []);
   assert.match(days.at(-1)?.description ?? "", /Direct transfer to Bandaranaike/);

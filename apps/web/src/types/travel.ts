@@ -67,7 +67,7 @@ export interface CartAddOnItem {
   timeSlot?: string;
   price: number;
   quantity: number;
-  details: Record<string, any>;
+  details: Record<string, unknown>;
   image: string;
 }
 

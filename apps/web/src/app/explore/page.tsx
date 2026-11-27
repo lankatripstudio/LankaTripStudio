@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
+import { useAuth } from "@/context/AuthContext";
 import {
   Hotel, Utensils, Star, Anchor, Zap, Music, Car,
   MapPin, Search, Filter, ExternalLink, Check, ShoppingBag,
@@ -10,6 +11,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { BUSINESS_PARTNERS_DATABASE, CITIES_DATABASE } from "@/lib/knowledgeBase";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
+import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 import { updateSavedTripArrival } from "@/lib/planningApi";
@@ -19,6 +21,9 @@ import { updateSavedTripDeparture } from "@/lib/planningApi";
 import { DestinationFeasibility } from "@/components/DestinationFeasibility";
 import { assessNamedRoute } from "@/lib/routePlanning";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
+import { buildModelCItinerary, MODEL_C_SETUP_KEY, type ModelCSetup } from "@/lib/modelCPlanning";
+import { tripDays } from "@/lib/tripDates";
+import { sightseeingWindowHours } from "@/lib/departureDay";
 
 const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: CategoryType }[] = [
   { id: "All", label: "All Experiences", icon: Sparkles },
@@ -30,14 +35,11 @@ const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: Category
   { id: "Show", label: "Shows", icon: Music, type: "Show" },
   { id: "Transport", label: "Transport & Chauffeurs", icon: Car, type: "Transport" },
 ];
-const MODEL_C_SETUP_KEY = "lts_model_c_trip_setup";
-
 export default function ExploreMarketplacePage() {
+  const { user } = useAuth();
   const [arrivalDay, setArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
   const [departureDay, setDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
-  const [tripDays, setTripDays] = useState(7);
-  const [tripStartDate, setTripStartDate] = useState("");
-  const [plannedCities, setPlannedCities] = useState<string[]>(["Colombo"]);
+  const [setup, setSetup] = useState<ModelCSetup>({ fullName: "", email: "", phone: "", arrivalDate: "", departureDate: "", cities: ["Colombo"], bookings: [] });
   const [routeError, setRouteError] = useState<string | null>(null);
   const [arrivalSaveError, setArrivalSaveError] = useState<string | null>(null);
   useEffect(() => {
@@ -46,23 +48,30 @@ export default function ExploreMarketplacePage() {
       setArrivalDay(readArrivalDayChoice()); setDepartureDay(readDepartureDayChoice());
       try {
         const saved = JSON.parse(localStorage.getItem(MODEL_C_SETUP_KEY) ?? "null");
-        if (Number.isInteger(saved?.tripDays)) setTripDays(saved.tripDays);
-        if (typeof saved?.tripStartDate === "string") setTripStartDate(saved.tripStartDate);
-        if (Array.isArray(saved?.plannedCities)) setPlannedCities(saved.plannedCities.filter((city: unknown): city is string => typeof city === "string"));
+        if (saved) setSetup({ fullName: typeof saved.fullName === "string" ? saved.fullName : "",
+          email: typeof saved.email === "string" ? saved.email : "", phone: typeof saved.phone === "string" ? saved.phone : "",
+          arrivalDate: typeof saved.arrivalDate === "string" ? saved.arrivalDate : saved.tripStartDate || "",
+          departureDate: typeof saved.departureDate === "string" ? saved.departureDate : "",
+          cities: Array.isArray(saved.cities) ? saved.cities : Array.isArray(saved.plannedCities) ? saved.plannedCities : ["Colombo"],
+          bookings: Array.isArray(saved.bookings) ? saved.bookings : [] });
       } catch { /* Use defaults when an older saved setup is invalid. */ }
     } });
     return () => { active = false; };
   }, []);
-  const modelCRoute = assessNamedRoute(plannedCities, tripDays);
+  useEffect(() => { if (user) void Promise.resolve().then(() => setSetup((current) => ({ ...current,
+    fullName: current.fullName || user.fullName || "", email: current.email || user.email || "" }))); }, [user]);
+  const totalDays = tripDays(setup.arrivalDate, setup.departureDate) ?? 0;
+  const modelCRoute = assessNamedRoute(setup.cities, totalDays);
   const finalCity = modelCRoute.ordered.at(-1)?.name ?? "Colombo";
-  function updateModelCSetup(next: { days: number; date: string; cities: string[] }) {
-    setTripDays(next.days); setTripStartDate(next.date); setPlannedCities(next.cities);
-    if (next.cities.join("|") !== plannedCities.join("|")) {
+  const itinerary = buildModelCItinerary(setup, arrivalDay, departureDay);
+  function updateModelCSetup(next: ModelCSetup) {
+    setSetup(next);
+    if (next.cities.join("|") !== setup.cities.join("|")) {
       const cleared = { ...departureDay, departureActivities: [] };
       setDepartureDay(cleared); saveDepartureDayChoice(cleared);
       void updateSavedTripDeparture(cleared).catch(() => setArrivalSaveError("Departure choice saved on this device, but could not sync to the saved trip."));
     }
-    localStorage.setItem(MODEL_C_SETUP_KEY, JSON.stringify({ tripDays: next.days, tripStartDate: next.date, plannedCities: next.cities }));
+    localStorage.setItem(MODEL_C_SETUP_KEY, JSON.stringify(next));
   }
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [selectedDestination, setSelectedDestination] = useState<string>("All");
@@ -85,9 +94,22 @@ export default function ExploreMarketplacePage() {
   }, [selectedCategory, selectedDestination, searchQuery]);
 
   const handleAddToCart = (item: CartAddOnItem) => {
+    updateModelCSetup({ ...setup, bookings: [...setup.bookings, item] });
     setCartNotice(`Added "${item.title}" to your trip basket!`);
     setTimeout(() => setCartNotice(null), 4000);
   };
+  function openBooking(business: BusinessListing) {
+    if (setup.fullName.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(setup.email) || setup.phone.trim().length < 5) {
+      setRouteError("Add a full name, valid email, and phone before choosing bookings."); return;
+    }
+    if (totalDays < 3 || totalDays > 31) { setRouteError("Choose valid arrival and departure dates for a trip of 3 to 31 days."); return; }
+    if (modelCRoute.errors.length) { setRouteError(modelCRoute.errors.join(" ")); return; }
+    if (!setup.cities.includes(business.city)) { setRouteError(`Add ${business.city} to your route before booking there.`); return; }
+    if (!itinerary.some((day) => day.city === business.city && day.dayNumber > 1 && day.dayNumber < totalDays)) {
+      setRouteError(`Allow an overnight or full day in ${business.city} before booking there.`); return;
+    }
+    setRouteError(null); setSelectedBusiness(business);
+  }
 
   return (
     <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
@@ -109,7 +131,7 @@ export default function ExploreMarketplacePage() {
             </div>
 
             <Link
-              href="/basket"
+              href="/basket?model=C"
               className="bg-[#f6ff52] text-[#0c0f12] hover:bg-white px-6 py-3 rounded-full font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 shadow-sm shrink-0"
             >
               <ShoppingBag className="w-4 h-4" />
@@ -134,28 +156,39 @@ export default function ExploreMarketplacePage() {
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8">
         <section className="mb-5 rounded-3xl bg-white p-5 text-[#0d2b2a] sm:p-6">
           <h2 className="font-editorial text-xl font-bold">Set up your direct-booking trip</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-bold">Arrival date<input type="date" value={tripStartDate}
-              onChange={(event) => updateModelCSetup({ days: tripDays, date: event.target.value, cities: plannedCities })}
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <label className="text-sm font-bold">Full name<input type="text" autoComplete="name" required value={setup.fullName}
+              onChange={(event) => updateModelCSetup({ ...setup, fullName: event.target.value })}
               className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
-            <label className="text-sm font-bold">Trip duration<select value={tripDays}
-              onChange={(event) => updateModelCSetup({ days: Number(event.target.value), date: tripStartDate, cities: plannedCities })}
-              className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3">
-              {[3, 5, 7, 10, 14, 21].map((days) => <option key={days} value={days}>{days} days</option>)}
-            </select></label>
+            <label className="text-sm font-bold">Email<input type="email" autoComplete="email" required value={setup.email}
+              onChange={(event) => updateModelCSetup({ ...setup, email: event.target.value })}
+              className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
+            <label className="text-sm font-bold">Phone<input type="tel" autoComplete="tel" required value={setup.phone}
+              onChange={(event) => updateModelCSetup({ ...setup, phone: event.target.value })}
+              className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
+            <label className="text-sm font-bold">Arrival date<input type="date" required value={setup.arrivalDate}
+              onChange={(event) => updateModelCSetup({ ...setup, arrivalDate: event.target.value, bookings: [] })}
+              className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
+            <label className="text-sm font-bold">Departure date<input type="date" required min={setup.arrivalDate || undefined} value={setup.departureDate}
+              onChange={(event) => updateModelCSetup({ ...setup, departureDate: event.target.value, bookings: [] })}
+              className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
+            <p className="self-end rounded-xl bg-[#b6fce1]/50 p-3 text-sm font-bold">{totalDays >= 1 ? `${totalDays} days · ${totalDays - 1} nights` : "Choose both travel dates"}</p>
           </div>
           <p className="mt-4 text-sm font-bold">Cities you plan to visit</p>
           <div className="mt-2 flex flex-wrap gap-2">{CITIES_DATABASE.map((city) => <button key={city.id} type="button"
-            aria-pressed={plannedCities.includes(city.name)} onClick={() => {
+            aria-pressed={setup.cities.includes(city.name)} onClick={() => {
               if (city.name === "Colombo") return;
-              const next = plannedCities.includes(city.name) ? plannedCities.filter((name) => name !== city.name) : [...plannedCities, city.name];
-              const check = assessNamedRoute(next, tripDays);
-              if (!plannedCities.includes(city.name) && check.errors.length) { setRouteError(check.errors.join(" ")); return; }
-              setRouteError(null); updateModelCSetup({ days: tripDays, date: tripStartDate, cities: next });
-            }} className={`rounded-full border px-3 py-2 text-xs font-bold ${plannedCities.includes(city.name) ? "border-[#0d2b2a] bg-[#b6fce1]" : "border-[#0d2b2a]/20"}`}>
+              if (totalDays < 3) { setRouteError("Choose valid arrival and departure dates first."); return; }
+              const next = setup.cities.includes(city.name) ? setup.cities.filter((name) => name !== city.name) : [...setup.cities, city.name];
+              const check = assessNamedRoute(next, totalDays);
+              if (!setup.cities.includes(city.name) && check.errors.length) { setRouteError(check.errors.join(" ")); return; }
+              if (setup.bookings.length) setCartNotice("Route changed. Choose booking dates again for the new itinerary.");
+              setRouteError(null); updateModelCSetup({ ...setup, cities: next, bookings: [] });
+            }} className={`rounded-full border px-3 py-2 text-xs font-bold ${setup.cities.includes(city.name) ? "border-[#0d2b2a] bg-[#b6fce1]" : "border-[#0d2b2a]/20"}`}>
             {city.name}{city.name === "Colombo" ? " (arrival)" : ""}</button>)}</div>
           {routeError && <p role="alert" className="mt-2 text-xs font-bold text-red-700">{routeError}</p>}
-          <div className="mt-4"><DestinationFeasibility cities={plannedCities} totalDays={tripDays} /></div>
+          {setup.arrivalDate && setup.departureDate && !totalDays && <p role="alert" className="mt-2 text-xs font-bold text-red-700">Departure must be on or after arrival.</p>}
+          {totalDays >= 3 && <div className="mt-4"><DestinationFeasibility cities={setup.cities} totalDays={totalDays} /></div>}
         </section>
         <ArrivalDaySelector value={arrivalDay} onChange={(next) => {
           setArrivalDay(next); saveArrivalDayChoice(next); setArrivalSaveError(null);
@@ -166,6 +199,30 @@ export default function ExploreMarketplacePage() {
           setDepartureDay(next); saveDepartureDayChoice(next); setArrivalSaveError(null);
           void updateSavedTripDeparture(next).catch(() => setArrivalSaveError("Departure choice saved on this device, but could not sync to the saved trip."));
         }} /></div>
+        {itinerary.length > 0 && <section id="model-c-itinerary" className="mt-6 rounded-3xl bg-white p-5 sm:p-6">
+          <h2 className="font-editorial text-2xl font-bold">Your day-by-day route</h2>
+          <p className="mt-2 text-sm text-[#46636c]">Colombo arrival, realistic transfers, selected bookings, and your departure from CMB.</p>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">{itinerary.map((day) =>
+            <article key={day.dayNumber} className="rounded-2xl border border-[#0d2b2a]/15 p-4">
+              <h3 className="font-bold">Day {day.dayNumber} · {day.title}</h3>
+              <p className="mt-1 text-xs text-[#46636c]">{day.date} · {day.city}</p>
+              <p className="mt-3 text-sm">Morning: {day.morning}</p>
+              <p className="mt-1 text-sm">Afternoon: {day.afternoon}</p>
+              <p className="mt-1 text-sm">Evening: {day.evening}</p>
+            </article>)}</div>
+          <div className="mt-5 rounded-2xl bg-[#0d2b2a] p-5 text-white">
+            <h3 className="font-editorial text-xl font-bold">Ask an agency to arrange this trip</h3>
+            <p className="mt-1 text-xs text-[#d8e3e2]">Send your route and selected experiences for a tailored package.</p>
+            <BookingInquiryForm label="Send itinerary inquiry" initialFullName={setup.fullName} initialEmail={setup.email} initialPhone={setup.phone}
+              initialArrivalDate={setup.arrivalDate} initialDepartureDate={setup.departureDate}
+              arrivalDay={arrivalDay} departureDay={departureDay}
+              planDetails={{ interests: [], activities: [...new Set(itinerary.flatMap((day) => day.activities))].slice(0, 30),
+                cities: modelCRoute.ordered.map((city) => city.name), days: itinerary.map((day) => ({ dayNumber: day.dayNumber,
+                  date: day.date, city: day.city, morning: day.morning, afternoon: day.afternoon, evening: day.evening })) }}
+              notes={`Model C direct booking request. Selected bookings: ${setup.bookings.map((item) => `${item.title} (${item.date})`).join(", ") || "None yet"}.`}
+              className="mt-4 rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-bold text-[#0d2b2a]" />
+          </div>
+        </section>}
       </div>
 
       {/* FILTER CONTROLS BAR */}
@@ -217,7 +274,7 @@ export default function ExploreMarketplacePage() {
         <div className="fixed bottom-6 right-6 z-50 bg-[#0c0f12] text-[#f6ff52] px-6 py-3.5 rounded-2xl shadow-2xl border border-[#f6ff52]/40 flex items-center gap-3 animate-in slide-in-from-bottom-5">
           <Check className="w-4 h-4 text-[#f6ff52]" />
           <span className="text-xs font-bold">{cartNotice}</span>
-          <Link href="/plan?phase=2" className="ml-2 text-xs font-bold underline text-white">
+          <Link href="#model-c-itinerary" className="ml-2 text-xs font-bold underline text-white">
             View Schedule →
           </Link>
         </div>
@@ -300,7 +357,7 @@ export default function ExploreMarketplacePage() {
 
                     <button
                       type="button"
-                      onClick={() => setSelectedBusiness(b)}
+                      onClick={() => openBooking(b)}
                       className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black px-5 py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase transition-colors shadow-sm"
                     >
                       Book Now
@@ -317,8 +374,10 @@ export default function ExploreMarketplacePage() {
       {selectedBusiness && (
         <CategoryBookingModal
           business={selectedBusiness}
-          defaultDate={new Date().toISOString().split("T")[0]}
-          defaultDayNumber={1}
+          defaultDate={itinerary.find((day) => day.city === selectedBusiness.city && day.dayNumber > 1 && day.dayNumber < totalDays)?.date || setup.arrivalDate}
+          defaultDayNumber={itinerary.find((day) => day.city === selectedBusiness.city && day.dayNumber > 1 && day.dayNumber < totalDays)?.dayNumber || 2}
+          tripStartDate={setup.arrivalDate} minDate={setup.arrivalDate} maxDate={setup.departureDate}
+          allowedDates={itinerary.filter((day) => day.city === selectedBusiness.city && day.dayNumber > 1 && day.dayNumber < totalDays).map((day) => day.date)}
           onClose={() => setSelectedBusiness(null)}
           onAddToCart={handleAddToCart}
         />

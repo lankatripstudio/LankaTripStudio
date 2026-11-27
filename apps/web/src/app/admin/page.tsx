@@ -146,11 +146,11 @@ export default function AdminOpsPage() {
 
   useEffect(() => {
     if (!isAdmin) {
-      setLoading(false);
+      void Promise.resolve().then(() => setLoading(false));
       return;
     }
 
-    loadData()
+    void Promise.resolve().then(loadData)
       .catch((err: unknown) =>
         setError(
           err instanceof Error ? err.message : "Failed to load admin data."

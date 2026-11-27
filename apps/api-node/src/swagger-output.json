@@ -473,7 +473,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinationsCsv": {
+                  "startDate": {
+                    "example": "any"
+                  },
+                  "departureDate": {
                     "example": "any"
                   },
                   "nights": {
@@ -488,10 +491,10 @@
                   "leadPhone": {
                     "example": "any"
                   },
-                  "leadCountry": {
+                  "destinationsCsv": {
                     "example": "any"
                   },
-                  "startDate": {
+                  "leadCountry": {
                     "example": "any"
                   },
                   "datesFlexible": {
@@ -573,10 +576,25 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinationsCsv": {
+                  "leadFullName": {
+                    "example": "any"
+                  },
+                  "leadEmail": {
+                    "example": "any"
+                  },
+                  "leadPhone": {
+                    "example": "any"
+                  },
+                  "startDate": {
+                    "example": "any"
+                  },
+                  "departureDate": {
                     "example": "any"
                   },
                   "nights": {
+                    "example": "any"
+                  },
+                  "destinationsCsv": {
                     "example": "any"
                   },
                   "arrivalDayPreference": {
@@ -594,19 +612,7 @@
                   "departureActivities": {
                     "example": "any"
                   },
-                  "leadFullName": {
-                    "example": "any"
-                  },
-                  "leadEmail": {
-                    "example": "any"
-                  },
-                  "leadPhone": {
-                    "example": "any"
-                  },
                   "leadCountry": {
-                    "example": "any"
-                  },
-                  "startDate": {
                     "example": "any"
                   },
                   "datesFlexible": {
@@ -731,7 +737,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinationsCsv": {
+                  "startDate": {
+                    "example": "any"
+                  },
+                  "departureDate": {
                     "example": "any"
                   },
                   "nights": {
@@ -746,10 +755,10 @@
                   "leadPhone": {
                     "example": "any"
                   },
-                  "leadCountry": {
+                  "destinationsCsv": {
                     "example": "any"
                   },
-                  "startDate": {
+                  "leadCountry": {
                     "example": "any"
                   },
                   "datesFlexible": {
@@ -831,10 +840,25 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "destinationsCsv": {
+                  "leadFullName": {
+                    "example": "any"
+                  },
+                  "leadEmail": {
+                    "example": "any"
+                  },
+                  "leadPhone": {
+                    "example": "any"
+                  },
+                  "startDate": {
+                    "example": "any"
+                  },
+                  "departureDate": {
                     "example": "any"
                   },
                   "nights": {
+                    "example": "any"
+                  },
+                  "destinationsCsv": {
                     "example": "any"
                   },
                   "arrivalDayPreference": {
@@ -852,19 +876,7 @@
                   "departureActivities": {
                     "example": "any"
                   },
-                  "leadFullName": {
-                    "example": "any"
-                  },
-                  "leadEmail": {
-                    "example": "any"
-                  },
-                  "leadPhone": {
-                    "example": "any"
-                  },
                   "leadCountry": {
-                    "example": "any"
-                  },
-                  "startDate": {
                     "example": "any"
                   },
                   "datesFlexible": {

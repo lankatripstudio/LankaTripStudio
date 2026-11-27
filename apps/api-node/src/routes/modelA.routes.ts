@@ -35,6 +35,9 @@ modelARoutes.post("/optimize-route", route(async (req, res) => {
     arrivalColomboActivities: req.body?.arrivalColomboActivities ?? JSON.parse(draft.ArrivalColomboActivitiesJson),
   });
   if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
+  if (arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
+    res.status(400).json({ message: "Choose at least one Colombo attraction for arrival day." }); return;
+  }
   if (draft.SelectedPath !== 2) { res.status(400).json({ message: "This route is for a Model A agency draft." }); return; }
   if (await db.bookings.findFirst({ where: { TripDraftId: draft.Id } })) { res.status(409).json({ message: "A paid trip route cannot be changed." }); return; }
   const agency = await verifiedAgency(String(input.agencySupplierId ?? ""));

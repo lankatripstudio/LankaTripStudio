@@ -1085,9 +1085,11 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     const dateFormatted = currentDate.toISOString().split('T')[0];
 
     // Pick city for this day: spread evenly
-    const cityIndex = i === 0 ? 0 : Math.min(Math.floor(((i - 1) / Math.max(1, daysCount - 1)) * selectedCities.length), selectedCities.length - 1);
+    const cityAtDay = (index: number) => index === 0 ? 0 : Math.min(
+      Math.floor(index * selectedCities.length / Math.max(1, daysCount - 1)), selectedCities.length - 1);
+    const cityIndex = cityAtDay(i);
     const city = selectedCities[cityIndex];
-    const prevCity = i > 0 ? selectedCities[i === 1 ? 0 : Math.min(Math.floor(((i - 2) / Math.max(1, daysCount - 1)) * selectedCities.length), selectedCities.length - 1)] : null;
+    const prevCity = i > 0 ? selectedCities[cityAtDay(i - 1)] : null;
     const isTransferDay = i > 0 && prevCity?.name !== city.name;
 
     // Day 1 special logic based on flight arrival

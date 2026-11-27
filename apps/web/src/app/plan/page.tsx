@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
 import {
   Calendar, Users, Coffee, Compass, Check, ChevronRight, ChevronLeft,
@@ -25,6 +26,7 @@ import { assessNamedRoute } from "@/lib/routePlanning";
 import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { readDepartureDayChoice, saveDepartureDayChoice, sightseeingWindowHours } from "@/lib/departureDay";
 import { updateSavedTripDeparture } from "@/lib/planningApi";
+import { dateAfter, tripDays } from "@/lib/tripDates";
 import {
   CITIES_DATABASE,
   INTEREST_OPTIONS,
@@ -101,13 +103,23 @@ const INITIAL_PREFERENCES: TourPreferences = {
 
 function TripStudioPlanningPipelineContent() {
   const router = useRouter();
+  const { user } = useAuth();
 
   // 3-Phase Pipeline state: 1: Plan Itinerary, 2: Add-Ons, 3: Checkout
   const [phase, setPhase] = useState<1 | 2 | 3>(1);
 
   // Phase 1 Wizard Step
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
-  const [preferences, setPreferences] = useState<TourPreferences>(INITIAL_PREFERENCES);
+  const [preferences, setPreferences] = useState<TourPreferences>({
+    ...INITIAL_PREFERENCES,
+    user: {
+      name: '',
+      email: '',
+      phone: '',
+      country: 'Sri Lanka',
+    },
+  });
+  const [departureDate, setDepartureDate] = useState("");
   const [showCustomSlider, setShowCustomSlider] = useState(false);
   const [customDays, setCustomDays] = useState(15);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -133,13 +145,31 @@ function TripStudioPlanningPipelineContent() {
   useEffect(() => {
     const defaultDate = new Date();
     defaultDate.setDate(defaultDate.getDate() + 14);
-    setPreferences(prev => ({ ...prev, startDate: prev.startDate || defaultDate.toISOString().split('T')[0],
-      ...readArrivalDayChoice(), ...readDepartureDayChoice() }));
-  }, []);
+    const initialDate = defaultDate.toISOString().split('T')[0];
+    void Promise.resolve().then(() => {
+      setDepartureDate((current) => current || dateAfter(initialDate, INITIAL_PREFERENCES.durationDays - 1));
+      setPreferences(prev => ({
+      ...prev,
+      startDate: prev.startDate || initialDate,
+      ...readArrivalDayChoice(),
+      ...readDepartureDayChoice(),
+      // Pre-fill traveller info from AuthContext when logged in (editable by user)
+      user: {
+        name: prev.user.name || user?.fullName || '',
+        email: prev.user.email || user?.email || '',
+        phone: prev.user.phone || '',
+        country: prev.user.country || 'Sri Lanka',
+      },
+      }));
+    });
+  }, [user]);
 
-  const updatePreference = (key: keyof TourPreferences, value: any) => {
+  const updatePreference = (key: keyof TourPreferences, value: TourPreferences[keyof TourPreferences]) => {
+    if (key === 'startDate') setDepartureDate(dateAfter(String(value), preferences.durationDays - 1));
+    if (key === 'durationDays') setDepartureDate(dateAfter(preferences.startDate, Number(value) - 1));
     setPreferences(prev => ({ ...prev, [key]: value,
       ...(['selectedDestinations', 'interests', 'durationDays', 'planningType'].includes(key) ? { departureActivities: [] } : {}) }));
+    if (['startDate', 'durationDays', 'selectedDestinations', 'interests', 'planningType'].includes(key)) setDailyPlan([]);
     setValidationError(null);
   };
 
@@ -147,7 +177,8 @@ function TripStudioPlanningPipelineContent() {
   const validateCurrentStep = (stepNumber: number): string | null => {
     if (stepNumber === 1) {
       if (preferences.adults < 1) return "Please include at least 1 adult traveler.";
-      if (!preferences.startDate) return "Please choose a tentative start date.";
+      if (tripDays(preferences.startDate, departureDate) !== preferences.durationDays || preferences.durationDays < 3 || preferences.durationDays > 31)
+        return "Choose valid arrival and departure dates for a trip of 3 to 31 days.";
       if (preferences.arrivalDayPreference === 'visit' && !preferences.arrivalColomboActivities.length) return "Choose at least one Colombo place for arrival day.";
       return null;
     }
@@ -182,12 +213,12 @@ function TripStudioPlanningPipelineContent() {
       return;
     }
     setValidationError(null);
-    setWizardStep((prev) => (Math.min(prev + 1, 4) as any));
+    setWizardStep((prev) => (Math.min(prev + 1, 4) as 1 | 2 | 3 | 4));
   };
 
   const handlePrevStep = () => {
     setValidationError(null);
-    setWizardStep((prev) => (Math.max(prev - 1, 1) as any));
+    setWizardStep((prev) => (Math.max(prev - 1, 1) as 1 | 2 | 3 | 4));
   };
 
   // Generate Itinerary using the Expert System
@@ -211,7 +242,7 @@ function TripStudioPlanningPipelineContent() {
   // Reorder days in itinerary
   const moveDay = (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (index === 0 || targetIndex < 1 || targetIndex >= dailyPlan.length) return;
+    if (index === 0 || index === dailyPlan.length - 1 || targetIndex < 1 || targetIndex >= dailyPlan.length - 1) return;
     const updated = [...dailyPlan];
     const temp = updated[index];
     updated[index] = updated[targetIndex];
@@ -453,6 +484,21 @@ function TripStudioPlanningPipelineContent() {
                     <p className="text-[10px] text-muted-foreground mt-1">
                       Helps match peak weather & seasonal beach surf
                     </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Departure date</label>
+                    <input type="date" required min={preferences.startDate || undefined} value={departureDate}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        setDepartureDate(next);
+                        const days = tripDays(preferences.startDate, next);
+                        if (days && days >= 3 && days <= 31) {
+                          setPreferences((current) => ({ ...current, durationDays: days, duration: `${days} Days`, departureActivities: [] }));
+                          setDailyPlan([]);
+                        }
+                      }} className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm" />
+                    <p className="mt-1 text-[10px] text-muted-foreground">{preferences.durationDays} days · {preferences.durationDays - 1} nights</p>
                   </div>
 
                   <div>
@@ -891,8 +937,15 @@ function TripStudioPlanningPipelineContent() {
                 <BookingInquiryForm label="Inquire about this route" initialArrivalDate={preferences.startDate}
                   arrivalDay={preferences}
                   departureDay={preferences}
-                  initialDepartureDate={preferences.startDate ? new Date(new Date(`${preferences.startDate}T00:00:00Z`).getTime() + dailyPlan.length * 86_400_000).toISOString().slice(0, 10) : undefined}
+                  initialDepartureDate={departureDate}
+                  initialFullName={preferences.user.name || user?.fullName || undefined}
+                  initialEmail={preferences.user.email || user?.email || undefined}
+                  initialPhone={preferences.user.phone || undefined}
                   notes={`Route: ${[...new Set(dailyPlan.map((day) => day.city))].join(", ")}. Interests: ${preferences.interests.join(", ")}.`}
+                  planDetails={{ interests: preferences.interests, activities: [...new Set(dailyPlan.flatMap((day) => day.suggestedActivities))].slice(0, 30),
+                    cities: [...new Set(dailyPlan.map((day) => day.city))], days: dailyPlan.map((day) => ({
+                      dayNumber: day.dayNumber, date: day.date, city: day.city, morning: day.description,
+                      afternoon: day.suggestedActivities.join(", ") || "Flexible activities", evening: day.title })) }}
                   className="mt-5 rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0d2b2a] hover:bg-white" />
               </section>
 
@@ -1016,7 +1069,7 @@ function TripStudioPlanningPipelineContent() {
                             <button
                               type="button"
                               onClick={() => moveDay(idx, 'up')}
-                              disabled={idx <= 1}
+                              disabled={idx <= 1 || idx === dailyPlan.length - 1}
                               className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
                               title="Move day earlier"
                             >
@@ -1025,7 +1078,7 @@ function TripStudioPlanningPipelineContent() {
                             <button
                               type="button"
                               onClick={() => moveDay(idx, 'down')}
-                              disabled={idx === 0 || idx === dailyPlan.length - 1}
+                              disabled={idx === 0 || idx >= dailyPlan.length - 2}
                               className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
                               title="Move day later"
                             >

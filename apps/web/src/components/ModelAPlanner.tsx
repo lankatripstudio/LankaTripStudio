@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import { ArrowLeft, ArrowRight, Check, MapPin } from "lucide-react";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
@@ -16,6 +17,7 @@ import { assessNamedRoute } from "@/lib/routePlanning";
 import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, sightseeingWindowHours, type DepartureDayChoice } from "@/lib/departureDay";
 import { updateSavedTripDeparture } from "@/lib/planningApi";
+import { dateAfter, tripDays } from "@/lib/tripDates";
 
 const DURATIONS = [7, 10, 14];
 const firstInterests = ["Cultural & Heritage", "Nature & Scenery"];
@@ -23,6 +25,7 @@ const firstInterests = ["Cultural & Heritage", "Nature & Scenery"];
 export function ModelAPlanner() {
   const searchParams = useSearchParams();
   const requestedAgency = searchParams.get("agencyId");
+  const { user } = useAuth();
   const [step, setStep] = useState(1);
   const [arrivalDay, setArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
   const [departureDay, setDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
@@ -33,6 +36,7 @@ export function ModelAPlanner() {
   }, []);
   const [interests, setInterests] = useState<string[]>(firstInterests);
   const [startDate, setStartDate] = useState("");
+  const [departureDate, setDepartureDate] = useState("");
   const [durationDays, setDurationDays] = useState(7);
   const [stops, setStops] = useState<ModelAStop[]>(() => suggestedStops(firstInterests, 7));
   const [selectedPlaceIds, setSelectedPlaceIds] = useState<string[]>(() => suggestedActivityIds(suggestedStops(firstInterests, 7), firstInterests));
@@ -48,7 +52,6 @@ export function ModelAPlanner() {
   const selectedActivities = CITIES_DATABASE.flatMap((city) => city.places)
     .filter((place) => selectedPlaceIds.includes(place.id)).map((place) => place.name);
   const chosenAgency = TRAVEL_AGENCIES_DATABASE.find((agency) => agency.id === agencyId);
-  const departureDate = startDate ? new Date(Date.parse(`${startDate}T00:00:00Z`) + (durationDays - 1) * 86_400_000).toISOString().slice(0, 10) : "";
 
   function chooseInterest(interest: string) {
     const next = interests.includes(interest) ? interests.filter((item) => item !== interest) : [...interests, interest];
@@ -81,8 +84,8 @@ export function ModelAPlanner() {
   }
 
   function goNext() {
-    if (step === 1 && (!startDate || interests.length === 0)) {
-      setError("Choose an arrival date and at least one interest."); return;
+    if (step === 1 && (!startDate || !departureDate || tripDays(startDate, departureDate) !== durationDays || durationDays < 3 || durationDays > 31 || interests.length === 0)) {
+      setError("Choose valid arrival and departure dates for a trip of 3 to 31 days, and at least one interest."); return;
     }
     if (step === 1 && arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
       setError("Choose at least one Colombo place for your arrival day."); return;
@@ -139,13 +142,29 @@ export function ModelAPlanner() {
             </div>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-bold">Arrival date
-                <input type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)}
+                <input type="date" required value={startDate} onChange={(event) => {
+                  setStartDate(event.target.value); setDepartureDate(dateAfter(event.target.value, durationDays - 1));
+                }}
                   className="mt-1.5 block w-full rounded-xl border border-[#0d2b2a]/20 p-3 text-sm" />
+              </label>
+              <label className="text-sm font-bold">Departure date
+                <input type="date" required min={startDate || undefined} value={departureDate} onChange={(event) => {
+                  setDepartureDate(event.target.value);
+                  const days = tripDays(startDate, event.target.value);
+                  if (days && days >= 3 && days <= 31) {
+                    setDurationDays(days);
+                    const nextStops = balanceNights(stops.slice(0, Math.floor((days - 1) / 2)), days);
+                    setStops(nextStops); setDepartureDay((current) => ({ ...current, departureActivities: [] }));
+                    const allowed = new Set(nextStops.flatMap((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)?.places.map((place) => place.id) ?? []));
+                    setSelectedPlaceIds((current) => current.filter((id) => allowed.has(id)));
+                  }
+                }} className="mt-1.5 block w-full rounded-xl border border-[#0d2b2a]/20 p-3 text-sm" />
               </label>
               <label className="text-sm font-bold">Trip duration
                 <select value={durationDays} onChange={(event) => {
                   const days = Number(event.target.value);
                   setDurationDays(days);
+                  setDepartureDate(dateAfter(startDate, days - 1));
                   const nextStops = balanceNights(stops.slice(0, Math.floor((days - 1) / 2)), days);
                   setStops(nextStops);
                   setDepartureDay((current) => ({ ...current, departureActivities: [] }));
@@ -153,6 +172,7 @@ export function ModelAPlanner() {
                   setSelectedPlaceIds((current) => current.filter((id) => allowed.has(id)));
                 }} className="mt-1.5 block w-full rounded-xl border border-[#0d2b2a]/20 p-3 text-sm">
                   {DURATIONS.map((days) => <option key={days} value={days}>{days} days / {days - 1} nights</option>)}
+                  {!DURATIONS.includes(durationDays) && <option value={durationDays}>{durationDays} days / {durationDays - 1} nights</option>}
                 </select>
               </label>
             </div>
@@ -266,6 +286,7 @@ export function ModelAPlanner() {
             </section>
             <BookingInquiryForm key={agencyId} inline label="Send this itinerary inquiry" agencyId={agencyId || undefined} agencyName={chosenAgency?.name}
               initialArrivalDate={startDate} initialDepartureDate={departureDate}
+              initialFullName={user?.fullName ?? undefined} initialEmail={user?.email ?? undefined}
               arrivalDay={arrivalDay} departureDay={departureDay} planDetails={{ interests, activities: selectedActivities,
                 cities: route.stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name), days }} />
           </div>

@@ -7,6 +7,7 @@ import { parseDateOnly } from "../services/consultationSlots";
 import { sendMail } from "../services/mailService";
 import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
 import { departureDaySummary, parseDepartureDay } from "../services/departureDay";
+import { assessRoute } from "../utils/routeFeasibility";
 
 export const inquiryRoutes = Router();
 
@@ -32,6 +33,7 @@ const inputSchema = z.object({
   departureDayPreference: z.enum(["visit", "airport_direct", "decide_later"]).optional(),
   departureTime: z.string().optional(),
   departureActivities: z.array(z.string().trim().min(1).max(120)).max(12).optional(),
+  finalCity: z.string().trim().min(1).max(80).optional(),
   planDetails: z.object({
     interests: z.array(z.string().trim().min(1).max(80)).max(12),
     activities: z.array(z.string().trim().min(1).max(120)).max(30),
@@ -55,13 +57,37 @@ inquiryRoutes.post("/", route(async (req, res) => {
   const input = parsed.data;
   const arrivalDay = parseArrivalDay(input);
   if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
-  const finalCity = input.planDetails?.cities.at(-1) || "Colombo";
+  if (arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
+    res.status(400).json({ message: "Choose at least one Colombo attraction for arrival day." }); return;
+  }
+  if (input.finalCity && !input.planDetails && !await db.cities.findFirst({
+    where: { Name: { equals: input.finalCity, mode: "insensitive" } }, select: { Id: true },
+  })) { res.status(400).json({ message: "Choose a final city from the Sri Lanka catalog." }); return; }
+  const finalCity = input.planDetails?.days.at(-1)?.city || input.finalCity || "Colombo";
   const departureDay = parseDepartureDay(input, finalCity, true);
   if (departureDay.error) { res.status(400).json({ message: departureDay.error }); return; }
   const arrivalDate = parseDateOnly(input.arrivalDate);
   const departureDate = parseDateOnly(input.departureDate);
   if (!arrivalDate || !departureDate || departureDate < arrivalDate) {
     res.status(400).json({ message: "Choose valid travel dates with departure on or after arrival." }); return;
+  }
+  const totalDays = Math.round((departureDate.getTime() - arrivalDate.getTime()) / 86_400_000) + 1;
+  if (totalDays > 31) { res.status(400).json({ message: "An inquiry can cover at most 31 days." }); return; }
+  if (input.planDetails) {
+    const plan = input.planDetails;
+    if (plan.days.length !== totalDays || plan.days.some((day, index) => day.dayNumber !== index + 1 ||
+      day.date !== new Date(arrivalDate.getTime() + index * 86_400_000).toISOString().slice(0, 10)) ||
+      plan.days[0]?.city.toLowerCase() !== "colombo") {
+      res.status(400).json({ message: "The itinerary days must match the arrival and departure dates and start in Colombo." }); return;
+    }
+    const catalog = await db.cities.findMany({ select: { Id: true, Name: true, Latitude: true, Longitude: true } });
+    const cities = plan.cities.map((name) => catalog.find((city) => city.Name.toLowerCase() === name.toLowerCase()));
+    if (cities.some((city) => !city) || plan.days.some((day) => !plan.cities.some((name) => name.toLowerCase() === day.city.toLowerCase()))) {
+      res.status(400).json({ message: "Choose itinerary cities from the Sri Lanka city catalog." }); return;
+    }
+    const feasibility = assessRoute(cities.filter((city): city is NonNullable<typeof city> => Boolean(city))
+      .map((city) => ({ id: city.Id, name: city.Name, lat: city.Latitude, lng: city.Longitude })), totalDays);
+    if (feasibility.errors.length) { res.status(400).json({ message: feasibility.errors.join(" ") }); return; }
   }
 
   let agencyName = "Lanka Trip Studio agency desk";

@@ -7,6 +7,9 @@ import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ArrivalDaySummary } from "@/components/ArrivalDaySummary";
 import { DepartureDaySummary } from "@/components/DepartureDaySummary";
+import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { buildModelCItinerary, MODEL_C_SETUP_KEY, type ModelCSetup } from "@/lib/modelCPlanning";
+import { assessNamedRoute } from "@/lib/routePlanning";
 import { DEPARTURE_DAY_KEY, DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
 import { ARRIVAL_DAY_KEY, DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 import {
@@ -36,6 +39,8 @@ export default function TripBasketCheckoutPage() {
   const [marketplaceDepartureDay, setMarketplaceDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
   const [hasMarketplaceDepartureChoice, setHasMarketplaceDepartureChoice] = useState(false);
   const [hasMarketplaceArrivalChoice, setHasMarketplaceArrivalChoice] = useState(false);
+  const [modelCSetup, setModelCSetup] = useState<ModelCSetup | null>(null);
+  const [showModelC, setShowModelC] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [confirmedBooking, setConfirmedBooking] =
     useState<Booking | null>(null);
@@ -67,6 +72,13 @@ export default function TripBasketCheckoutPage() {
       setMarketplaceDepartureDay(readDepartureDayChoice());
       setHasMarketplaceDepartureChoice(Boolean(localStorage.getItem(DEPARTURE_DAY_KEY)));
       setHasMarketplaceArrivalChoice(Boolean(localStorage.getItem(ARRIVAL_DAY_KEY)));
+      try {
+        const stored = JSON.parse(localStorage.getItem(MODEL_C_SETUP_KEY) ?? "null");
+        if (stored && Array.isArray(stored.bookings) && Array.isArray(stored.cities)) setModelCSetup(stored as ModelCSetup);
+      } catch { /* Ignore an invalid local plan. */ }
+      if (new URLSearchParams(window.location.search).get("model") === "C") {
+        setShowModelC(true); setLoading(false); return;
+      }
       const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
       if (!draftId) {
         setLoading(false);
@@ -177,6 +189,47 @@ export default function TripBasketCheckoutPage() {
         <p className="text-sm text-[#46636c]">Preparing secure checkout...</p>
       </main>
     );
+  }
+
+  if (showModelC && modelCSetup) {
+    const modelCDays = buildModelCItinerary(modelCSetup, marketplaceArrivalDay, marketplaceDepartureDay);
+    const route = assessNamedRoute(modelCSetup.cities, modelCDays.length);
+    return <main className="min-h-screen bg-[#d8e3e2] px-4 py-12 text-[#0d2b2a]">
+      <div className="mx-auto max-w-5xl">
+        <h1 className="font-editorial text-3xl font-bold">Model C trip basket</h1>
+        <p className="mt-2 text-sm">{modelCSetup.arrivalDate} to {modelCSetup.departureDate} · {modelCSetup.bookings.length} selected bookings</p>
+        <div className="mt-5"><ArrivalDaySummary choice={marketplaceArrivalDay} /></div>
+        <div className="mt-3"><DepartureDaySummary choice={marketplaceDepartureDay} city={modelCDays.at(-1)?.city || "Colombo"} /></div>
+        <section className="mt-6 rounded-3xl bg-white p-6">
+          <h2 className="font-editorial text-xl font-bold">Selected experiences</h2>
+          {modelCSetup.bookings.length ? <ul className="mt-3 space-y-2">{modelCSetup.bookings.map((item) =>
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-sm">
+              <span>Day {item.dayNumber} · {item.title} · {item.city} · {item.date}</span>
+              <button type="button" onClick={() => { const next = { ...modelCSetup, bookings: modelCSetup.bookings.filter((booking) => booking.id !== item.id) };
+                localStorage.setItem(MODEL_C_SETUP_KEY, JSON.stringify(next)); setModelCSetup(next); }}
+                className="text-xs font-bold text-red-700">Remove</button>
+            </li>)}</ul> : <p className="mt-3 text-sm">No bookings selected yet. Your route is ready for an agency inquiry.</p>}
+        </section>
+        <section className="mt-6 rounded-3xl bg-white p-6">
+          <h2 className="font-editorial text-xl font-bold">Day-by-day itinerary</h2>
+          <div className="mt-3 space-y-3">{modelCDays.map((day) => <article key={day.dayNumber} className="rounded-xl border p-4 text-sm">
+            <h3 className="font-bold">Day {day.dayNumber} · {day.title} · {day.city}</h3>
+            <p className="mt-1">{day.date}: {day.morning} {day.afternoon} {day.evening}</p>
+          </article>)}</div>
+        </section>
+        {modelCDays.length > 0 && <div className="mt-6 rounded-3xl bg-[#0d2b2a] p-6 text-white">
+          <h2 className="font-editorial text-xl font-bold">Ask an agency to arrange this route</h2>
+          <BookingInquiryForm label="Send itinerary inquiry" initialFullName={modelCSetup.fullName} initialEmail={modelCSetup.email}
+            initialPhone={modelCSetup.phone} initialArrivalDate={modelCSetup.arrivalDate} initialDepartureDate={modelCSetup.departureDate}
+            arrivalDay={marketplaceArrivalDay} departureDay={marketplaceDepartureDay}
+            planDetails={{ interests: [], activities: [...new Set(modelCDays.flatMap((day) => day.activities))].slice(0, 30),
+              cities: route.ordered.map((city) => city.name), days: modelCDays.map((day) => ({ dayNumber: day.dayNumber,
+                date: day.date, city: day.city, morning: day.morning, afternoon: day.afternoon, evening: day.evening })) }}
+            className="mt-4 rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-bold text-[#0d2b2a]" />
+        </div>}
+        <Link href="/explore" className="mt-6 inline-block rounded-full bg-white px-5 py-3 text-sm font-bold">Edit Model C trip</Link>
+      </div>
+    </main>;
   }
 
   if (!draft) {

@@ -4,6 +4,7 @@ import { auditData } from "../lib/audit";
 import { parseArrivalDay } from "../services/arrivalDay";
 import { parseDepartureDay } from "../services/departureDay";
 import { assessRoute } from "../utils/routeFeasibility";
+import { parseDateOnly } from "../services/consultationSlots";
 import { bookingPaths, categories, dateOnly, enumIndex, enumName, id, money, now, param, parseDate, paymentStatuses, reference, roundMoney, route, supplierStatuses, tripStatuses } from "../lib/core";
 
 export const draftRoutes = Router();
@@ -11,7 +12,7 @@ export const basketRoutes = Router();
 
 async function draftRouteError(destinationsCsv: string, totalDays: number): Promise<string | null> {
   const names = [...new Set(destinationsCsv.split(",").map((name) => name.trim()).filter(Boolean))];
-  if (!names.length) return null;
+  if (!names.length) return "Choose at least Colombo as your arrival location.";
   const catalog = await db.cities.findMany({ select: { Id: true, Name: true, Latitude: true, Longitude: true } });
   const cities = names.map((name) => catalog.find((city) => city.Name.toLowerCase() === name.toLowerCase()));
   if (cities.some((city) => !city)) return "Choose destinations from the Sri Lanka city catalog so driving time can be checked.";
@@ -40,7 +41,9 @@ export async function draftResponse(draftId: string) {
   });
   return { id: draft.Id, referenceCode: draft.ReferenceCode, travelerUserId: draft.TravelerUserId,
     leadFullName: draft.LeadFullName, leadEmail: draft.LeadEmail, leadPhone: draft.LeadPhone, leadCountry: draft.LeadCountry,
-    destinationsCsv: draft.DestinationsCsv, startDate: dateOnly(draft.StartDate), nights: draft.Nights,
+    destinationsCsv: draft.DestinationsCsv, startDate: dateOnly(draft.StartDate),
+    departureDate: draft.StartDate ? new Date(draft.StartDate.getTime() + draft.Nights * 86_400_000).toISOString().slice(0, 10) : null,
+    totalDays: draft.Nights + 1, nights: draft.Nights,
     datesFlexible: draft.DatesFlexible, adults: draft.Adults, children: draft.Children, pace: draft.Pace,
     selectedPath: enumName(bookingPaths, draft.SelectedPath), status: enumName(tripStatuses, draft.Status),
     estimatedTotalUsd: items.reduce((sum, item) => sum + item.lineTotalUsd, 0), items,
@@ -55,9 +58,22 @@ export async function draftResponse(draftId: string) {
 
 draftRoutes.post("/", route(async (req, res) => {
   const input = req.body as Record<string, unknown>;
+  const arrivalDate = parseDateOnly(input.startDate);
+  const departureDate = parseDateOnly(input.departureDate);
+  const nights = Number(input.nights);
+  if (typeof input.leadFullName !== "string" || input.leadFullName.trim().length < 2 ||
+    typeof input.leadEmail !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.leadEmail) ||
+    typeof input.leadPhone !== "string" || input.leadPhone.trim().length < 5 ||
+    !arrivalDate || !departureDate || !Number.isInteger(nights) || nights < 1 || nights > 30 ||
+    departureDate.getTime() - arrivalDate.getTime() !== nights * 86_400_000) {
+    res.status(400).json({ message: "Add your name, email, phone, and valid arrival/departure dates matching the trip nights." }); return;
+  }
   const arrivalDay = parseArrivalDay(input);
   if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
-  const routeError = await draftRouteError(String(input.destinationsCsv ?? ""), Number(input.nights ?? 1) + 1);
+  if (arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
+    res.status(400).json({ message: "Choose at least one Colombo attraction for arrival day." }); return;
+  }
+  const routeError = await draftRouteError(String(input.destinationsCsv ?? ""), nights + 1);
   if (routeError) { res.status(400).json({ message: routeError }); return; }
   const departureDay = parseDepartureDay(input, String(input.destinationsCsv ?? "").split(",").at(-1)?.trim() || "Colombo");
   if (departureDay.error) { res.status(400).json({ message: departureDay.error }); return; }
@@ -69,8 +85,8 @@ draftRoutes.post("/", route(async (req, res) => {
     Id: draftId, ReferenceCode: code, TravelerUserId: req.user?.id ?? null,
     LeadFullName: String(input.leadFullName ?? "").trim(), LeadEmail: String(input.leadEmail ?? "").trim(),
     LeadPhone: String(input.leadPhone ?? "").trim(), LeadCountry: String(input.leadCountry ?? "").trim(),
-    DestinationsCsv: String(input.destinationsCsv ?? "").trim(), StartDate: parseDate(input.startDate),
-    Nights: Math.max(1, Number(input.nights ?? 1)), DatesFlexible: Boolean(input.datesFlexible),
+    DestinationsCsv: String(input.destinationsCsv ?? "").trim(), StartDate: arrivalDate,
+    Nights: nights, DatesFlexible: Boolean(input.datesFlexible),
     Adults: Math.max(1, Number(input.adults ?? 2)), Children: Math.max(0, Number(input.children ?? 0)),
     Pace: String(input.pace || "Balanced").trim(), InterestsJson: String(input.interestsJson || "[]"),
     ArrivalDayPreference: arrivalDay.arrivalDayPreference,
@@ -100,6 +116,21 @@ draftRoutes.patch("/:id", route(async (req, res) => {
   const original = await db.tripDrafts.findUnique({ where: { Id: draftId } });
   if (!original) { res.status(404).json({ message: "Trip draft not found." }); return; }
   const input = req.body as Record<string, unknown>;
+  if (input.leadFullName !== undefined && (typeof input.leadFullName !== "string" || input.leadFullName.trim().length < 2) ||
+    input.leadEmail !== undefined && (typeof input.leadEmail !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.leadEmail)) ||
+    input.leadPhone !== undefined && (typeof input.leadPhone !== "string" || input.leadPhone.trim().length < 5)) {
+    res.status(400).json({ message: "Enter a valid traveller name, email, and phone." }); return;
+  }
+  if (input.startDate !== undefined || input.departureDate !== undefined || input.nights !== undefined) {
+    const arrivalDate = parseDateOnly(input.startDate ?? dateOnly(original.StartDate));
+    const departureDate = parseDateOnly(input.departureDate ?? (arrivalDate
+      ? new Date(arrivalDate.getTime() + Number(input.nights ?? original.Nights) * 86_400_000).toISOString().slice(0, 10) : null));
+    const nights = Number(input.nights ?? original.Nights);
+    if (!arrivalDate || !departureDate || !Number.isInteger(nights) || nights < 1 || nights > 30 ||
+      departureDate.getTime() - arrivalDate.getTime() !== nights * 86_400_000) {
+      res.status(400).json({ message: "Arrival and departure dates must match the trip nights." }); return;
+    }
+  }
   if (input.destinationsCsv !== undefined || input.nights !== undefined) {
     const routeError = await draftRouteError(String(input.destinationsCsv ?? original.DestinationsCsv), Number(input.nights ?? original.Nights) + 1);
     if (routeError) { res.status(400).json({ message: routeError }); return; }
@@ -109,6 +140,9 @@ draftRoutes.patch("/:id", route(async (req, res) => {
     arrivalColomboActivities: input.arrivalColomboActivities ?? JSON.parse(original.ArrivalColomboActivitiesJson),
   });
   if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
+  if (arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
+    res.status(400).json({ message: "Choose at least one Colombo attraction for arrival day." }); return;
+  }
   const departureDay = parseDepartureDay({
     departureDayPreference: input.departureDayPreference ?? original.DepartureDayPreference,
     departureTime: input.departureTime ?? original.DepartureTime ?? "",
@@ -149,9 +183,25 @@ draftRoutes.post("/:id/items", route(async (req, res) => {
   if (!draft) { res.status(404).json({ message: "Trip draft not found." }); return; }
   const listing = await db.listings.findUnique({ where: { Id: String(req.body?.listingId ?? "") } });
   if (!listing) { res.status(400).json({ message: "Selected listing does not exist." }); return; }
-  const day = Math.max(1, Number(req.body.dayNumber ?? 1));
-  const baseDate = draft.StartDate ?? new Date(Date.now() + 14 * 86_400_000);
-  const serviceDate = parseDate(req.body.serviceDate) ?? new Date(baseDate.getTime() + (day - 1) * 86_400_000);
+  const day = Number(req.body.dayNumber);
+  if (!Number.isInteger(day) || day < 1 || day > draft.Nights + 1 || !draft.StartDate) {
+    res.status(400).json({ message: "Choose a valid itinerary day within the saved trip dates." }); return;
+  }
+  const expectedDate = new Date(draft.StartDate.getTime() + (day - 1) * 86_400_000);
+  const serviceDate = req.body.serviceDate === undefined ? expectedDate : parseDateOnly(req.body.serviceDate);
+  if (!serviceDate || serviceDate.getTime() !== expectedDate.getTime()) {
+    res.status(400).json({ message: "The listing service date must match its itinerary day." }); return;
+  }
+  const cityCatalog = await db.cities.findMany({ select: { Name: true } });
+  const listingCity = cityCatalog.find((city) => city.Name.toLowerCase() === listing.Destination.toLowerCase());
+  const plannedCities = draft.DestinationsCsv.split(",").map((city) => city.trim().toLowerCase());
+  if (listingCity && listingCity.Name.toLowerCase() !== "colombo" && !plannedCities.includes(listingCity.Name.toLowerCase())) {
+    res.status(400).json({ message: `Add ${listingCity.Name} to the feasible trip route before booking there.` }); return;
+  }
+  if (day === draft.Nights + 1 && draft.DepartureDayPreference === "airport_direct" &&
+    !["Stay", "CarRental", "LocalTransport"].includes(enumName(categories, listing.Category))) {
+    res.status(400).json({ message: "Direct airport departure does not include sightseeing on the final day." }); return;
+  }
   const timestamp = now();
   await db.$transaction(async (tx) => {
   const created = await tx.itineraryItems.create({ data: {

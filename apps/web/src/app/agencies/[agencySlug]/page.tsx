@@ -17,6 +17,11 @@ import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
+import { useAuth } from "@/context/AuthContext";
+import type { ItineraryDayPlan } from "@/types/travel";
+import { dateAfter, tripDays } from "@/lib/tripDates";
+import { DestinationFeasibility } from "@/components/DestinationFeasibility";
+import { sightseeingWindowHours } from "@/lib/departureDay";
 
 function AgencyProfileContent({
   params,
@@ -44,6 +49,7 @@ function AgencyProfileContent({
     d.setDate(d.getDate() + 21);
     return d.toISOString().split("T")[0];
   });
+  const [customDepartureDate, setCustomDepartureDate] = useState(() => dateAfter(customStartDate, customDays - 1));
   const [customAdults, setCustomAdults] = useState(2);
   const [customChildren, setCustomChildren] = useState(0);
   const [customInterests, setCustomInterests] = useState<string[]>([agency.specialties[0] || "Cultural & Heritage"]);
@@ -55,12 +61,12 @@ function AgencyProfileContent({
     void Promise.resolve().then(() => { if (active) { setCustomArrivalDay(readArrivalDayChoice()); setCustomDepartureDay(readDepartureDayChoice()); } });
     return () => { active = false; };
   }, []);
-  const [clientName, setClientName] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
+  // Traveller info – pre-filled from AuthProvider when logged in, editable via BookingInquiryForm
+  const { user } = useAuth();
   
   // Custom Itinerary Result & Inquiry Submission
-  const [generatedPlan, setGeneratedPlan] = useState<any[] | null>(null);
+  const [generatedPlan, setGeneratedPlan] = useState<ItineraryDayPlan[] | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
 
   const customPreferences: TourPreferences = {
       planningType: 'experience',
@@ -79,11 +85,25 @@ function AgencyProfileContent({
       physicalIntensity: 'Moderate',
       mealPlan: 'Half Board',
       specialRequirements: customNotes,
-      user: { name: clientName, email: clientEmail, phone: clientPhone }
+      // Pre-filled from AuthContext; BookingInquiryForm allows editing
+      user: { name: user?.fullName ?? '', email: user?.email ?? '', phone: '' }
     };
   const customFinalCity = generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).at(-1)?.city ?? "Colombo";
+  const customRouteCities = [...new Set(generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).map((day) => day.city))];
 
   const handleGenerateCustomItinerary = () => {
+    if (tripDays(customStartDate, customDepartureDate) !== customDays || customDays < 3 || customDays > 31) {
+      setCustomError("Choose valid arrival and departure dates for 3 to 31 days."); return;
+    }
+    if (customArrivalDay.arrivalDayPreference === "visit" && !customArrivalDay.arrivalColomboActivities.length) {
+      setCustomError("Choose Colombo activities for your arrival day."); return;
+    }
+    if (customDepartureDay.departureDayPreference === "visit" && (!customDepartureDay.departureTime ||
+      !customDepartureDay.departureActivities.length ||
+      customDepartureDay.departureActivities.length * 1.25 > sightseeingWindowHours(customDepartureDay.departureTime, customFinalCity))) {
+      setCustomError("Choose departure activities that fit before your CMB airport transfer."); return;
+    }
+    setCustomError(null);
     const plan = generateExpertItinerary(customPreferences);
     setGeneratedPlan(plan);
   };
@@ -323,6 +343,7 @@ function AgencyProfileContent({
                     <h4 className="font-serif text-xl font-bold text-foreground">Inquire about {selectedPackage.title}</h4>
                     <p className="text-xs text-muted-foreground">Share your travel dates and package preference with {agency.name}.</p>
                     <BookingInquiryForm key={selectedPackage.id} label="Send inquiry to agency" agencyId={agency.id} agencyName={agency.name}
+                      finalCity={selectedPackage.destinations.at(-1) ?? "Colombo"}
                       notes={`Package: ${selectedPackage.title}. Destinations: ${selectedPackage.destinations.join(", ")}.`}
                       className="rounded-full bg-[#0d2b2a] px-6 py-3 text-xs font-extrabold uppercase text-[#b6fce1] hover:bg-[#16403e]" />
                   </div>
@@ -371,6 +392,8 @@ function AgencyProfileContent({
                       const val = parseInt(e.target.value);
                       setCustomDays(val);
                       setCustomDuration(`${val} Days`);
+                      setCustomDepartureDate(dateAfter(customStartDate, val - 1));
+                      setGeneratedPlan(null);
                     }}
                   >
                     <option value={5}>5 Days (Compact Journey)</option>
@@ -378,6 +401,7 @@ function AgencyProfileContent({
                     <option value={9}>9 Days (Heritage & Coast)</option>
                     <option value={12}>12 Days (Grand Ceylon Loop)</option>
                     <option value={15}>15 Days (Complete Island Tour)</option>
+                    {![5, 7, 9, 12, 15].includes(customDays) && <option value={customDays}>{customDays} Days (Your dates)</option>}
                   </select>
                 </div>
                 <div>
@@ -388,10 +412,22 @@ function AgencyProfileContent({
                     type="date"
                     className="w-full p-3 rounded-xl bg-background border border-border text-xs font-bold"
                     value={customStartDate}
-                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    onChange={(e) => { setCustomStartDate(e.target.value); setCustomDepartureDate(dateAfter(e.target.value, customDays - 1)); setGeneratedPlan(null); }}
                   />
                 </div>
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">Departure Date</label>
+                  <input type="date" required min={customStartDate} value={customDepartureDate}
+                    onChange={(event) => {
+                      setCustomDepartureDate(event.target.value);
+                      setGeneratedPlan(null);
+                      const days = tripDays(customStartDate, event.target.value);
+                      if (days && days >= 3 && days <= 31) { setCustomDays(days); setCustomDuration(`${days} Days`); }
+                    }} className="w-full p-3 rounded-xl bg-background border border-border text-xs font-bold" />
+                </div>
               </div>
+              <DestinationFeasibility cities={customRouteCities} totalDays={customDays} />
+              {customError && <p role="alert" className="text-xs font-bold text-red-700">{customError}</p>}
 
               <ArrivalDaySelector value={customArrivalDay} onChange={(choice) => {
                 setCustomArrivalDay(choice); saveArrivalDayChoice(choice); setGeneratedPlan(null);
@@ -450,6 +486,7 @@ function AgencyProfileContent({
                           setCustomInterests(prev =>
                             isSelected ? prev.filter(i => i !== opt.id) : [...prev, opt.id]
                           );
+                          setGeneratedPlan(null);
                         }}
                         className={`p-3.5 rounded-xl border text-left text-xs transition-all ${
                           isSelected
@@ -498,7 +535,7 @@ function AgencyProfileContent({
                 {/* Day Cards Preview */}
                 <div className="space-y-3">
                   {generatedPlan.map((d) => (
-                    <div key={d.dayNumber} className="p-4 rounded-2xl bg-muted/40 border border-border flex items-center justify-between text-xs">
+                    <div key={d.dayNumber} className="p-4 rounded-2xl bg-muted/40 border border-border text-xs">
                       <div className="flex items-center gap-3">
                         <span className="w-7 h-7 rounded-full bg-amber-600 text-white font-bold flex items-center justify-center text-[11px]">
                           {d.dayNumber}
@@ -508,9 +545,8 @@ function AgencyProfileContent({
                           <span className="text-[10px] text-muted-foreground">{d.city} • {d.date}</span>
                         </div>
                       </div>
-                      <span className="text-[10px] text-muted-foreground hidden sm:inline">
-                        {d.suggestedActivities?.slice(0, 2).join(", ")}
-                      </span>
+                      <p className="mt-2 text-xs text-muted-foreground">{d.description}</p>
+                      {d.suggestedActivities.length > 0 && <p className="mt-1 text-xs">Activities: {d.suggestedActivities.join(", ")}</p>}
                     </div>
                   ))}
                 </div>
@@ -529,9 +565,13 @@ function AgencyProfileContent({
                     arrivalDay={customArrivalDay}
                     departureDay={customDepartureDay}
                     initialArrivalDate={customStartDate}
-                    initialDepartureDate={new Date(new Date(`${customStartDate}T00:00:00Z`).getTime() + customDays * 86_400_000).toISOString().slice(0, 10)}
-                    initialFullName={clientName} initialEmail={clientEmail} initialPhone={clientPhone}
+                    initialDepartureDate={customDepartureDate}
+                    initialFullName={user?.fullName ?? undefined} initialEmail={user?.email ?? undefined} initialPhone={undefined}
                     notes={`Interests: ${customInterests.join(", ")}. ${customNotes} Route: ${generatedPlan?.map((day: { destination?: string; city?: string }) => day.destination || day.city).filter(Boolean).join(", ") || "Custom route"}.`}
+                    planDetails={{ interests: customInterests, activities: [...new Set(generatedPlan.flatMap((day) => day.suggestedActivities as string[]))].slice(0, 30),
+                      cities: [...new Set(generatedPlan.map((day) => day.city as string))], days: generatedPlan.map((day) => ({
+                        dayNumber: day.dayNumber, date: day.date, city: day.city, morning: day.description,
+                        afternoon: (day.suggestedActivities as string[]).join(", ") || "Flexible activities", evening: day.title })) }}
                     className="w-full rounded-xl bg-[#0d2b2a] px-6 py-3.5 text-xs font-extrabold uppercase text-[#b6fce1] hover:bg-[#16403e]" />
                 </div>
 

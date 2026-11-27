@@ -1,11 +1,15 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import type { ArrivalDayChoice } from "@/lib/arrivalDay";
-import type { DepartureDayChoice } from "@/lib/departureDay";
+import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
+import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
+import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
+import { DepartureDaySelector } from "@/components/DepartureDaySelector";
+import { sightseeingWindowHours } from "@/lib/departureDay";
+import { tripDays } from "@/lib/tripDates";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 const TIERS = [
@@ -38,12 +42,13 @@ interface Props {
   initialFullName?: string;
   initialEmail?: string;
   initialPhone?: string;
+  finalCity?: string;
 }
 
 const inputClass = "mt-1.5 w-full rounded-xl border border-[#0d2b2a]/20 bg-white px-3.5 py-2.5 text-sm text-[#0d2b2a] outline-none focus:border-[#0d2b2a] focus:ring-2 focus:ring-[#b6fce1]";
 
 export function BookingInquiryForm({ label, className, inline = false, agencyId, agencyName, tripId, notes,
-  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone }: Props) {
+  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone, finalCity }: Props) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState<string | null>(null);
@@ -56,6 +61,13 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmationId, setConfirmationId] = useState<string | null>(null);
+  const [ownArrivalDay, setOwnArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  const [ownDepartureDay, setOwnDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
+  useEffect(() => { void Promise.resolve().then(() => {
+    setOwnArrivalDay(readArrivalDayChoice()); setOwnDepartureDay(readDepartureDayChoice());
+  }); }, []);
+  const selectedArrivalDay = arrivalDay ?? ownArrivalDay;
+  const selectedDepartureDay = departureDay ?? ownDepartureDay;
 
   const nameValue = fullName ?? user?.fullName ?? initialFullName ?? "";
   const emailValue = email ?? user?.email ?? initialEmail ?? "";
@@ -76,7 +88,20 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
     event.preventDefault();
     setError(null);
     if (!travelExperience) { setError("Choose a travel experience."); return; }
-    if (departureValue < arrivalValue) { setError("Departure must be on or after arrival."); return; }
+    const totalDays = tripDays(arrivalValue, departureValue);
+    if (!totalDays || totalDays > 31) { setError("Choose valid arrival and departure dates for up to 31 days."); return; }
+    if (planDetails && (planDetails.days.length !== totalDays || planDetails.days[0]?.date !== arrivalValue ||
+      planDetails.days.at(-1)?.date !== departureValue)) {
+      setError("Update your trip dates in the planner to regenerate this itinerary before sending it."); return;
+    }
+    if (selectedArrivalDay.arrivalDayPreference === "visit" && !selectedArrivalDay.arrivalColomboActivities.length) {
+      setError("Choose at least one Colombo attraction for arrival day."); return;
+    }
+    if (selectedDepartureDay.departureDayPreference === "visit" && (!selectedDepartureDay.departureTime || !selectedDepartureDay.departureActivities.length ||
+      selectedDepartureDay.departureActivities.length * 1.25 > sightseeingWindowHours(selectedDepartureDay.departureTime,
+        finalCity ?? planDetails?.days.at(-1)?.city ?? "Colombo"))) {
+      setError("Choose departure activities that fit before your airport transfer."); return;
+    }
     setSending(true);
     try {
       const response = await fetch(`${API_BASE}/api/inquiries`, {
@@ -84,7 +109,7 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agencyId, tripId, fullName: nameValue, arrivalDate: arrivalValue,
           departureDate: departureValue, phone: phoneValue, email: emailValue,
-          travelExperience, notes: notesValue || undefined, planDetails, ...arrivalDay, ...departureDay }),
+          travelExperience, notes: notesValue || undefined, planDetails, finalCity, ...selectedArrivalDay, ...selectedDepartureDay }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "We could not send your inquiry. Please try again.");
@@ -130,6 +155,12 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
           </label>
         </div>
       </div>
+      {!arrivalDay && <ArrivalDaySelector value={selectedArrivalDay} onChange={(choice) => {
+        setOwnArrivalDay(choice); saveArrivalDayChoice(choice);
+      }} />}
+      {!departureDay && <DepartureDaySelector value={selectedDepartureDay} finalCity={finalCity ?? "Colombo"} onChange={(choice) => {
+        setOwnDepartureDay(choice); saveDepartureDayChoice(choice);
+      }} />}
       <fieldset>
         <legend className="text-sm font-bold text-[#0d2b2a]">Type of travel experience required</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">

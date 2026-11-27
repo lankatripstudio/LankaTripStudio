@@ -6,6 +6,7 @@ import {
   Check, Clock, ShieldCheck, Car, Sparkles 
 } from "lucide-react";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
+import { tripDays } from "@/lib/tripDates";
 
 interface CategoryBookingModalProps {
   business: BusinessListing;
@@ -13,6 +14,10 @@ interface CategoryBookingModalProps {
   defaultDayNumber: number;
   onClose: () => void;
   onAddToCart: (item: CartAddOnItem) => void;
+  tripStartDate?: string;
+  minDate?: string;
+  maxDate?: string;
+  allowedDates?: string[];
 }
 
 export function CategoryBookingModal({
@@ -21,6 +26,10 @@ export function CategoryBookingModal({
   defaultDayNumber,
   onClose,
   onAddToCart,
+  tripStartDate,
+  minDate,
+  maxDate,
+  allowedDates,
 }: CategoryBookingModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [selectedRoomIndex, setSelectedRoomIndex] = useState(0);
@@ -38,6 +47,7 @@ export function CategoryBookingModal({
   const [pickupLocation, setPickupLocation] = useState("Colombo CMB Airport / Hotel");
   const [dropoffLocation, setDropoffLocation] = useState(business.city);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
 
   // Compute calculated price
   let unitPrice = business.basePrice;
@@ -49,9 +59,15 @@ export function CategoryBookingModal({
   const totalPrice = unitPrice * quantity;
 
   const handleConfirmBooking = () => {
+    if ((minDate && checkInDate < minDate) || (maxDate && checkInDate > maxDate) ||
+      (allowedDates && !allowedDates.includes(checkInDate)) ||
+      (business.category === "Hotel" && (checkOutDate <= checkInDate || (maxDate && checkOutDate > maxDate)))) {
+      setDateError("Choose a date when this city is on your route and keep the stay within your trip dates."); return;
+    }
+    setDateError(null);
     setIsSubmitting(true);
 
-    const bookingDetails: Record<string, any> = {
+    const bookingDetails: Record<string, unknown> = {
       remarks: specialRemarks,
       guestCount,
     };
@@ -81,7 +97,7 @@ export function CategoryBookingModal({
         category: business.category,
         title: business.name,
         city: business.city,
-        dayNumber: defaultDayNumber,
+        dayNumber: tripStartDate ? tripDays(tripStartDate, checkInDate) ?? defaultDayNumber : defaultDayNumber,
         date: checkInDate,
         timeSlot: selectedTimeSlot,
         price: totalPrice,
@@ -219,6 +235,8 @@ export function CategoryBookingModal({
                       </label>
                       <input
                         type="date"
+                        min={minDate}
+                        max={maxDate}
                         className="w-full p-2.5 rounded-xl bg-background border border-border text-xs font-medium text-foreground outline-none focus:border-amber-500"
                         value={checkInDate}
                         onChange={(e) => setCheckInDate(e.target.value)}
@@ -230,6 +248,8 @@ export function CategoryBookingModal({
                       </label>
                       <input
                         type="date"
+                        min={checkInDate}
+                        max={maxDate}
                         className="w-full p-2.5 rounded-xl bg-background border border-border text-xs font-medium text-foreground outline-none focus:border-amber-500"
                         value={checkOutDate}
                         onChange={(e) => setCheckOutDate(e.target.value)}
@@ -483,9 +503,10 @@ export function CategoryBookingModal({
                 </span>
               </div>
               <span className="text-[11px] text-muted-foreground">
-                Assigned to Day {defaultDayNumber} ({checkInDate})
+                Assigned to Day {tripStartDate ? tripDays(tripStartDate, checkInDate) ?? defaultDayNumber : defaultDayNumber} ({checkInDate})
               </span>
             </div>
+            {dateError && <p role="alert" className="mb-3 text-xs font-semibold text-red-700">{dateError}</p>}
 
             <button
               onClick={handleConfirmBooking}
