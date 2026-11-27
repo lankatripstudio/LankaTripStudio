@@ -5,6 +5,7 @@ import React, { createContext, useContext, useState, useSyncExternalStore } from
 export interface AuthUser {
   userId: string;
   email: string;
+  fullName?: string | null;
   roles: string[];
 }
 
@@ -13,7 +14,7 @@ interface AuthContextType {
   token: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, role?: string) => Promise<void>;
+  register: (email: string, password: string, role?: string, fullName?: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -55,11 +56,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token: string;
     userId: string;
     email: string;
+    fullName?: string | null;
     roles: string[];
   }) => {
     const authUser: AuthUser = {
       userId: data.userId,
       email: data.email,
+      fullName: data.fullName,
       roles: data.roles,
     };
     localStorage.setItem(TOKEN_KEY, data.token);
@@ -92,7 +95,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = async (
     email: string,
     password: string,
-    role: string = "Traveler"
+    role: string = "Traveler",
+    fullName?: string
   ) => {
     const guestTripDraftId = localStorage.getItem(GUEST_DRAFT_KEY);
     const res = await fetch(`${API_BASE}/api/auth/register`, {
@@ -102,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email,
         password,
         role,
+        fullName,
         guestTripDraftId: guestTripDraftId || null,
       }),
     });

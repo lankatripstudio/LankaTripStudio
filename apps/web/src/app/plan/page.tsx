@@ -15,6 +15,7 @@ import {
 import { format } from "date-fns";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
+import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 import {
   CITIES_DATABASE,
   INTEREST_OPTIONS,
@@ -321,6 +322,21 @@ function TripStudioPlanningPipelineContent() {
       {/* ========================================================================= */}
       {phase === 1 && (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+
+          {searchParams.get("model") === "A" && (
+            <section className="mx-auto mb-8 max-w-4xl rounded-3xl bg-[#0d2b2a] p-6 text-white sm:p-8">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#b6fce1]">Model A · Travel agency planning</p>
+              <h1 className="font-editorial mt-2 text-3xl font-bold">Ask an agency to plan your trip</h1>
+              <p className="mt-2 text-sm text-[#d8e3e2]">Share your travel dates and preferred package style. You can also explore individual agencies before sending an inquiry.</p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <BookingInquiryForm label="Send a package inquiry" initialArrivalDate={preferences.startDate}
+                  initialDepartureDate={preferences.startDate ? new Date(new Date(`${preferences.startDate}T00:00:00Z`).getTime() + preferences.durationDays * 86_400_000).toISOString().slice(0, 10) : undefined}
+                  notes={`Interests: ${preferences.interests.join(", ")}. Destinations: ${preferences.selectedDestinations.join(", ")}.`}
+                  className="rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0d2b2a] hover:bg-white" />
+                <Link href="/agencies" className="rounded-full border border-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#b6fce1] hover:bg-white/10">Browse agencies</Link>
+              </div>
+            </section>
+          )}
 
           {/* STEP 1: BASICS */}
           {wizardStep === 1 && (
@@ -885,6 +901,15 @@ function TripStudioPlanningPipelineContent() {
           {/* STEP 4: ITINERARY REVIEW & THE "MOVE TO ADD-ONS" SHOWSTOPPER */}
           {wizardStep === 4 && (
             <div className="space-y-8 animate-in fade-in duration-500">
+
+              <section className="mx-auto max-w-5xl rounded-3xl bg-[#0d2b2a] p-6 text-white sm:p-8">
+                <h2 className="font-editorial text-2xl font-bold">Send this route to a travel agency</h2>
+                <p className="mt-2 text-sm text-[#d8e3e2]">Ask for a Budget, Medium, or Luxury package based on your itinerary.</p>
+                <BookingInquiryForm label="Inquire about this route" initialArrivalDate={preferences.startDate}
+                  initialDepartureDate={preferences.startDate ? new Date(new Date(`${preferences.startDate}T00:00:00Z`).getTime() + dailyPlan.length * 86_400_000).toISOString().slice(0, 10) : undefined}
+                  notes={`Route: ${[...new Set(dailyPlan.map((day) => day.city))].join(", ")}. Interests: ${preferences.interests.join(", ")}.`}
+                  className="mt-5 rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0d2b2a] hover:bg-white" />
+              </section>
 
               {/* Itinerary Header */}
               <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#123a4a]/15 text-center">

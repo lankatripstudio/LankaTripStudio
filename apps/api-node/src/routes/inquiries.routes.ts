@@ -1,0 +1,117 @@
+import { Router } from "express";
+import { z } from "zod";
+import { db } from "../db";
+import { route } from "../lib/core";
+import { requireRole } from "../middleware/auth";
+import { parseDateOnly } from "../services/consultationSlots";
+import { sendMail } from "../services/mailService";
+
+export const inquiryRoutes = Router();
+
+// These IDs are the curated agency cards shown on /agencies. Never accept a recipient address from the browser.
+const curatedAgencies: Record<string, { name: string; email: string }> = {
+  "agency-lanka-vacation": { name: "Lanka Vacation", email: "inquiries@lankavacation.lk" },
+  "agency-amja-travels": { name: "AMJA Travels", email: "safari@amjatravels.lk" },
+  "agency-al-musafir": { name: "Al Musafir Travels", email: "contact@almusafirtravels.lk" },
+};
+
+const inputSchema = z.object({
+  agencyId: z.string().trim().min(1).max(120).optional().nullable(),
+  tripId: z.uuid().optional().nullable(),
+  fullName: z.string().trim().min(2).max(120),
+  arrivalDate: z.string(),
+  departureDate: z.string(),
+  phone: z.string().trim().min(5).max(40),
+  email: z.email().max(320),
+  travelExperience: z.enum(["Budget", "Medium", "Luxury"]),
+  notes: z.string().trim().max(2500).optional().nullable(),
+});
+
+inquiryRoutes.post("/", route(async (req, res) => {
+  const parsed = inputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Complete all required fields and choose Budget, Medium, or Luxury." }); return;
+  }
+  const input = parsed.data;
+  const arrivalDate = parseDateOnly(input.arrivalDate);
+  const departureDate = parseDateOnly(input.departureDate);
+  if (!arrivalDate || !departureDate || departureDate < arrivalDate) {
+    res.status(400).json({ message: "Choose valid travel dates with departure on or after arrival." }); return;
+  }
+
+  let agencyName = "Lanka Trip Studio agency desk";
+  let agencyEmail = process.env.SMTP_AGENCY_DESK_EMAIL || process.env.SMTP_OPERATIONS_EMAIL ||
+    process.env.SMTP_FROM || process.env.SMTP_USER || "";
+  if (input.agencyId) {
+    const curated = curatedAgencies[input.agencyId];
+    if (curated) {
+      agencyName = curated.name;
+      agencyEmail = curated.email;
+    } else {
+      if (!z.uuid().safeParse(input.agencyId).success) {
+        res.status(400).json({ message: "Choose a valid travel agency." }); return;
+      }
+      const agency = await db.suppliers.findFirst({
+        where: { Id: input.agencyId, VerificationStatus: 3 },
+        select: { BusinessName: true, ContactEmail: true },
+      });
+      if (!agency) { res.status(400).json({ message: "Choose a valid travel agency." }); return; }
+      agencyName = agency.BusinessName;
+      agencyEmail = agency.ContactEmail;
+    }
+  }
+  if (input.tripId && !await db.tripDrafts.findUnique({ where: { Id: input.tripId }, select: { Id: true } })) {
+    res.status(400).json({ message: "The selected trip plan was not found." }); return;
+  }
+
+  const inquiry = await db.bookingInquiry.create({ data: {
+    agencyId: input.agencyId || null,
+    tripId: input.tripId || null,
+    fullName: input.fullName,
+    arrivalDate, departureDate,
+    phone: input.phone, email: input.email,
+    travelExperience: input.travelExperience,
+    notes: input.notes || null,
+  } });
+  const message = [
+    `Booking inquiry ${inquiry.id}`,
+    `Agency: ${agencyName}`,
+    `Traveler: ${inquiry.fullName}`,
+    `Email: ${inquiry.email}`,
+    `Phone: ${inquiry.phone}`,
+    `Arrival: ${input.arrivalDate}`,
+    `Departure: ${input.departureDate}`,
+    `Travel experience: ${inquiry.travelExperience}`,
+    ...(input.tripId ? [`Trip plan: ${input.tripId}`] : []),
+    ...(inquiry.notes ? [`Notes: ${inquiry.notes}`] : []),
+  ].join("\n");
+  const operationsEmail = process.env.SMTP_OPERATIONS_EMAIL || process.env.SMTP_FROM || process.env.SMTP_USER || "";
+  const [agencyEmailSent, operationsEmailSent] = await Promise.all([
+    agencyEmail ? sendMail(agencyEmail, "New Lanka Trip Studio booking inquiry", message) : Promise.resolve(false),
+    operationsEmail ? sendMail(operationsEmail, "Lanka Trip Studio booking inquiry copy", message) : Promise.resolve(false),
+  ]);
+  res.status(201).json({ id: inquiry.id, status: inquiry.status, agencyEmailSent, operationsEmailSent });
+}));
+
+inquiryRoutes.get("/", requireRole("Admin", "Agency"), route(async (req, res) => {
+  const isAdmin = req.user!.roles.includes("Admin");
+  let agencyIds: string[] = [];
+  if (!isAdmin) {
+    const suppliers = await db.suppliers.findMany({ where: { OwnerUserId: req.user!.id, VerificationStatus: 3 },
+      select: { Id: true, ContactEmail: true } });
+    agencyIds = suppliers.map((supplier) => supplier.Id);
+    agencyIds.push(...Object.entries(curatedAgencies)
+      .filter(([, agency]) => suppliers.some((supplier) =>
+        supplier.ContactEmail.toLowerCase() === agency.email.toLowerCase()))
+      .map(([agencyId]) => agencyId));
+  }
+  const inquiries = await db.bookingInquiry.findMany({
+    where: isAdmin ? {} : { agencyId: { in: agencyIds } },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json(inquiries.map((inquiry) => ({
+    ...inquiry,
+    arrivalDate: inquiry.arrivalDate.toISOString().slice(0, 10),
+    departureDate: inquiry.departureDate.toISOString().slice(0, 10),
+  })));
+}));

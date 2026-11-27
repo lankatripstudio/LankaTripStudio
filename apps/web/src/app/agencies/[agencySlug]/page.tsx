@@ -12,6 +12,7 @@ import { TRAVEL_AGENCIES_DATABASE, INTEREST_OPTIONS } from "@/lib/knowledgeBase"
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { generateExpertItinerary } from "@/lib/knowledgeBase";
 import { AgencyPackage, TourPreferences } from "@/types/travel";
+import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 
 function AgencyProfileContent({
   params,
@@ -50,8 +51,6 @@ function AgencyProfileContent({
   
   // Custom Itinerary Result & Inquiry Submission
   const [generatedPlan, setGeneratedPlan] = useState<any[] | null>(null);
-  const [inquirySubmitted, setInquirySubmitted] = useState(false);
-  const [packageInquirySubmitted, setPackageInquirySubmitted] = useState(false);
 
   const handleGenerateCustomItinerary = () => {
     const prefs: TourPreferences = {
@@ -76,11 +75,6 @@ function AgencyProfileContent({
 
     const plan = generateExpertItinerary(prefs);
     setGeneratedPlan(plan);
-  };
-
-  const handleSubmitAgencyInquiry = (e: React.FormEvent) => {
-    e.preventDefault();
-    setInquirySubmitted(true);
   };
 
   return (
@@ -181,7 +175,6 @@ function AgencyProfileContent({
                   type="button"
                   onClick={() => {
                     setSelectedPackage(pkg);
-                    setPackageInquirySubmitted(false);
                   }}
                   className={`w-full p-5 rounded-3xl border text-left transition-all flex flex-col justify-between ${
                     selectedPackage?.id === pkg.id
@@ -316,52 +309,13 @@ function AgencyProfileContent({
 
                 {/* Package Inquiry Submission Form */}
                 <div className="pt-6 border-t border-border">
-                  {!packageInquirySubmitted ? (
-                    <div className="p-6 rounded-3xl bg-muted/60 border border-border space-y-4">
-                      <h4 className="font-serif text-xl font-bold text-foreground">
-                        Book / Inquire on this {selectedPackage.title}
-                      </h4>
-                      <p className="text-xs text-muted-foreground">
-                        Submit your contact details. A specialist from {agency.name} will contact you within 24 hours.
-                      </p>
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          setPackageInquirySubmitted(true);
-                        }}
-                        className="grid sm:grid-cols-3 gap-3"
-                      >
-                        <input
-                          required
-                          type="text"
-                          placeholder="Your Name"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                        />
-                        <input
-                          required
-                          type="email"
-                          placeholder="Email Address"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                        />
-                        <button
-                          type="submit"
-                          className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-bold text-xs uppercase tracking-wider py-3 rounded-xl transition-all shadow-md"
-                        >
-                          Send Inquiry to Agency
-                        </button>
-                      </form>
-                    </div>
-                  ) : (
-                    <div className="p-6 rounded-3xl bg-emerald-50 text-emerald-900 border border-emerald-200 text-center space-y-2 animate-in fade-in">
-                      <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                        <Check className="w-5 h-5 stroke-[3]" />
-                      </div>
-                      <h4 className="font-serif text-xl font-bold">Inquiry Sent Successfully!</h4>
-                      <p className="text-xs text-emerald-800 max-w-md mx-auto">
-                        <strong>We will contact you within 24 hours.</strong> Your request has been dispatched directly to the {agency.name} senior reservations team.
-                      </p>
-                    </div>
-                  )}
+                  <div className="rounded-3xl border border-border bg-muted/60 p-6 space-y-4">
+                    <h4 className="font-serif text-xl font-bold text-foreground">Inquire about {selectedPackage.title}</h4>
+                    <p className="text-xs text-muted-foreground">Share your travel dates and package preference with {agency.name}.</p>
+                    <BookingInquiryForm key={selectedPackage.id} label="Send inquiry to agency" agencyId={agency.id} agencyName={agency.name}
+                      notes={`Package: ${selectedPackage.title}. Destinations: ${selectedPackage.destinations.join(", ")}.`}
+                      className="rounded-full bg-[#0d2b2a] px-6 py-3 text-xs font-extrabold uppercase text-[#b6fce1] hover:bg-[#16403e]" />
+                  </div>
                 </div>
 
               </div>
@@ -571,64 +525,12 @@ function AgencyProfileContent({
                     This skips self-service checkout. {agency.name}&apos;s dedicated travel specialist will review your tailored days and contact you within 24 hours with an official quote.
                   </p>
 
-                  {!inquirySubmitted ? (
-                    <form onSubmit={handleSubmitAgencyInquiry} className="space-y-3">
-                      <div className="grid sm:grid-cols-3 gap-3">
-                        <input
-                          required
-                          type="text"
-                          placeholder="Your Full Name"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                          value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
-                        />
-                        <input
-                          required
-                          type="email"
-                          placeholder="Email Address"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                          value={clientEmail}
-                          onChange={(e) => setClientEmail(e.target.value)}
-                        />
-                        <input
-                          required
-                          type="tel"
-                          placeholder="Phone Number"
-                          className="p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                          value={clientPhone}
-                          onChange={(e) => setClientPhone(e.target.value)}
-                        />
-                      </div>
-                      <textarea
-                        rows={2}
-                        placeholder="Any additional notes or flight details..."
-                        className="w-full p-3 rounded-xl bg-white border border-border text-xs outline-none focus:border-amber-500"
-                        value={customNotes}
-                        onChange={(e) => setCustomNotes(e.target.value)}
-                      />
-                      <button
-                        type="submit"
-                        className="w-full py-3.5 rounded-xl bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-bold text-xs uppercase tracking-wider transition-all shadow-md"
-                      >
-                        Submit Itinerary to {agency.name}
-                      </button>
-                    </form>
-                  ) : (
-                    <div className="p-6 rounded-2xl bg-white text-center space-y-2 border border-emerald-300">
-                      <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                        <Check className="w-6 h-6 stroke-[3]" />
-                      </div>
-                      <h4 className="font-serif text-2xl font-bold text-foreground">
-                        Itinerary Received!
-                      </h4>
-                      <p className="text-sm font-semibold text-emerald-700">
-                        We will contact you within 24 hours.
-                      </p>
-                      <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                        Your custom itinerary has been sent directly to the private desk of {agency.name}. A senior trip consultant will be in touch with your customized pricing.
-                      </p>
-                    </div>
-                  )}
+                  <BookingInquiryForm label={`Submit itinerary to ${agency.name}`} agencyId={agency.id} agencyName={agency.name}
+                    initialArrivalDate={customStartDate}
+                    initialDepartureDate={new Date(new Date(`${customStartDate}T00:00:00Z`).getTime() + customDays * 86_400_000).toISOString().slice(0, 10)}
+                    initialFullName={clientName} initialEmail={clientEmail} initialPhone={clientPhone}
+                    notes={`Interests: ${customInterests.join(", ")}. ${customNotes} Route: ${generatedPlan?.map((day: { destination?: string; city?: string }) => day.destination || day.city).filter(Boolean).join(", ") || "Custom route"}.`}
+                    className="w-full rounded-xl bg-[#0d2b2a] px-6 py-3.5 text-xs font-extrabold uppercase text-[#b6fce1] hover:bg-[#16403e]" />
                 </div>
 
               </div>

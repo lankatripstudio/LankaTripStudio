@@ -1,11 +1,11 @@
 # Lanka Trip Studio Node API
 
-An Express 5 and TypeScript implementation of the existing ASP.NET API. It runs beside `apps/api` and uses the existing `trip_lanka_db` PostgreSQL database. The Prisma schema includes a `consultation_bookings` table with a partial unique index for active slots.
+An Express 5 and TypeScript implementation of the existing ASP.NET API. It runs beside `apps/api` and uses the existing `trip_lanka_db` PostgreSQL database. The Prisma schema includes `consultation_bookings` and `booking_inquiries` tables.
 
 ## Setup
 
 1. Run `npm install` in this directory.
-2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `JWT_SECRET`, `JWT_ISSUER`, and `JWT_AUDIENCE` to the values used by the existing API. Set the SMTP values to enable outbound mail and `WEB_ORIGIN` to the web app origin. Keep `.env` private.
+2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `JWT_SECRET`, `JWT_ISSUER`, and `JWT_AUDIENCE` to the values used by the existing API. Set the SMTP values to enable outbound mail, `SMTP_AGENCY_DESK_EMAIL` for general package inquiries, and `WEB_ORIGIN` to the web app origin. Keep `.env` private.
 3. Run `npm run prisma:generate` to generate the Prisma client from `prisma/schema.prisma`.
 4. Run `npm run dev` for development, or `npm run build` followed by `npm start` for the production build. The default port is `5158`.
 
@@ -31,6 +31,9 @@ Run `npm run db:schema` to refresh the tracked structure-only `prisma/database/s
 | `adminFinance.routes.ts` | `/api/admin` supplier verification, audit and booking overrides; `/api/finance` overview, settlement and refunds |
 | `agency.routes.ts` | Agency brief/proposal/confirmation and Model B recommendations |
 | `consultations.routes.ts` | `GET /api/consultations/slots` and `POST /api/consultations/book` |
+| `inquiries.routes.ts` | Public `POST /api/inquiries`; Admin or verified agency `GET /api/inquiries` |
+
+Booking inquiries save even when SMTP is unavailable; the response reports whether each notification email was sent. A curated agency inquiry is visible in the agency portal only after a verified supplier owned by that account has the same contact email. Admin can review all inquiries.
 
 The server also exposes `/api/health`, `/WeatherForecast`, and `/uploads`. Existing upload files can be served from the ASP.NET app's `wwwroot/uploads` directory.
 

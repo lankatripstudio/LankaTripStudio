@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict Jncad7YQuo9C3jFF2sWOKGwpnwkdVuDcLn1BmHAXHpdfqfoh6YHQcbC4cpdEaLa
+\restrict 5Q1h07ydvevdn99c0onYlMxmpJ2RVoeUbTSV0YodypHhD2egUqfLg1Egt1k3vyH
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -38,6 +38,8 @@ ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "FK_AgencyPackages_Suppliers_SupplierId";
 DROP INDEX IF EXISTS public."consultation_bookings_consultationDate_status_idx";
 DROP INDEX IF EXISTS public.consultation_bookings_active_slot_unique;
+DROP INDEX IF EXISTS public."booking_inquiries_tripId_idx";
+DROP INDEX IF EXISTS public."booking_inquiries_agencyId_createdAt_idx";
 DROP INDEX IF EXISTS public."UserNameIndex";
 DROP INDEX IF EXISTS public."RoleNameIndex";
 DROP INDEX IF EXISTS public."IX_Vouchers_VoucherCode";
@@ -63,6 +65,7 @@ DROP INDEX IF EXISTS public."IX_AspNetRoleClaims_RoleId";
 DROP INDEX IF EXISTS public."IX_AgencyPackages_SupplierId";
 DROP INDEX IF EXISTS public."EmailIndex";
 ALTER TABLE IF EXISTS ONLY public.consultation_bookings DROP CONSTRAINT IF EXISTS consultation_bookings_pkey;
+ALTER TABLE IF EXISTS ONLY public.booking_inquiries DROP CONSTRAINT IF EXISTS booking_inquiries_pkey;
 ALTER TABLE IF EXISTS ONLY public."__EFMigrationsHistory" DROP CONSTRAINT IF EXISTS "PK___EFMigrationsHistory";
 ALTER TABLE IF EXISTS ONLY public."Vouchers" DROP CONSTRAINT IF EXISTS "PK_Vouchers";
 ALTER TABLE IF EXISTS ONLY public."TripDrafts" DROP CONSTRAINT IF EXISTS "PK_TripDrafts";
@@ -86,6 +89,7 @@ ALTER TABLE IF EXISTS ONLY public."AspNetRoles" DROP CONSTRAINT IF EXISTS "PK_As
 ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "PK_AspNetRoleClaims";
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "PK_AgencyPackages";
 DROP TABLE IF EXISTS public.consultation_bookings;
+DROP TABLE IF EXISTS public.booking_inquiries;
 DROP TABLE IF EXISTS public."__EFMigrationsHistory";
 DROP TABLE IF EXISTS public."Vouchers";
 DROP TABLE IF EXISTS public."TripDrafts";
@@ -108,6 +112,18 @@ DROP TABLE IF EXISTS public."AspNetUserClaims";
 DROP TABLE IF EXISTS public."AspNetRoles";
 DROP TABLE IF EXISTS public."AspNetRoleClaims";
 DROP TABLE IF EXISTS public."AgencyPackages";
+DROP TYPE IF EXISTS public."TravelExperience";
+--
+-- Name: TravelExperience; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."TravelExperience" AS ENUM (
+    'Budget',
+    'Medium',
+    'Luxury'
+);
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -537,6 +553,26 @@ CREATE TABLE public."__EFMigrationsHistory" (
 
 
 --
+-- Name: booking_inquiries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.booking_inquiries (
+    id uuid NOT NULL,
+    "agencyId" text,
+    "tripId" uuid,
+    "fullName" text NOT NULL,
+    "arrivalDate" date NOT NULL,
+    "departureDate" date NOT NULL,
+    phone text NOT NULL,
+    email text NOT NULL,
+    "travelExperience" public."TravelExperience" NOT NULL,
+    notes text,
+    status text DEFAULT 'PENDING'::text NOT NULL,
+    "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
 -- Name: consultation_bookings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -732,6 +768,14 @@ ALTER TABLE ONLY public."__EFMigrationsHistory"
 
 
 --
+-- Name: booking_inquiries booking_inquiries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_inquiries
+    ADD CONSTRAINT booking_inquiries_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: consultation_bookings consultation_bookings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -908,6 +952,20 @@ CREATE UNIQUE INDEX "UserNameIndex" ON public."AspNetUsers" USING btree ("Normal
 
 
 --
+-- Name: booking_inquiries_agencyId_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "booking_inquiries_agencyId_createdAt_idx" ON public.booking_inquiries USING btree ("agencyId", "createdAt");
+
+
+--
+-- Name: booking_inquiries_tripId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "booking_inquiries_tripId_idx" ON public.booking_inquiries USING btree ("tripId");
+
+
+--
 -- Name: consultation_bookings_active_slot_unique; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1061,4 +1119,4 @@ ALTER TABLE ONLY public."Vouchers"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict Jncad7YQuo9C3jFF2sWOKGwpnwkdVuDcLn1BmHAXHpdfqfoh6YHQcbC4cpdEaLa
+\unrestrict 5Q1h07ydvevdn99c0onYlMxmpJ2RVoeUbTSV0YodypHhD2egUqfLg1Egt1k3vyH

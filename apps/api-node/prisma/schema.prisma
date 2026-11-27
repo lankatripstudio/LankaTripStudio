@@ -10,6 +10,12 @@ datasource db {
   provider = "postgresql"
 }
 
+enum TravelExperience {
+  Budget
+  Medium
+  Luxury
+}
+
 model AgencyPackages {
   Id              String    @id(map: "PK_AgencyPackages") @db.Uuid
   SupplierId      String    @db.Uuid
@@ -383,4 +389,23 @@ model ConsultationBooking {
   @@unique([slotStartUtc], map: "consultation_bookings_active_slot_unique", where: { status: { not: "CANCELLED" } })
   @@index([consultationDate, status])
   @@map("consultation_bookings")
+}
+
+model BookingInquiry {
+  id               String           @id @default(uuid()) @db.Uuid
+  agencyId         String?
+  tripId           String?          @db.Uuid
+  fullName         String
+  arrivalDate      DateTime         @db.Date
+  departureDate    DateTime         @db.Date
+  phone            String
+  email            String
+  travelExperience TravelExperience
+  notes            String?
+  status           String           @default("PENDING")
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@index([agencyId, createdAt])
+  @@index([tripId])
+  @@map("booking_inquiries")
 }

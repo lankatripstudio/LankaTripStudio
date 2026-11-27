@@ -14,6 +14,7 @@ import { agreementRoutes } from "./routes/agreement.routes";
 import { adminRoutes, financeRoutes } from "./routes/adminFinance.routes";
 import { agencyRoutes, modelBRoutes } from "./routes/agency.routes";
 import { consultationRoutes } from "./routes/consultations.routes";
+import { inquiryRoutes } from "./routes/inquiries.routes";
 import swaggerUi from "swagger-ui-express";
 import swaggerDocument from "./swagger-output.json";
 
@@ -49,6 +50,7 @@ app.use("/api/partner/agreement", agreementRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/finance", financeRoutes);
 app.use("/api/consultations", consultationRoutes);
+app.use("/api/inquiries", inquiryRoutes);
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 const handleError: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
