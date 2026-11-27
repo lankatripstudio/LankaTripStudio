@@ -5,6 +5,7 @@ import { route } from "../lib/core";
 import { requireRole } from "../middleware/auth";
 import { parseDateOnly } from "../services/consultationSlots";
 import { sendMail } from "../services/mailService";
+import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
 
 export const inquiryRoutes = Router();
 
@@ -25,6 +26,8 @@ const inputSchema = z.object({
   email: z.email().max(320),
   travelExperience: z.enum(["Budget", "Medium", "Luxury"]),
   notes: z.string().trim().max(2500).optional().nullable(),
+  arrivalDayPreference: z.enum(["visit", "rest", "decide_later"]).optional(),
+  arrivalColomboActivities: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
   planDetails: z.object({
     interests: z.array(z.string().trim().min(1).max(80)).max(12),
     activities: z.array(z.string().trim().min(1).max(120)).max(30),
@@ -33,9 +36,9 @@ const inputSchema = z.object({
       dayNumber: z.number().int().min(1).max(31),
       date: z.iso.date(),
       city: z.string().trim().min(1).max(80),
-      morning: z.string().trim().max(500),
-      afternoon: z.string().trim().max(500),
-      evening: z.string().trim().max(500),
+      morning: z.string().trim().max(4000),
+      afternoon: z.string().trim().max(4000),
+      evening: z.string().trim().max(4000),
     })).max(31),
   }).optional(),
 });
@@ -46,6 +49,8 @@ inquiryRoutes.post("/", route(async (req, res) => {
     res.status(400).json({ message: "Complete all required fields and choose Budget, Medium, or Luxury." }); return;
   }
   const input = parsed.data;
+  const arrivalDay = parseArrivalDay(input);
+  if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
   const arrivalDate = parseDateOnly(input.arrivalDate);
   const departureDate = parseDateOnly(input.departureDate);
   if (!arrivalDate || !departureDate || departureDate < arrivalDate) {
@@ -84,7 +89,7 @@ inquiryRoutes.post("/", route(async (req, res) => {
     ...input.planDetails.days.map((day) =>
       `Day ${day.dayNumber} (${day.date}, ${day.city}): Morning: ${day.morning} Afternoon: ${day.afternoon} Evening: ${day.evening}`),
   ].join("\n") : "";
-  const notes = [input.notes, planNotes].filter(Boolean).join("\n\n") || null;
+  const notes = [input.notes, arrivalDaySummary(arrivalDay), planNotes].filter(Boolean).join("\n\n") || null;
   const inquiry = await db.bookingInquiry.create({ data: {
     agencyId: input.agencyId || null,
     tripId: input.tripId || null,
@@ -92,6 +97,8 @@ inquiryRoutes.post("/", route(async (req, res) => {
     arrivalDate, departureDate,
     phone: input.phone, email: input.email,
     travelExperience: input.travelExperience,
+    arrivalDayPreference: arrivalDay.arrivalDayPreference,
+    arrivalColomboActivitiesJson: JSON.stringify(arrivalDay.arrivalColomboActivities),
     notes,
   } });
   const message = [
@@ -103,6 +110,8 @@ inquiryRoutes.post("/", route(async (req, res) => {
     `Arrival: ${input.arrivalDate}`,
     `Departure: ${input.departureDate}`,
     `Travel experience: ${inquiry.travelExperience}`,
+    `Arrival-day preference: ${arrivalDay.arrivalDayPreference}`,
+    `Colombo activities: ${arrivalDay.arrivalColomboActivities.join(", ") || "None"}`,
     ...(input.tripId ? [`Trip plan: ${input.tripId}`] : []),
     ...(inquiry.notes ? [`Notes: ${inquiry.notes}`] : []),
   ].join("\n");
@@ -132,6 +141,7 @@ inquiryRoutes.get("/", requireRole("Admin", "Agency"), route(async (req, res) =>
   });
   res.json(inquiries.map((inquiry) => ({
     ...inquiry,
+    arrivalColomboActivities: JSON.parse(inquiry.arrivalColomboActivitiesJson ?? "[]"),
     arrivalDate: inquiry.arrivalDate.toISOString().slice(0, 10),
     departureDate: inquiry.departureDate.toISOString().slice(0, 10),
   })));

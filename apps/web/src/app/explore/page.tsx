@@ -1,17 +1,21 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import {
   Hotel, Utensils, Star, Anchor, Zap, Music, Car,
   MapPin, Search, Filter, ExternalLink, Check, ShoppingBag,
   ChevronRight, Sparkles
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { BUSINESS_PARTNERS_DATABASE, CITIES_DATABASE } from "@/lib/knowledgeBase";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
+import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
+import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
+import { updateSavedTripArrival } from "@/lib/planningApi";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
 
-const CATEGORIES: { id: string; label: string; icon: any; type?: CategoryType }[] = [
+const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: CategoryType }[] = [
   { id: "All", label: "All Experiences", icon: Sparkles },
   { id: "Hotel", label: "Hotels & Stays", icon: Hotel, type: "Hotel" },
   { id: "Restaurant", label: "Restaurants (Food)", icon: Utensils, type: "Restaurant" },
@@ -23,6 +27,13 @@ const CATEGORIES: { id: string; label: string; icon: any; type?: CategoryType }[
 ];
 
 export default function ExploreMarketplacePage() {
+  const [arrivalDay, setArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  const [arrivalSaveError, setArrivalSaveError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) setArrivalDay(readArrivalDayChoice()); });
+    return () => { active = false; };
+  }, []);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [selectedDestination, setSelectedDestination] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -89,6 +100,14 @@ export default function ExploreMarketplacePage() {
           </div>
         </div>
       </section>
+
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8">
+        <ArrivalDaySelector value={arrivalDay} onChange={(next) => {
+          setArrivalDay(next); saveArrivalDayChoice(next); setArrivalSaveError(null);
+          void updateSavedTripArrival(next).catch(() => setArrivalSaveError("Saved on this device, but your trip draft could not be updated. Please try again."));
+        }} />
+        {arrivalSaveError && <p role="alert" className="mt-2 text-xs text-red-700">{arrivalSaveError}</p>}
+      </div>
 
       {/* FILTER CONTROLS BAR */}
       <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-md border-b border-border shadow-sm px-4 sm:px-8 py-3.5">

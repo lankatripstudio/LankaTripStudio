@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ArrivalDaySummary } from "@/components/ArrivalDaySummary";
+import { ARRIVAL_DAY_KEY, DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 import {
   fetchTripDraft,
   GUEST_DRAFT_KEY,
@@ -28,6 +30,8 @@ export default function TripBasketCheckoutPage() {
 
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
   const [draft, setDraft] = useState<TripDraft | null>(null);
+  const [marketplaceArrivalDay, setMarketplaceArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  const [hasMarketplaceArrivalChoice, setHasMarketplaceArrivalChoice] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [confirmedBooking, setConfirmedBooking] =
     useState<Booking | null>(null);
@@ -55,6 +59,8 @@ export default function TripBasketCheckoutPage() {
 
   useEffect(() => {
     async function init() {
+      setMarketplaceArrivalDay(readArrivalDayChoice());
+      setHasMarketplaceArrivalChoice(Boolean(localStorage.getItem(ARRIVAL_DAY_KEY)));
       const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
       if (!draftId) {
         setLoading(false);
@@ -178,6 +184,7 @@ export default function TripBasketCheckoutPage() {
             Start a Sri Lanka itinerary draft or add experiences from the
             catalog before checking out.
           </p>
+          {hasMarketplaceArrivalChoice && <div className="mt-5 text-left"><ArrivalDaySummary choice={marketplaceArrivalDay} /></div>}
           <div className="mt-6 flex justify-center gap-3">
             <Link
               href="/plan"
@@ -253,6 +260,7 @@ export default function TripBasketCheckoutPage() {
       </section>
 
       <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+        <div className="mb-6"><ArrivalDaySummary choice={draft} /></div>
         {error && (
           <div className="mb-6 rounded-2xl border border-red-300 bg-red-50 px-5 py-3.5 text-xs text-red-800">
             {error}

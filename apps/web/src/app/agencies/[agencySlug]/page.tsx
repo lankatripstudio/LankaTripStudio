@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, use, Suspense } from "react";
+import { useState, useEffect, use, Suspense } from "react";
 import Link from "next/link";
 import { notFound, useSearchParams } from "next/navigation";
 import { 
@@ -13,6 +13,8 @@ import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { generateExpertItinerary } from "@/lib/knowledgeBase";
 import { AgencyPackage, TourPreferences } from "@/types/travel";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
+import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 
 function AgencyProfileContent({
   params,
@@ -44,6 +46,12 @@ function AgencyProfileContent({
   const [customChildren, setCustomChildren] = useState(0);
   const [customInterests, setCustomInterests] = useState<string[]>([agency.specialties[0] || "Cultural & Heritage"]);
   const [customNotes, setCustomNotes] = useState("");
+  const [customArrivalDay, setCustomArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) setCustomArrivalDay(readArrivalDayChoice()); });
+    return () => { active = false; };
+  }, []);
   const [clientName, setClientName] = useState("");
   const [clientEmail, setClientEmail] = useState("");
   const [clientPhone, setClientPhone] = useState("");
@@ -62,6 +70,7 @@ function AgencyProfileContent({
       interests: customInterests,
       selectedDestinations: [],
       flightArrivalTime: '10:00',
+      ...customArrivalDay,
       pace: 'Moderate',
       activityDensity: 'balanced',
       physicalIntensity: 'Moderate',
@@ -379,6 +388,10 @@ function AgencyProfileContent({
                 </div>
               </div>
 
+              <ArrivalDaySelector value={customArrivalDay} onChange={(choice) => {
+                setCustomArrivalDay(choice); saveArrivalDayChoice(choice); setGeneratedPlan(null);
+              }} />
+
               {/* Travelers */}
               <div>
                 <div>
@@ -505,6 +518,7 @@ function AgencyProfileContent({
                   </p>
 
                   <BookingInquiryForm label={`Submit itinerary to ${agency.name}`} agencyId={agency.id} agencyName={agency.name}
+                    arrivalDay={customArrivalDay}
                     initialArrivalDate={customStartDate}
                     initialDepartureDate={new Date(new Date(`${customStartDate}T00:00:00Z`).getTime() + customDays * 86_400_000).toISOString().slice(0, 10)}
                     initialFullName={clientName} initialEmail={clientEmail} initialPhone={clientPhone}

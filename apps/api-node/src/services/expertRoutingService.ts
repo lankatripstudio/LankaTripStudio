@@ -1,5 +1,6 @@
 import { money, roundMoney } from "../lib/core";
 import type { Prisma } from "../generated/prisma/client";
+import { arrivalDaySummary, type ArrivalDayChoice } from "./arrivalDay";
 
 type Stop = Prisma.TripDestinationsGetPayload<{ include: { Cities: { include: { CityActivities: true } } } }>;
 type City = Prisma.CitiesGetPayload<{ include: { CityActivities: true } }>;
@@ -20,7 +21,8 @@ export function orderRoute(stops: Stop[], interests: string[]): Stop[] {
   const remaining = [...stops];
   remaining.sort((a, b) => interestMatch(b.Cities, interests) - interestMatch(a.Cities, interests)
     || b.StayPriority - a.StayPriority || a.Cities.Name.localeCompare(b.Cities.Name));
-  const ordered = [remaining.shift()!];
+  const arrivalIndex = remaining.findIndex((stop) => stop.Cities.Name.toLowerCase() === "colombo");
+  const ordered = [arrivalIndex >= 0 ? remaining.splice(arrivalIndex, 1)[0] : remaining.shift()!];
   while (remaining.length) {
     const current = ordered.at(-1)!;
     remaining.sort((a, b) => haversineKm(current.Cities, a.Cities) - haversineKm(current.Cities, b.Cities)
@@ -30,11 +32,19 @@ export function orderRoute(stops: Stop[], interests: string[]): Stop[] {
   }
   return ordered.map((stop, index) => ({ ...stop, SortOrder: index + 1 }));
 }
-export function routeResponse(tripDraftId: string, stops: Stop[], interests: string[]) {
+export function routeResponse(tripDraftId: string, stops: Stop[], interests: string[], arrivalDay: ArrivalDayChoice = {
+  arrivalDayPreference: "decide_later", arrivalColomboActivities: [],
+}) {
   const ordered = [...stops].sort((a, b) => a.SortOrder - b.SortOrder);
   let distance = 0;
+  if (ordered.length && ordered[0].Cities.Name.toLowerCase() !== "colombo") {
+    distance += haversineKm({ Latitude: 6.9271, Longitude: 79.8612 }, ordered[0].Cities);
+  }
   for (let i = 1; i < ordered.length; i++) distance += haversineKm(ordered[i - 1].Cities, ordered[i].Cities);
-  const days: { dayNumber: number; city: string; activities: string[]; summary: string }[] = [];
+  const days: { dayNumber: number; city: string; activities: string[]; summary: string }[] = [{
+    dayNumber: 1, city: "Colombo", activities: arrivalDay.arrivalDayPreference === "visit" ? arrivalDay.arrivalColomboActivities : [],
+    summary: arrivalDaySummary(arrivalDay),
+  }];
   for (const stop of ordered) {
     const activities = [...stop.Cities.CityActivities].sort((a, b) =>
       Number(interests.some((term) => b.Name.toLowerCase().includes(term.toLowerCase()) || b.Category.toLowerCase().includes(term.toLowerCase())))
@@ -46,7 +56,9 @@ export function routeResponse(tripDraftId: string, stops: Stop[], interests: str
       days.push({ dayNumber, city: stop.Cities.Name, activities: [activity], summary: `Day ${dayNumber}: ${stop.Cities.Name} — ${activity}` });
     }
   }
-  return { tripDraftId, destinationsCsv: ordered.map((stop) => stop.Cities.Name).join(", "),
+  return { tripDraftId, arrivalDayPreference: arrivalDay.arrivalDayPreference,
+    arrivalColomboActivities: arrivalDay.arrivalColomboActivities,
+    destinationsCsv: ["Colombo", ...ordered.map((stop) => stop.Cities.Name).filter((name) => name !== "Colombo")].join(", "),
     totalDistanceKm: Math.round(distance * 10) / 10,
     stops: ordered.map((stop) => ({ cityId: stop.CityId, city: stop.Cities.Name, latitude: stop.Cities.Latitude,
       longitude: stop.Cities.Longitude, stayNights: stop.StayNights, stayPriority: stop.StayPriority, sortOrder: stop.SortOrder })), days };

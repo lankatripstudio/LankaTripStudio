@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, MapPin } from "lucide-react";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
+import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
+import { updateSavedTripArrival } from "@/lib/planningApi";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CITIES_DATABASE, INTEREST_OPTIONS, TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
 import { balanceNights, itineraryDays, matchedCities, rankedPlaces, shortestRoute, suggestedActivityIds, suggestedStops, type ModelAStop } from "@/lib/modelAPlanning";
@@ -16,6 +19,12 @@ export function ModelAPlanner() {
   const searchParams = useSearchParams();
   const requestedAgency = searchParams.get("agencyId");
   const [step, setStep] = useState(1);
+  const [arrivalDay, setArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) setArrivalDay(readArrivalDayChoice()); });
+    return () => { active = false; };
+  }, []);
   const [interests, setInterests] = useState<string[]>(firstInterests);
   const [startDate, setStartDate] = useState("");
   const [durationDays, setDurationDays] = useState(7);
@@ -27,7 +36,7 @@ export function ModelAPlanner() {
   const rankedCities = matchedCities(interests);
   const route = shortestRoute(stops);
   const nightsUsed = stops.reduce((sum, stop) => sum + stop.stayNights, 0);
-  const days = nightsUsed === durationDays - 1 ? itineraryDays(route.stops, interests, startDate, selectedPlaceIds) : [];
+  const days = nightsUsed === durationDays - 1 ? itineraryDays(route.stops, interests, startDate, selectedPlaceIds, arrivalDay) : [];
   const selectedActivities = CITIES_DATABASE.flatMap((city) => city.places)
     .filter((place) => selectedPlaceIds.includes(place.id)).map((place) => place.name);
   const chosenAgency = TRAVEL_AGENCIES_DATABASE.find((agency) => agency.id === agencyId);
@@ -43,6 +52,7 @@ export function ModelAPlanner() {
   }
 
   function chooseCity(cityId: string) {
+    if (cityId === "colombo") return;
     if (stops.some((stop) => stop.cityId === cityId)) {
       setStops(balanceNights(stops.filter((stop) => stop.cityId !== cityId), durationDays));
       const city = CITIES_DATABASE.find((item) => item.id === cityId);
@@ -61,15 +71,19 @@ export function ModelAPlanner() {
     if (step === 1 && (!startDate || interests.length === 0)) {
       setError("Choose an arrival date and at least one interest."); return;
     }
+    if (step === 1 && arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
+      setError("Choose at least one Colombo place for your arrival day."); return;
+    }
     if (step === 2 && (!stops.length || nightsUsed !== durationDays - 1 || stops.some((stop) => stop.stayNights < 2))) {
       setError(`Choose cities with at least 2 nights each. Allocate exactly ${durationDays - 1} nights in total.`); return;
     }
     if (step === 2 && stops.some((stop) => {
       const city = CITIES_DATABASE.find((item) => item.id === stop.cityId)!;
       const chosen = city.places.filter((place) => selectedPlaceIds.includes(place.id)).length;
-      return chosen < 1 || chosen > stop.stayNights * 2 - 1;
+      return chosen < 1 || chosen > (stop.cityId === route.stops[0]?.cityId
+        ? 2 * (stop.stayNights - 1) : stop.stayNights * 2 - 1);
     })) {
-      setError("Choose at least one activity per city, with room for one activity on arrival or transfer day and two on each later day."); return;
+      setError("Choose at least one activity per city. Full days fit two activities, and transfer days fit one; select Colombo arrival activities above."); return;
     }
     setError(null);
     setStep((current) => Math.min(4, current + 1));
@@ -122,6 +136,10 @@ export function ModelAPlanner() {
                 </select>
               </label>
             </div>
+            <div className="mt-6"><ArrivalDaySelector value={arrivalDay} onChange={(next) => {
+              setArrivalDay(next); saveArrivalDayChoice(next); setError(null);
+              void updateSavedTripArrival(next).catch(() => setError("Your arrival choice is saved on this device, but could not sync to the saved trip."));
+            }} /></div>
           </section>
         )}
 
@@ -136,9 +154,9 @@ export function ModelAPlanner() {
                   const stop = stops.find((item) => item.cityId === city.id);
                   return <div key={city.id} className={`rounded-2xl border p-4 ${stop ? "border-[#0d2b2a] bg-[#f5fbf8]" : "border-[#0d2b2a]/15"}`}>
                     <label className="flex cursor-pointer items-start gap-3">
-                      <input type="checkbox" checked={Boolean(stop)} onChange={() => chooseCity(city.id)} className="mt-1 size-4 accent-[#0d2b2a]" />
+                      <input type="checkbox" checked={Boolean(stop)} disabled={city.id === "colombo"} onChange={() => chooseCity(city.id)} className="mt-1 size-4 accent-[#0d2b2a]" />
                       <span><span className="block text-sm font-extrabold">{city.name}</span>
-                        <span className="mt-0.5 block text-xs text-[#46636c]">{city.primaryInterests.join(" · ")}</span></span>
+                        <span className="mt-0.5 block text-xs text-[#46636c]">{city.id === "colombo" ? "Arrival location · " : ""}{city.primaryInterests.join(" · ")}</span></span>
                     </label>
                     {stop && <div className="mt-3 grid gap-3 border-t border-[#0d2b2a]/10 pt-3 sm:grid-cols-2">
                       <label className="text-xs font-bold">Stay nights
@@ -223,7 +241,8 @@ export function ModelAPlanner() {
             </section>
             <BookingInquiryForm key={agencyId} inline label="Send this itinerary inquiry" agencyId={agencyId || undefined} agencyName={chosenAgency?.name}
               initialArrivalDate={startDate} initialDepartureDate={departureDate}
-              planDetails={{ interests, activities: selectedActivities, cities: route.stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name), days }} />
+              arrivalDay={arrivalDay} planDetails={{ interests, activities: selectedActivities,
+                cities: route.stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name), days }} />
           </div>
         )}
 

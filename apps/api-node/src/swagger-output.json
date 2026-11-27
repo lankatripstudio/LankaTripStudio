@@ -462,6 +462,9 @@
         "responses": {
           "201": {
             "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
           }
         },
         "requestBody": {
@@ -557,6 +560,9 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "404": {
             "description": "Not Found"
           }
@@ -567,6 +573,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "arrivalDayPreference": {
+                    "example": "any"
+                  },
+                  "arrivalColomboActivities": {
+                    "example": "any"
+                  },
                   "leadFullName": {
                     "example": "any"
                   },
@@ -699,6 +711,9 @@
         "responses": {
           "201": {
             "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
           }
         },
         "requestBody": {
@@ -794,6 +809,9 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "404": {
             "description": "Not Found"
           }
@@ -804,6 +822,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "arrivalDayPreference": {
+                    "example": "any"
+                  },
+                  "arrivalColomboActivities": {
+                    "example": "any"
+                  },
                   "leadFullName": {
                     "example": "any"
                   },

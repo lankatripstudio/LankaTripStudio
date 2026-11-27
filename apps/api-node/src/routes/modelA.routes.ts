@@ -4,6 +4,7 @@ import { auditData } from "../lib/audit";
 import { categories, csv, id, param, parseJsonArray, route } from "../lib/core";
 import { orderRoute, routeResponse } from "../services/expertRoutingService";
 import { sendInquiry, smtpConfigured } from "../services/mailService";
+import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
 
 export const modelARoutes = Router();
 
@@ -27,6 +28,11 @@ modelARoutes.post("/optimize-route", route(async (req, res) => {
   if (destinations.reduce((sum, stop) => sum + stop.stayNights, 0) > 30) { res.status(400).json({ message: "A route can contain at most 30 nights." }); return; }
   const draft = await db.tripDrafts.findUnique({ where: { Id: input.tripDraftId } });
   if (!draft) { res.status(404).json({ message: "Trip draft not found." }); return; }
+  const arrivalDay = parseArrivalDay({
+    arrivalDayPreference: req.body?.arrivalDayPreference ?? draft.ArrivalDayPreference,
+    arrivalColomboActivities: req.body?.arrivalColomboActivities ?? JSON.parse(draft.ArrivalColomboActivitiesJson),
+  });
+  if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
   if (draft.SelectedPath !== 2) { res.status(400).json({ message: "This route is for a Model A agency draft." }); return; }
   if (await db.bookings.findFirst({ where: { TripDraftId: draft.Id } })) { res.status(409).json({ message: "A paid trip route cannot be changed." }); return; }
   const agency = await verifiedAgency(String(input.agencySupplierId ?? ""));
@@ -54,10 +60,11 @@ modelARoutes.post("/optimize-route", route(async (req, res) => {
     const updated = await tx.tripDrafts.update({ where: { Id: draft.Id }, data: {
       DestinationsCsv: ordered.map((stop) => stop.Cities.Name).join(", "), Nights: ordered.reduce((sum, stop) => sum + stop.StayNights, 0),
       InterestsJson: JSON.stringify(interests), AssignedStaffOrAgencyId: agency.Id, AgencyInquirySubmittedAtUtc: null, UpdatedAtUtc: timestamp,
+      ArrivalDayPreference: arrivalDay.arrivalDayPreference, ArrivalColomboActivitiesJson: JSON.stringify(arrivalDay.arrivalColomboActivities),
     } });
     await tx.auditLogs.create({ data: auditData("Modified", "TripDraft", draft.Id, draft, updated) });
   });
-  res.json(routeResponse(draft.Id, ordered, interests));
+  res.json(routeResponse(draft.Id, ordered, interests, arrivalDay));
 }));
 
 modelARoutes.get("/:tripId/route", route(async (req, res) => {
@@ -66,7 +73,10 @@ modelARoutes.get("/:tripId/route", route(async (req, res) => {
   if (!draft) { res.sendStatus(404); return; }
   const stops = await db.tripDestinations.findMany({ where: { TripDraftId: tripId }, include: { Cities: { include: { CityActivities: true } } }, orderBy: { SortOrder: "asc" } });
   if (!stops.length) { res.status(404).json({ message: "Optimize the route first." }); return; }
-  res.json(routeResponse(tripId, stops, parseJsonArray(draft.InterestsJson)));
+  res.json(routeResponse(tripId, stops, parseJsonArray(draft.InterestsJson), {
+    arrivalDayPreference: draft.ArrivalDayPreference as "visit" | "rest" | "decide_later",
+    arrivalColomboActivities: JSON.parse(draft.ArrivalColomboActivitiesJson),
+  }));
 }));
 
 modelARoutes.post("/:tripId/submit-inquiry", route(async (req, res) => {
@@ -80,11 +90,14 @@ modelARoutes.post("/:tripId/submit-inquiry", route(async (req, res) => {
   const stops = await db.tripDestinations.findMany({ where: { TripDraftId: tripId }, include: { Cities: { include: { CityActivities: true } } }, orderBy: { SortOrder: "asc" } });
   if (!stops.length || stops.some((stop) => stop.StayNights < 3)) { res.status(400).json({ message: "Optimize a route with at least 3 nights per city first." }); return; }
   if (!smtpConfigured) { res.status(503).json({ message: "Inquiry email is unavailable until SMTP settings are configured." }); return; }
-  const routeData = routeResponse(tripId, stops, parseJsonArray(draft.InterestsJson));
-  const summary = stops.map((stop) => `${stop.Cities.Name} (${stop.StayNights} nights, priority ${stop.StayPriority})`).join(" → ");
+  const arrivalDay = { arrivalDayPreference: draft.ArrivalDayPreference as "visit" | "rest" | "decide_later",
+    arrivalColomboActivities: JSON.parse(draft.ArrivalColomboActivitiesJson) as string[] };
+  const routeData = routeResponse(tripId, stops, parseJsonArray(draft.InterestsJson), arrivalDay);
+  const summary = ["Colombo (arrival)", ...stops.filter((stop) => stop.Cities.Name !== "Colombo")
+    .map((stop) => `${stop.Cities.Name} (${stop.StayNights} nights, priority ${stop.StayPriority})`)].join(" -> ");
   const hotels = await db.itineraryItems.findMany({ where: { TripDraftId: tripId, Category: 0 }, include: { Listings: true } });
   const help = Boolean(req.body?.hotelCheckAssistanceRequested);
-  const body = `Model A agency inquiry ${draft.ReferenceCode}\nTraveler: ${draft.LeadFullName}\nEmail: ${draft.LeadEmail}\nPhone: ${draft.LeadPhone}\nAgency: ${agency.BusinessName}\nHotel check assistance requested: ${help ? "Yes" : "No"}\nRoute: ${summary}\nSelected hotels: ${hotels.length ? hotels.map((hotel) => hotel.Listings?.Title ?? hotel.CustomTitle).join(", ") : "None selected"}\n${routeData.days.map((day) => day.summary).join("\n")}`;
+  const body = `Model A agency inquiry ${draft.ReferenceCode}\nTraveler: ${draft.LeadFullName}\nEmail: ${draft.LeadEmail}\nPhone: ${draft.LeadPhone}\nAgency: ${agency.BusinessName}\nArrival-day preference: ${arrivalDay.arrivalDayPreference}\nColombo activities: ${arrivalDay.arrivalColomboActivities.join(", ") || "None"}\nHotel check assistance requested: ${help ? "Yes" : "No"}\nRoute: ${summary}\nSelected hotels: ${hotels.length ? hotels.map((hotel) => hotel.Listings?.Title ?? hotel.CustomTitle).join(", ") : "None selected"}\n${routeData.days.map((day) => day.summary).join("\n")}`;
   const sent = await sendInquiry(agency.ContactEmail, `Lanka Trip Studio agency inquiry ${draft.ReferenceCode}`, body);
   if (!sent.agencySent || !sent.operationsSent) { res.status(503).json({ message: "Inquiry email delivery failed. Please retry.", agencyEmailSent: sent.agencySent, operationsEmailSent: sent.operationsSent }); return; }
   const submitted = new Date();

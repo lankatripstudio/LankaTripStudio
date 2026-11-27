@@ -6,6 +6,7 @@ import {
   ItineraryDayPlan,
   CategoryType
 } from '@/types/travel';
+import { arrivalDayNote, arrivalDayTitle } from '@/lib/arrivalDay';
 
 export const INTEREST_OPTIONS = [
   {
@@ -1069,6 +1070,8 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       CITIES_DATABASE[4], // Galle
     ];
   }
+  const colombo = CITIES_DATABASE.find((city) => city.name === 'Colombo');
+  if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
 
   // 2. Distribute Days across Selected Cities
   const result: ItineraryDayPlan[] = [];
@@ -1080,9 +1083,9 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     const dateFormatted = currentDate.toISOString().split('T')[0];
 
     // Pick city for this day: spread evenly
-    const cityIndex = Math.min(Math.floor((i / daysCount) * selectedCities.length), selectedCities.length - 1);
+    const cityIndex = i === 0 ? 0 : Math.min(Math.floor(((i - 1) / Math.max(1, daysCount - 1)) * selectedCities.length), selectedCities.length - 1);
     const city = selectedCities[cityIndex];
-    const prevCity = i > 0 ? selectedCities[Math.min(Math.floor(((i - 1) / daysCount) * selectedCities.length), selectedCities.length - 1)] : null;
+    const prevCity = i > 0 ? selectedCities[i === 1 ? 0 : Math.min(Math.floor(((i - 2) / Math.max(1, daysCount - 1)) * selectedCities.length), selectedCities.length - 1)] : null;
     const isTransferDay = i > 0 && prevCity?.name !== city.name;
 
     // Day 1 special logic based on flight arrival
@@ -1091,15 +1094,9 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     let transparencyReason = `Selected for your interest in ${preferences.interests[0] || 'Ceylon Discovery'}`;
 
     if (dayNumber === 1) {
-      if (flightHour >= 15) {
-        dayTitle = `Arrival at CMB & Relaxing Evening in ${city.name}`;
-        dayDesc = `After landing at Colombo CMB at ${preferences.flightArrivalTime}, private transfer to your hotel. Unwind with seaside dining and a restful evening.`;
-        transparencyReason = 'Adapted for your afternoon/evening flight arrival.';
-      } else {
-        dayTitle = `Morning Arrival & First Impressions of ${city.name}`;
-        dayDesc = `Morning flight arrival at Colombo CMB. Meet your private chauffeur and begin your introduction to the island.`;
-        transparencyReason = 'Adapted for your morning flight arrival to maximize sightseeing.';
-      }
+      dayTitle = arrivalDayTitle(preferences.arrivalDayPreference);
+      dayDesc = arrivalDayNote(preferences);
+      transparencyReason = flightHour >= 15 ? 'Arrival in Colombo after 15:00; confirm timing for selected activities.' : 'Arrival day follows your selected preference.';
     } else if (isTransferDay) {
       dayTitle = `Journey from ${prevCity?.name} to ${city.name}`;
       dayDesc = `Scenic transfer across Sri Lanka's picturesque countryside with stops at key viewpoints and local plantations.`;
@@ -1117,8 +1114,10 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       personalizationNote: `Tailored for ${preferences.pace} pace (${preferences.activityDensity} density)`,
       isTransferDay,
       driveTimeHours: isTransferDay ? 2.5 : 0,
-      places: city.places,
-      suggestedActivities: city.places.map(p => p.name),
+      places: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'
+        ? city.places.filter((place) => preferences.arrivalColomboActivities.includes(place.name)) : []) : city.places,
+      suggestedActivities: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'
+        ? preferences.arrivalColomboActivities : []) : city.places.map(p => p.name),
     });
   }
 

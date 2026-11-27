@@ -16,6 +16,9 @@ import { format } from "date-fns";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
+import { readArrivalDayChoice, saveArrivalDayChoice } from "@/lib/arrivalDay";
+import { updateSavedTripArrival } from "@/lib/planningApi";
 import { ModelAPlanner } from "@/components/ModelAPlanner";
 import {
   CITIES_DATABASE,
@@ -78,6 +81,8 @@ const INITIAL_PREFERENCES: TourPreferences = {
   interests: ['Cultural & Heritage', 'Nature & Scenery', 'Wildlife & Safari'],
   selectedDestinations: ['Colombo', 'Kandy', 'Sigiriya', 'Ella', 'Galle'],
   flightArrivalTime: '10:00',
+  arrivalDayPreference: 'decide_later',
+  arrivalColomboActivities: [],
   pace: 'Moderate',
   activityDensity: 'balanced',
   physicalIntensity: 'Moderate',
@@ -118,14 +123,10 @@ function TripStudioPlanningPipelineContent() {
 
   // Set initial tentative start date to 14 days from now if empty
   useEffect(() => {
-    if (!preferences.startDate) {
-      const defaultDate = new Date();
-      defaultDate.setDate(defaultDate.getDate() + 14);
-      setPreferences(prev => ({
-        ...prev,
-        startDate: defaultDate.toISOString().split('T')[0]
-      }));
-    }
+    const defaultDate = new Date();
+    defaultDate.setDate(defaultDate.getDate() + 14);
+    setPreferences(prev => ({ ...prev, startDate: prev.startDate || defaultDate.toISOString().split('T')[0],
+      ...readArrivalDayChoice() }));
   }, []);
 
   const updatePreference = (key: keyof TourPreferences, value: any) => {
@@ -138,6 +139,7 @@ function TripStudioPlanningPipelineContent() {
     if (stepNumber === 1) {
       if (preferences.adults < 1) return "Please include at least 1 adult traveler.";
       if (!preferences.startDate) return "Please choose a tentative start date.";
+      if (preferences.arrivalDayPreference === 'visit' && !preferences.arrivalColomboActivities.length) return "Choose at least one Colombo place for arrival day.";
       return null;
     }
     if (stepNumber === 3) {
@@ -186,7 +188,7 @@ function TripStudioPlanningPipelineContent() {
   // Reorder days in itinerary
   const moveDay = (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= dailyPlan.length) return;
+    if (index === 0 || targetIndex < 1 || targetIndex >= dailyPlan.length) return;
     const updated = [...dailyPlan];
     const temp = updated[index];
     updated[index] = updated[targetIndex];
@@ -438,10 +440,19 @@ function TripStudioPlanningPipelineContent() {
                       />
                     </div>
                     <p className="text-[10px] text-muted-foreground mt-1">
-                      Adjusts Day 1: immediate sightseeing vs. coastal rest
+                      Helps time your arrival-day transfer and chosen activities
                     </p>
                   </div>
                 </div>
+
+                <ArrivalDaySelector value={preferences} onChange={(choice) => {
+                  const next = { ...preferences, ...choice };
+                  setPreferences(next);
+                  if (dailyPlan.length) setDailyPlan(generateExpertItinerary(next));
+                  saveArrivalDayChoice(choice);
+                  void updateSavedTripArrival(choice).catch(() => setValidationError("Your arrival choice is saved on this device, but could not sync to the saved trip."));
+                  setValidationError(null);
+                }} />
 
                 {/* Travelers */}
                 <div>
@@ -829,6 +840,7 @@ function TripStudioPlanningPipelineContent() {
                 <h2 className="font-editorial text-2xl font-bold">Send this route to a travel agency</h2>
                 <p className="mt-2 text-sm text-[#d8e3e2]">Ask an agency for a package based on your itinerary.</p>
                 <BookingInquiryForm label="Inquire about this route" initialArrivalDate={preferences.startDate}
+                  arrivalDay={preferences}
                   initialDepartureDate={preferences.startDate ? new Date(new Date(`${preferences.startDate}T00:00:00Z`).getTime() + dailyPlan.length * 86_400_000).toISOString().slice(0, 10) : undefined}
                   notes={`Route: ${[...new Set(dailyPlan.map((day) => day.city))].join(", ")}. Interests: ${preferences.interests.join(", ")}.`}
                   className="mt-5 rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0d2b2a] hover:bg-white" />
@@ -954,7 +966,7 @@ function TripStudioPlanningPipelineContent() {
                             <button
                               type="button"
                               onClick={() => moveDay(idx, 'up')}
-                              disabled={idx === 0}
+                              disabled={idx <= 1}
                               className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
                               title="Move day earlier"
                             >
@@ -963,7 +975,7 @@ function TripStudioPlanningPipelineContent() {
                             <button
                               type="button"
                               onClick={() => moveDay(idx, 'down')}
-                              disabled={idx === dailyPlan.length - 1}
+                              disabled={idx === 0 || idx === dailyPlan.length - 1}
                               className="p-1 rounded-md hover:bg-muted text-foreground disabled:opacity-30"
                               title="Move day later"
                             >

@@ -1,5 +1,6 @@
 import { CITIES_DATABASE } from "@/lib/knowledgeBase";
 import type { CityData, CityPlace } from "@/types/travel";
+import { arrivalDayNote, arrivalDayTitle, type ArrivalDayChoice, DEFAULT_ARRIVAL_DAY } from "@/lib/arrivalDay";
 
 export interface ModelAStop {
   cityId: string;
@@ -115,32 +116,43 @@ export function shortestRoute(stops: ModelAStop[]): { stops: ModelAStop[]; dista
   return { stops: best, distanceKm: Math.round(bestDistance) };
 }
 
-export function itineraryDays(stops: ModelAStop[], interests: string[], startDate: string, selectedPlaceIds: string[]): ModelADay[] {
+export function itineraryDays(stops: ModelAStop[], interests: string[], startDate: string, selectedPlaceIds: string[], arrivalDay: ArrivalDayChoice = DEFAULT_ARRIVAL_DAY): ModelADay[] {
   if (!startDate || !stops.length) return [];
   const days: ModelADay[] = [];
   let previousCity: CityData | undefined;
   for (const stop of stops) {
     const city = CITIES_DATABASE.find((item) => item.id === stop.cityId);
     if (!city) continue;
-    const places = rankedPlaces(city, interests).filter((place) => selectedPlaceIds.includes(place.id));
+    const arrivalPlaces = new Set(arrivalDay.arrivalDayPreference === "visit"
+      ? arrivalDay.arrivalColomboActivities.map((name) => name.toLowerCase()) : []);
+    const places = rankedPlaces(city, interests).filter((place) => selectedPlaceIds.includes(place.id)
+      && !(city.name === "Colombo" && arrivalPlaces.has(place.name.toLowerCase())));
     for (let night = 0; night < stop.stayNights; night++) {
       const dayNumber = days.length + 1;
-      const first = places[night === 0 ? 0 : night * 2 - 1];
-      const second = night === 0 ? undefined : places[night * 2];
+      if (dayNumber === 1) {
+        days.push({ dayNumber: 1, date: startDate, city: "Colombo", title: arrivalDayTitle(arrivalDay.arrivalDayPreference),
+          morning: "Arrive at Bandaranaike International Airport and transfer to Colombo.",
+          afternoon: arrivalDayNote(arrivalDay), evening: arrivalDay.arrivalDayPreference === "rest"
+            ? "Rest at your Colombo hotel." : "Enjoy a flexible evening in Colombo.",
+          activities: arrivalDay.arrivalDayPreference === "visit" ? arrivalDay.arrivalColomboActivities : [] });
+        continue;
+      }
+      const first = previousCity ? places[night === 0 ? 0 : night * 2 - 1] : places[(night - 1) * 2];
+      const second = previousCity ? (night === 0 ? undefined : places[night * 2]) : places[(night - 1) * 2 + 1];
       const transfer = night === 0 && previousCity;
       days.push({
         dayNumber,
         date: new Date(Date.parse(`${startDate}T00:00:00Z`) + (dayNumber - 1) * 86_400_000).toISOString().slice(0, 10),
         city: city.name,
-        title: dayNumber === 1 ? `Arrive and discover ${city.name}` : transfer ? `Travel to ${city.name}` : `Explore ${city.name}`,
-        morning: dayNumber === 1 ? "Arrive in Sri Lanka and settle into your journey." : transfer
+        title: transfer ? `Travel to ${city.name}` : `Explore ${city.name}`,
+        morning: transfer
           ? `Travel from ${previousCity!.name} to ${city.name}; the Haversine separation is about ${Math.round(haversineKm(previousCity!, city))} km (road travel is longer).`
           : first ? `Visit ${first.name}. ${first.description}` : `Explore ${city.name} at your own pace.`,
-        afternoon: dayNumber === 1 || transfer
+        afternoon: transfer
           ? first ? `Explore ${first.name}. ${first.description}` : `Enjoy free time in ${city.name}.`
           : second ? `Discover ${second.name}. ${second.description}` : `Enjoy free time in ${city.name}.`,
         evening: `Enjoy an unhurried evening in ${city.name}.`,
-        activities: [...new Set([first?.name, ...(dayNumber === 1 || transfer ? [] : [second?.name])]
+        activities: [...new Set([first?.name, ...(transfer ? [] : [second?.name])]
           .filter((name): name is string => Boolean(name)))],
       });
     }

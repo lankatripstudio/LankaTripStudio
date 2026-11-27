@@ -1,3 +1,5 @@
+import { readArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 export const GUEST_DRAFT_KEY = "lts_guest_trip_draft_id";
 const TOKEN_KEY = "lts_jwt_token";
@@ -40,7 +42,7 @@ export interface ItineraryItem {
   policySnapshot: string;
 }
 
-export interface TripDraft {
+export interface TripDraft extends ArrivalDayChoice {
   id: string;
   referenceCode: string;
   travelerUserId: string | null;
@@ -66,7 +68,7 @@ export interface TripDraft {
   agencyInquirySubmittedAtUtc: string | null;
 }
 
-export interface CreateTripDraftPayload {
+export interface CreateTripDraftPayload extends Partial<ArrivalDayChoice> {
   leadFullName: string;
   leadEmail: string;
   leadPhone: string;
@@ -123,7 +125,7 @@ export async function createTripDraft(
   const res = await fetch(`${API_BASE}/api/trip-drafts`, {
     method: "POST",
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...readArrivalDayChoice(), ...payload }),
   });
   if (!res.ok) throw new Error("Could not create trip draft.");
   const draft: TripDraft = await res.json();
@@ -142,6 +144,23 @@ export async function fetchTripDraft(id: string): Promise<TripDraft | null> {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Failed to load trip draft.");
   return res.json();
+}
+
+let arrivalSync: Promise<TripDraft | null> = Promise.resolve(null);
+
+export function updateSavedTripArrival(choice: ArrivalDayChoice): Promise<TripDraft | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
+  if (!draftId) return Promise.resolve(null);
+  const request = arrivalSync.catch(() => null).then(async () => {
+    const response = await fetch(`${API_BASE}/api/trip-drafts/${draftId}`, {
+      method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify(choice),
+    });
+    if (!response.ok) throw new Error("Could not sync the arrival-day choice to your saved trip.");
+    return response.json() as Promise<TripDraft>;
+  });
+  arrivalSync = request;
+  return request;
 }
 
 export async function addItineraryItem(

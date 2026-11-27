@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 5Q1h07ydvevdn99c0onYlMxmpJ2RVoeUbTSV0YodypHhD2egUqfLg1Egt1k3vyH
+\restrict 7XzP2v4RPhKlKtdDXMBnD1bgSH5ha5So7yqs7VdpUno0Q9wCbEmVMmvjQNQZ5EU
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -521,7 +521,9 @@ CREATE TABLE public."TripDrafts" (
     "CreatedAtUtc" timestamp with time zone NOT NULL,
     "UpdatedAtUtc" timestamp with time zone NOT NULL,
     "AgencyHotelCheckAssistanceRequested" boolean DEFAULT false NOT NULL,
-    "AgencyInquirySubmittedAtUtc" timestamp with time zone
+    "AgencyInquirySubmittedAtUtc" timestamp with time zone,
+    "ArrivalColomboActivitiesJson" text DEFAULT '[]'::text NOT NULL,
+    "ArrivalDayPreference" text DEFAULT 'decide_later'::text NOT NULL
 );
 
 
@@ -568,7 +570,9 @@ CREATE TABLE public.booking_inquiries (
     "travelExperience" public."TravelExperience" NOT NULL,
     notes text,
     status text DEFAULT 'PENDING'::text NOT NULL,
-    "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "arrivalColomboActivitiesJson" text DEFAULT '[]'::text,
+    "arrivalDayPreference" text DEFAULT 'decide_later'::text
 );
 
 
@@ -1119,4 +1123,4 @@ ALTER TABLE ONLY public."Vouchers"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 5Q1h07ydvevdn99c0onYlMxmpJ2RVoeUbTSV0YodypHhD2egUqfLg1Egt1k3vyH
+\unrestrict 7XzP2v4RPhKlKtdDXMBnD1bgSH5ha5So7yqs7VdpUno0Q9wCbEmVMmvjQNQZ5EU

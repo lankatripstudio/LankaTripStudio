@@ -1,3 +1,5 @@
+import type { ArrivalDayChoice } from "@/lib/arrivalDay";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 
 export interface CityActivity {
@@ -40,7 +42,7 @@ export interface RouteStop {
   sortOrder: number;
 }
 
-export interface ModelARoute {
+export interface ModelARoute extends ArrivalDayChoice {
   tripDraftId: string;
   destinationsCsv: string;
   totalDistanceKm: number;
@@ -74,7 +76,7 @@ export async function optimizeModelARoute(payload: {
   agencySupplierId: string;
   destinations: { cityId: string; stayNights: number; stayPriority: number }[];
   interests: string[];
-}): Promise<ModelARoute> {
+} & Partial<ArrivalDayChoice>): Promise<ModelARoute> {
   return readJson<ModelARoute>(await fetch(`${API_BASE}/api/planning/model-a/optimize-route`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
