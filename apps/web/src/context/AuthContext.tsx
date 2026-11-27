@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useState, useSyncExternalStore } from "react";
 
 export interface AuthUser {
   userId: string;
@@ -24,20 +24,32 @@ const TOKEN_KEY = "lts_jwt_token";
 const USER_KEY = "lts_user";
 const GUEST_DRAFT_KEY = "lts_guest_trip_draft_id";
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+// A Suspense child can hydrate after the provider has restored localStorage.
+// Give each consumer the same auth snapshot used by the server for its hydration render.
+const subscribeToHydration = () => () => {};
+const getClientHydration = () => true;
+const getServerHydration = () => false;
 
-  useEffect(() => {
-    const savedToken = localStorage.getItem(TOKEN_KEY);
-    const savedUser = localStorage.getItem(USER_KEY);
-    if (savedToken && savedUser) {
-      setToken(savedToken);
-      setUser(JSON.parse(savedUser));
+function readStoredSession(): { user: AuthUser | null; token: string | null } {
+  if (typeof window === "undefined") return { user: null, token: null };
+  const token = localStorage.getItem(TOKEN_KEY);
+  const savedUser = localStorage.getItem(USER_KEY);
+  if (!token || !savedUser) return { user: null, token: null };
+  try {
+    const user = JSON.parse(savedUser) as AuthUser;
+    if (typeof user.userId !== "string" || !Array.isArray(user.roles)) {
+      return { user: null, token: null };
     }
-    setIsLoading(false);
-  }, []);
+    return { user, token };
+  } catch {
+    return { user: null, token: null };
+  }
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState(readStoredSession);
+  const { user, token } = session;
+  const isLoading = false;
 
   const persistSession = (data: {
     token: string;
@@ -53,8 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(TOKEN_KEY, data.token);
     localStorage.setItem(USER_KEY, JSON.stringify(authUser));
     localStorage.removeItem(GUEST_DRAFT_KEY);
-    setToken(data.token);
-    setUser(authUser);
+    setSession({ user: authUser, token: data.token });
   };
 
   const login = async (email: string, password: string) => {
@@ -110,8 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
-    setToken(null);
-    setUser(null);
+    setSession({ user: null, token: null });
   };
 
   return (
@@ -125,8 +135,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getClientHydration,
+    getServerHydration
+  );
   if (!ctx) {
     throw new Error("useAuth must be used within an AuthProvider");
   }
-  return ctx;
+  return hydrated
+    ? ctx
+    : { ...ctx, user: null, token: null, isLoading: true };
 }

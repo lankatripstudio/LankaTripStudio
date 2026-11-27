@@ -1,0 +1,109 @@
+import { Router } from "express";
+import { db } from "../db";
+import { categories, dateOnly, enumIndex, enumName, id, money, now, param, paymentStatuses, route, tripStatuses, verificationStatuses } from "../lib/core";
+import { requireRole } from "../middleware/auth";
+
+export const adminRoutes = Router();
+export const financeRoutes = Router();
+adminRoutes.use(requireRole("Admin"));
+financeRoutes.use(requireRole("Finance", "Admin"));
+
+adminRoutes.get("/suppliers", route(async (_req, res) => {
+  const suppliers = await db.suppliers.findMany({ include: { _count: { select: { Listings: true } } }, orderBy: { CreatedAtUtc: "desc" } });
+  res.json(suppliers.map((s) => ({ id: s.Id, supplierCode: s.SupplierCode, businessName: s.BusinessName,
+    primaryCategory: enumName(categories, s.PrimaryCategory), cityDistrict: s.CityDistrict,
+    contactEmail: s.ContactEmail, contactPhone: s.ContactPhone, sltdaLicenseNumber: s.SltdaLicenseNumber,
+    licenseExpiryDate: dateOnly(s.LicenseExpiryDate), verificationStatus: enumName(verificationStatuses, s.VerificationStatus),
+    commissionRate: money(s.CommissionRate), listingsCount: s._count.Listings, createdAtUtc: s.CreatedAtUtc })));
+}));
+
+adminRoutes.patch("/suppliers/:supplierId/verification", route(async (req, res) => {
+  const supplier = await db.suppliers.findUnique({ where: { Id: param(req.params.supplierId) } });
+  if (!supplier) { res.status(404).json({ message: "Supplier not found." }); return; }
+  const status = enumIndex(verificationStatuses, req.body?.verificationStatus, -1);
+  if (status < 0) { res.status(400).json({ message: "Invalid verification status." }); return; }
+  const rate = req.body?.commissionRate == null ? null : Number(req.body.commissionRate);
+  const commission = rate != null && rate >= 0 && rate <= .5 ? rate : money(supplier.CommissionRate);
+  await db.$transaction(async (tx) => {
+    await tx.suppliers.update({ where: { Id: supplier.Id }, data: { VerificationStatus: status, CommissionRate: commission, UpdatedAtUtc: now() } });
+    await tx.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: req.user!.id,
+      ActorRole: "Admin", Action: `SupplierVerification_${enumName(verificationStatuses, status)}`,
+      EntityName: "Supplier", EntityId: supplier.Id,
+      BeforeJson: JSON.stringify({ verificationStatus: enumName(verificationStatuses, supplier.VerificationStatus) }),
+      AfterJson: JSON.stringify({ verificationStatus: enumName(verificationStatuses, status), commissionRate: commission }),
+      Source: "Admin console" } });
+  });
+  res.json({ message: `Supplier ${supplier.SupplierCode} updated to ${enumName(verificationStatuses, status)}.` });
+}));
+
+adminRoutes.get("/audit-logs", route(async (req, res) => {
+  const take = Math.max(1, Math.min(200, Number(req.query.take ?? 50)));
+  const logs = await db.auditLogs.findMany({ orderBy: { TimestampUtc: "desc" }, take });
+  res.json(logs.map((log) => ({ id: log.Id, timestampUtc: log.TimestampUtc,
+    actorUserId: log.ActorUserId, actorRole: log.ActorRole, action: log.Action,
+    entityName: log.EntityName, entityId: log.EntityId, afterJson: log.AfterJson, source: log.Source })));
+}));
+
+adminRoutes.patch("/bookings/:bookingId/override", route(async (req, res) => {
+  const booking = await db.bookings.findUnique({ where: { Id: param(req.params.bookingId) } });
+  if (!booking) { res.status(404).json({ message: "Booking not found." }); return; }
+  const status = enumIndex(tripStatuses, req.body?.operationalStatus, -1);
+  if (status < 0) { res.status(400).json({ message: "Invalid operational status." }); return; }
+  await db.$transaction(async (tx) => {
+    await tx.bookings.update({ where: { Id: booking.Id }, data: { OperationalStatus: status, UpdatedAtUtc: now() } });
+    await tx.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: req.user!.id,
+      ActorRole: "Admin", Action: "BookingStatusOverride", EntityName: "Booking", EntityId: booking.Id,
+      BeforeJson: JSON.stringify({ operationalStatus: enumName(tripStatuses, booking.OperationalStatus) }),
+      AfterJson: JSON.stringify({ operationalStatus: enumName(tripStatuses, status) }), Source: "Admin console" } });
+  });
+  res.json({ message: `Booking ${booking.BookingReference} updated to ${enumName(tripStatuses, status)}.` });
+}));
+
+financeRoutes.get("/overview", route(async (_req, res) => {
+  const entries = await db.paymentLedgers.findMany({ include: { Bookings: true }, orderBy: { CreatedAtUtc: "desc" } });
+  const charges = entries.filter((entry) => entry.EntryType !== "Refund");
+  const refunds = entries.filter((entry) => entry.EntryType === "Refund");
+  const gross = charges.reduce((sum, entry) => sum + money(entry.Amount), 0);
+  const fees = charges.reduce((sum, entry) => sum + money(entry.GatewayFee), 0);
+  const refunded = refunds.reduce((sum, entry) => sum + Math.abs(money(entry.Amount)), 0);
+  const netSettled = charges.filter((entry) => entry.IsSettled).reduce((sum, entry) => sum + money(entry.Amount) - money(entry.GatewayFee), 0) - refunded;
+  const pending = charges.filter((entry) => !entry.IsSettled).reduce((sum, entry) => sum + money(entry.Amount) - money(entry.GatewayFee), 0);
+  res.json({ grossCollectedUsd: gross, totalGatewayFeesUsd: fees, netSettledUsd: Math.max(0, netSettled),
+    pendingSettlementUsd: pending, totalRefundedUsd: refunded,
+    ledgerEntries: entries.map((entry) => ({ id: entry.Id, bookingId: entry.BookingId,
+      bookingReference: entry.Bookings.BookingReference, gatewayProvider: entry.GatewayProvider,
+      gatewayTransactionRef: entry.GatewayTransactionRef, entryType: entry.EntryType,
+      amount: money(entry.Amount), currency: entry.Currency, gatewayFee: money(entry.GatewayFee),
+      netAmount: money(entry.Amount) - money(entry.GatewayFee), isSettled: entry.IsSettled,
+      maskedCardLast4: entry.MaskedCardLast4, bookingPaymentStatus: enumName(paymentStatuses, entry.Bookings.PaymentStatus),
+      createdAtUtc: entry.CreatedAtUtc })) });
+}));
+
+financeRoutes.post("/ledger/:ledgerId/toggle-settled", route(async (req, res) => {
+  const entry = await db.paymentLedgers.findUnique({ where: { Id: param(req.params.ledgerId) } });
+  if (!entry) { res.status(404).json({ message: "Ledger entry not found." }); return; }
+  await db.paymentLedgers.update({ where: { Id: entry.Id }, data: { IsSettled: !entry.IsSettled, UpdatedAtUtc: now() } });
+  res.json({ message: `Transaction ${entry.GatewayTransactionRef} settled = ${String(!entry.IsSettled)}.` });
+}));
+
+financeRoutes.post("/bookings/:bookingId/refund", route(async (req, res) => {
+  const booking = await db.bookings.findUnique({ where: { Id: param(req.params.bookingId) } });
+  if (!booking) { res.status(404).json({ message: "Booking not found." }); return; }
+  const amount = Number(req.body?.refundAmountUsd ?? 0);
+  if (amount <= 0 || amount > money(booking.PaidAmountUsd)) {
+    res.status(400).json({ message: "Refund amount must be positive and cannot exceed paid amount." }); return;
+  }
+  const ref = `REFUND-${id().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
+  const paid = money(booking.PaidAmountUsd) - amount, timestamp = now();
+  await db.$transaction(async (tx) => {
+    await tx.bookings.update({ where: { Id: booking.Id }, data: { PaidAmountUsd: paid, PaymentStatus: paid <= 0 ? 5 : 4, UpdatedAtUtc: timestamp } });
+    await tx.paymentLedgers.create({ data: { Id: id(), BookingId: booking.Id, GatewayProvider: "TreasuryRefund",
+      GatewayTransactionRef: ref, EntryType: "Refund", Amount: -Math.abs(amount), Currency: booking.Currency,
+      GatewayFee: 0, IsSettled: true, CreatedAtUtc: timestamp, UpdatedAtUtc: timestamp } });
+    await tx.auditLogs.create({ data: { Id: id(), TimestampUtc: timestamp, ActorUserId: req.user!.id,
+      ActorRole: req.user!.roles[0] ?? "Finance", Action: "RefundIssued", EntityName: "Booking", EntityId: booking.Id,
+      AfterJson: JSON.stringify({ reference: booking.BookingReference, refundUsd: amount, reason: req.body?.reason }),
+      Source: "Finance console" } });
+  });
+  res.json({ message: `Refund ${ref} of $${amount.toFixed(2)} recorded.` });
+}));

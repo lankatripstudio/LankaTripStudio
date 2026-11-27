@@ -1,0 +1,5 @@
+.env
+node_modules/
+dist/
+src/generated/prisma/
+prisma/triplanka_full_dump.sql*
