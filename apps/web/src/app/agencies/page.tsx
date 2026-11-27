@@ -165,7 +165,7 @@ export default function AgenciesDirectoryPage() {
 
                   {/* Button 2: Design Based on Your Interest */}
                   <Link
-                    href={`/agencies/${agency.slug}?view=custom`}
+                    href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}`}
                     className="flex-1 px-6 py-3.5 rounded-full bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-extrabold text-xs tracking-wider uppercase text-center transition-all shadow-md flex items-center justify-center gap-2"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-[#f6ff52]" />

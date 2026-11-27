@@ -42,7 +42,6 @@ function AgencyProfileContent({
   });
   const [customAdults, setCustomAdults] = useState(2);
   const [customChildren, setCustomChildren] = useState(0);
-  const [customBudget, setCustomBudget] = useState(1500);
   const [customInterests, setCustomInterests] = useState<string[]>([agency.specialties[0] || "Cultural & Heritage"]);
   const [customNotes, setCustomNotes] = useState("");
   const [clientName, setClientName] = useState("");
@@ -60,14 +59,12 @@ function AgencyProfileContent({
       startDate: customStartDate,
       adults: customAdults,
       children: customChildren,
-      budget: customBudget,
       interests: customInterests,
       selectedDestinations: [],
       flightArrivalTime: '10:00',
       pace: 'Moderate',
       activityDensity: 'balanced',
       physicalIntensity: 'Moderate',
-      accommodation: 'Superior',
       mealPlan: 'Half Board',
       specialRequirements: customNotes,
       user: { name: clientName, email: clientEmail, phone: clientPhone }
@@ -140,9 +137,8 @@ function AgencyProfileContent({
               <span>View Existing Packages ({agency.packages.length})</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("custom")}
+            <Link
+              href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}`}
               className={`px-7 py-3.5 rounded-full font-bold text-xs tracking-wider uppercase transition-all flex items-center gap-2 ${
                 activeTab === "custom"
                   ? "bg-[#f6ff52] text-[#0c0f12] shadow-md"
@@ -151,7 +147,7 @@ function AgencyProfileContent({
             >
               <Sparkles className="w-4 h-4 text-[#f6ff52]" />
               <span>Design Based on Your Interest</span>
-            </button>
+            </Link>
           </div>
         </div>
       </section>
@@ -383,8 +379,8 @@ function AgencyProfileContent({
                 </div>
               </div>
 
-              {/* Travelers & Budget */}
-              <div className="grid sm:grid-cols-2 gap-4">
+              {/* Travelers */}
+              <div>
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">
                     Travelers Count
@@ -415,23 +411,6 @@ function AgencyProfileContent({
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      Budget / Person (USD)
-                    </label>
-                    <span className="font-bold text-amber-700">${customBudget}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="600"
-                    max="4500"
-                    step="100"
-                    value={customBudget}
-                    onChange={(e) => setCustomBudget(parseInt(e.target.value))}
-                    className="w-full accent-amber-600 mt-3"
-                  />
-                </div>
               </div>
 
               {/* Interests Multi-Select */}

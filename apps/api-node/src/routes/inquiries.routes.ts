@@ -25,6 +25,19 @@ const inputSchema = z.object({
   email: z.email().max(320),
   travelExperience: z.enum(["Budget", "Medium", "Luxury"]),
   notes: z.string().trim().max(2500).optional().nullable(),
+  planDetails: z.object({
+    interests: z.array(z.string().trim().min(1).max(80)).max(12),
+    activities: z.array(z.string().trim().min(1).max(120)).max(30),
+    cities: z.array(z.string().trim().min(1).max(80)).max(10),
+    days: z.array(z.object({
+      dayNumber: z.number().int().min(1).max(31),
+      date: z.iso.date(),
+      city: z.string().trim().min(1).max(80),
+      morning: z.string().trim().max(500),
+      afternoon: z.string().trim().max(500),
+      evening: z.string().trim().max(500),
+    })).max(31),
+  }).optional(),
 });
 
 inquiryRoutes.post("/", route(async (req, res) => {
@@ -64,6 +77,14 @@ inquiryRoutes.post("/", route(async (req, res) => {
     res.status(400).json({ message: "The selected trip plan was not found." }); return;
   }
 
+  const planNotes = input.planDetails ? [
+    `Selected interests: ${input.planDetails.interests.join(", ")}`,
+    `Selected activities: ${input.planDetails.activities.join(", ")}`,
+    `Route cities: ${input.planDetails.cities.join(" -> ")}`,
+    ...input.planDetails.days.map((day) =>
+      `Day ${day.dayNumber} (${day.date}, ${day.city}): Morning: ${day.morning} Afternoon: ${day.afternoon} Evening: ${day.evening}`),
+  ].join("\n") : "";
+  const notes = [input.notes, planNotes].filter(Boolean).join("\n\n") || null;
   const inquiry = await db.bookingInquiry.create({ data: {
     agencyId: input.agencyId || null,
     tripId: input.tripId || null,
@@ -71,7 +92,7 @@ inquiryRoutes.post("/", route(async (req, res) => {
     arrivalDate, departureDate,
     phone: input.phone, email: input.email,
     travelExperience: input.travelExperience,
-    notes: input.notes || null,
+    notes,
   } });
   const message = [
     `Booking inquiry ${inquiry.id}`,

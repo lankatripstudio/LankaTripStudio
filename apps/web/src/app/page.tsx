@@ -216,7 +216,7 @@ export default function HomePage() {
         <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Choose how you wish to travel</h2>
         <div className="mt-6 grid gap-5 md:grid-cols-3">
           {[
-            { title: "Model A — Travel Agency", description: "Plan your trip through a verified Sri Lankan travel agency (ready-made packages or custom interest-based plans).", href: "/agencies", action: "Explore agencies" },
+            { title: "Model A — Travel Agency", description: "Build an interest-based route, review every day, then send it to a Sri Lankan travel agency.", href: "/plan?model=A", action: "Plan with an agency" },
             { title: "Model B — Plan with Lanka Trip Studio", description: "Build your own complete day-by-day Sri Lankan itinerary under the guidance of Lanka Trip Studio and book every stop.", href: "/plan?model=B", action: "Build my itinerary" },
             { title: "Model C — Book Specific Locations Only", description: "Browse and book individual places directly—hotels, restaurants, night clubs, pubs, adventures, and transport.", href: "/explore?model=C", action: "Browse locations" },
           ].map((model) => (

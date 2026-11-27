@@ -4,7 +4,6 @@ import {
   TravelAgency, 
   TourPreferences, 
   ItineraryDayPlan,
-  AccommodationTierType,
   CategoryType
 } from '@/types/travel';
 
@@ -1120,7 +1119,6 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       driveTimeHours: isTransferDay ? 2.5 : 0,
       places: city.places,
       suggestedActivities: city.places.map(p => p.name),
-      accommodationTier: preferences.accommodation || 'Superior'
     });
   }
 

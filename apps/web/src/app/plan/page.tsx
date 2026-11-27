@@ -4,10 +4,10 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  Calendar, Users, DollarSign, Coffee, Compass, Check, ChevronRight, ChevronLeft,
+  Calendar, Users, Coffee, Compass, Check, ChevronRight, ChevronLeft,
   MapPin, Download, Share2, Phone, Loader2,
   Landmark, Mountain, Palmtree, Binoculars, Utensils, Activity,
-  Hotel, BedDouble, Star, Crown, Zap, AlertCircle,
+  Hotel, Star, Zap, AlertCircle,
   Heart, Bookmark, TrendingUp, Sparkles, ArrowRight, ArrowLeft,
   CreditCard, Lock, ShieldCheck, Trash2, Clock, Car, Music, Anchor,
   Eye, CheckCircle2, Sliders, Info, X
@@ -16,6 +16,7 @@ import { format } from "date-fns";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ModelAPlanner } from "@/components/ModelAPlanner";
 import {
   CITIES_DATABASE,
   INTEREST_OPTIONS,
@@ -28,7 +29,6 @@ import {
   CartAddOnItem,
   BusinessListing,
   CategoryType,
-  AccommodationTierType,
   PaceType,
   ActivityDensityType,
   PhysicalIntensityType,
@@ -60,13 +60,6 @@ const INTENSITY_OPTIONS = [
   { id: 'Hard' as PhysicalIntensityType, label: 'Hard', desc: 'Challenging rock climbs, Pidurangala pre-dawn trek, high endurance.' },
 ];
 
-const ACCOMMODATION_OPTIONS = [
-  { id: 'Standard' as AccommodationTierType, icon: Hotel, title: 'Standard', desc: 'Clean, verified 3-star equivalent hotels & eco-lodges.' },
-  { id: 'Comfort' as AccommodationTierType, icon: BedDouble, title: 'Comfort', desc: 'Charming 3-4 star boutique stays with pools & breakfast.' },
-  { id: 'Superior' as AccommodationTierType, icon: Star, title: 'Superior', desc: 'Premium 4-5 star heritage villas, tea estate bungalows.' },
-  { id: 'Luxury' as AccommodationTierType, icon: Crown, title: 'Luxury', desc: 'Iconic 5-star luxury resorts (Aman, Heritance, Jetwing).' },
-];
-
 const MEAL_PLAN_OPTIONS: MealPlanType[] = [
   'Room Only',
   'Bed & Breakfast',
@@ -82,14 +75,12 @@ const INITIAL_PREFERENCES: TourPreferences = {
   startDate: '',
   adults: 2,
   children: 0,
-  budget: 1600,
   interests: ['Cultural & Heritage', 'Nature & Scenery', 'Wildlife & Safari'],
   selectedDestinations: ['Colombo', 'Kandy', 'Sigiriya', 'Ella', 'Galle'],
   flightArrivalTime: '10:00',
   pace: 'Moderate',
   activityDensity: 'balanced',
   physicalIntensity: 'Moderate',
-  accommodation: 'Superior',
   mealPlan: 'Half Board',
   specialRequirements: '',
   user: { name: '', email: '', phone: '', country: 'Sri Lanka' }
@@ -97,7 +88,6 @@ const INITIAL_PREFERENCES: TourPreferences = {
 
 function TripStudioPlanningPipelineContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   // 3-Phase Pipeline state: 1: Plan Itinerary, 2: Add-Ons, 3: Checkout
   const [phase, setPhase] = useState<1 | 2 | 3>(1);
@@ -224,8 +214,7 @@ function TripStudioPlanningPipelineContent() {
   };
 
   const cartTotal = cartItems.reduce((sum, item) => sum + item.price, 0);
-  const baseTripCost = (preferences.budget || 1200) * (preferences.adults || 2);
-  const grandTotal = baseTripCost + cartTotal;
+  const grandTotal = cartTotal;
 
   // Final Checkout Submission
   const handleCompletePayment = (e: React.FormEvent) => {
@@ -322,21 +311,6 @@ function TripStudioPlanningPipelineContent() {
       {/* ========================================================================= */}
       {phase === 1 && (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-
-          {searchParams.get("model") === "A" && (
-            <section className="mx-auto mb-8 max-w-4xl rounded-3xl bg-[#0d2b2a] p-6 text-white sm:p-8">
-              <p className="text-xs font-extrabold uppercase tracking-widest text-[#b6fce1]">Model A · Travel agency planning</p>
-              <h1 className="font-editorial mt-2 text-3xl font-bold">Ask an agency to plan your trip</h1>
-              <p className="mt-2 text-sm text-[#d8e3e2]">Share your travel dates and preferred package style. You can also explore individual agencies before sending an inquiry.</p>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <BookingInquiryForm label="Send a package inquiry" initialArrivalDate={preferences.startDate}
-                  initialDepartureDate={preferences.startDate ? new Date(new Date(`${preferences.startDate}T00:00:00Z`).getTime() + preferences.durationDays * 86_400_000).toISOString().slice(0, 10) : undefined}
-                  notes={`Interests: ${preferences.interests.join(", ")}. Destinations: ${preferences.selectedDestinations.join(", ")}.`}
-                  className="rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0d2b2a] hover:bg-white" />
-                <Link href="/agencies" className="rounded-full border border-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#b6fce1] hover:bg-white/10">Browse agencies</Link>
-              </div>
-            </section>
-          )}
 
           {/* STEP 1: BASICS */}
           {wizardStep === 1 && (
@@ -469,8 +443,8 @@ function TripStudioPlanningPipelineContent() {
                   </div>
                 </div>
 
-                {/* Travelers & Budget */}
-                <div className="grid sm:grid-cols-2 gap-4">
+                {/* Travelers */}
+                <div>
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
                       Travelers
@@ -507,30 +481,6 @@ function TripStudioPlanningPipelineContent() {
                     </div>
                   </div>
 
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                        Budget per Person (USD)
-                      </label>
-                      <span className="text-lg font-serif font-bold text-amber-600">
-                        ${preferences.budget}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min="500"
-                      max="5000"
-                      step="100"
-                      value={preferences.budget}
-                      onChange={(e) => updatePreference('budget', parseInt(e.target.value))}
-                      className="w-full accent-amber-600 cursor-pointer mt-3"
-                    />
-                    <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                      <span>$500 (Economy)</span>
-                      <span>$2,500 (Boutique)</span>
-                      <span>$5,000+ (Unlimited Luxury)</span>
-                    </div>
-                  </div>
                 </div>
 
                 {/* Pace of Travel */}
@@ -606,33 +556,6 @@ function TripStudioPlanningPipelineContent() {
                         </button>
                       ))}
                     </div>
-                  </div>
-                </div>
-
-                {/* Accommodation & Meal Plan */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                    Accommodation Tier
-                  </label>
-                  <div className="grid sm:grid-cols-4 gap-3">
-                    {ACCOMMODATION_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updatePreference('accommodation', opt.id)}
-                        className={`p-3.5 rounded-xl border text-left transition-all ${
-                          preferences.accommodation === opt.id
-                            ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                            : "bg-background border-border text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        <opt.icon className={`w-5 h-5 mb-1.5 ${preferences.accommodation === opt.id ? "text-[#f6ff52]" : "text-amber-600"}`} />
-                        <h4 className="font-bold text-xs">{opt.title}</h4>
-                        <p className={`text-[10px] mt-0.5 ${preferences.accommodation === opt.id ? "text-white/80" : "text-muted-foreground"}`}>
-                          {opt.desc}
-                        </p>
-                      </button>
-                    ))}
                   </div>
                 </div>
 
@@ -904,7 +827,7 @@ function TripStudioPlanningPipelineContent() {
 
               <section className="mx-auto max-w-5xl rounded-3xl bg-[#0d2b2a] p-6 text-white sm:p-8">
                 <h2 className="font-editorial text-2xl font-bold">Send this route to a travel agency</h2>
-                <p className="mt-2 text-sm text-[#d8e3e2]">Ask for a Budget, Medium, or Luxury package based on your itinerary.</p>
+                <p className="mt-2 text-sm text-[#d8e3e2]">Ask an agency for a package based on your itinerary.</p>
                 <BookingInquiryForm label="Inquire about this route" initialArrivalDate={preferences.startDate}
                   initialDepartureDate={preferences.startDate ? new Date(new Date(`${preferences.startDate}T00:00:00Z`).getTime() + dailyPlan.length * 86_400_000).toISOString().slice(0, 10) : undefined}
                   notes={`Route: ${[...new Set(dailyPlan.map((day) => day.city))].join(", ")}. Interests: ${preferences.interests.join(", ")}.`}
@@ -932,14 +855,6 @@ function TripStudioPlanningPipelineContent() {
                   <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-amber-600" />
                     <span>{preferences.adults} Adults, {preferences.children} Kids</span>
-                  </span>
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <DollarSign className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Est. ${preferences.budget} / person</span>
-                  </span>
-                  <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
-                    <Hotel className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{preferences.accommodation} Level</span>
                   </span>
                 </div>
               </div>
@@ -1506,7 +1421,7 @@ function TripStudioPlanningPipelineContent() {
 
                   <button
                     type="submit"
-                    disabled={isProcessingPayment}
+                    disabled={isProcessingPayment || grandTotal <= 0}
                     className="w-full py-4 rounded-xl bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-extrabold text-sm tracking-wide transition-all shadow-xl flex items-center justify-center gap-2 mt-4"
                   >
                     {isProcessingPayment ? (
@@ -1522,7 +1437,7 @@ function TripStudioPlanningPipelineContent() {
                     )}
                   </button>
                   <p className="text-[10px] text-center text-muted-foreground">
-                    Guaranteed confirmation • Instant digital voucher packet • 24/7 on-island concierge assistance
+                    {grandTotal > 0 ? "Only selected items are included in this total." : "Add a stay or activity before checkout."}
                   </p>
                 </form>
               </div>
@@ -1534,17 +1449,7 @@ function TripStudioPlanningPipelineContent() {
                 </h3>
 
                 <div className="space-y-3 text-xs">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="font-bold block text-foreground">
-                        {dailyPlan.length}-Day Island Itinerary Base
-                      </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {preferences.adults} Adults ({preferences.accommodation} Level)
-                      </span>
-                    </div>
-                    <span className="font-bold text-foreground">${baseTripCost}</span>
-                  </div>
+                  <p className="text-[11px] text-muted-foreground">Your total reflects the stays and experiences you selected.</p>
 
                   {/* Add-ons list */}
                   {cartItems.map((item) => (
@@ -1703,10 +1608,15 @@ function TripStudioPlanningPipelineContent() {
   );
 }
 
+function PlanningModelRouter() {
+  const searchParams = useSearchParams();
+  return searchParams.get("model") === "A" ? <ModelAPlanner /> : <TripStudioPlanningPipelineContent />;
+}
+
 export default function TripStudioPlanningPipeline() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#d8e3e2] p-12 text-center text-sm font-bold text-[#0c0f12]">Loading Trip Studio Planner...</div>}>
-      <TripStudioPlanningPipelineContent />
+      <PlanningModelRouter />
     </Suspense>
   );
 }

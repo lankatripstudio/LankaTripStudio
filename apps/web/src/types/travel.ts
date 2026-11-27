@@ -10,7 +10,6 @@ export type CategoryType =
 export type PaceType = 'Relaxed' | 'Moderate' | 'Fast';
 export type ActivityDensityType = 'light' | 'balanced' | 'packed';
 export type PhysicalIntensityType = 'Easy' | 'Moderate' | 'Hard';
-export type AccommodationTierType = 'Standard' | 'Comfort' | 'Superior' | 'Luxury';
 export type MealPlanType = 'Room Only' | 'Bed & Breakfast' | 'Half Board' | 'Full Board' | 'All Inclusive';
 
 export interface CityPlace {
@@ -85,7 +84,6 @@ export interface ItineraryDayPlan {
   driveTimeHours?: number;
   places: CityPlace[];
   suggestedActivities: string[];
-  accommodationTier: AccommodationTierType;
 }
 
 export interface TourPreferences {
@@ -95,14 +93,12 @@ export interface TourPreferences {
   startDate: string;
   adults: number;
   children: number;
-  budget: number;
   interests: string[];
   selectedDestinations: string[];
   flightArrivalTime: string; // e.g. '10:00'
   pace: PaceType;
   activityDensity: ActivityDensityType;
   physicalIntensity: PhysicalIntensityType;
-  accommodation: AccommodationTierType;
   mealPlan: MealPlanType;
   specialRequirements: string;
   user: {
