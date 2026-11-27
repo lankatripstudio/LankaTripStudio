@@ -3,6 +3,7 @@ import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
+import { Suspense } from "react";
 
 const editorialSerif = Fraunces({
   subsets: ["latin"],
@@ -15,9 +16,6 @@ const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-sans",
   weight: ["400", "500", "600", "700", "800"],
 });
-
-
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -29,7 +27,9 @@ export default function RootLayout({
         className={`${editorialSerif.variable} ${plusJakarta.variable} min-h-screen bg-[#d8e3e2] text-[#123a4a] antialiased`}
       >
         <AuthProvider>
-          <Navbar />
+          <Suspense fallback={<div className="h-16 bg-[#0c0f12]" />}>
+            <Navbar />
+          </Suspense>
           {children}
         </AuthProvider>
       </body>
@@ -38,8 +38,9 @@ export default function RootLayout({
 }
 
 export const metadata: Metadata = {
-  title: "Lanka Trip Studio — Curated Sri Lanka",
-  description: "Stays, food, adventures, shows and transport in one plan.",
+  title: "Lanka Trip Studio | Plan Your Sri Lanka Trip",
+  description:
+    "Stays, food, adventures, shows and transport in one plan. From first idea to voucher.",
   icons: {
     icon: "/images/logo.jpeg",
     apple: "/images/logo.jpeg",

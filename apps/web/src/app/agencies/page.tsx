@@ -1,186 +1,180 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { addItineraryItem, createTripDraft, fetchListings, GUEST_DRAFT_KEY, ListingSummary } from "@/lib/planningApi";
-import { AgencyPackage, fetchAgencyPackages, fetchCities, optimizeModelARoute } from "@/lib/expertApi";
+import {
+  ShieldCheck, Star, Users, MapPin, Award, CheckCircle2,
+  ArrowRight, Compass, Sparkles, Phone, Mail, Globe2, Car
+} from "lucide-react";
+import { TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
 
-type Agency = {
-  id: string;
-  businessName: string;
-  cityDistrict: string;
-  sltdaLicenseNumber: string | null;
-  isVerified: boolean;
-  summary: string;
-};
+export default function AgenciesDirectoryPage() {
+  const [selectedSpecialty, setSelectedSpecialty] = useState<string>("All");
 
-const SAMPLE_PACKAGES: AgencyPackage[] = [{
-  id: "sample-culture", supplierId: "sample", title: "Culture and Hill Country",
-  durationNights: 9, destinationsCsv: "Sigiriya, Kandy, Ella", priceFromUsd: 990,
-  highlights: ["Heritage sites", "Tea country", "Scenic rail travel"],
-}];
-
-const SAMPLE_AGENCIES: Agency[] = [{
-  id: "sample",
-  businessName: "Sample Sri Lankan Agency",
-  cityDistrict: "Colombo",
-  sltdaLicenseNumber: null,
-  isVerified: false,
-  summary: "A preview of how verified agency packages will appear when partners are available.",
-}];
-
-export default function AgenciesPage() {
-  const router = useRouter();
-  const [agencies, setAgencies] = useState<Agency[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [sample, setSample] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [bookingId, setBookingId] = useState<string | null>(null);
-  const [packages, setPackages] = useState<AgencyPackage[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"}/api/catalog/agencies`, { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Agency directory is temporarily unavailable.");
-        return response.json() as Promise<Agency[]>;
-      })
-      .then((data) => {
-        if (!active) return;
-        setSample(data.length === 0);
-        setAgencies(data.length ? data : SAMPLE_AGENCIES);
-        setSelectedId((data[0] ?? SAMPLE_AGENCIES[0]).id);
-      })
-      .catch(() => {
-        if (!active) return;
-        setSample(true);
-        setAgencies(SAMPLE_AGENCIES);
-        setSelectedId(SAMPLE_AGENCIES[0].id);
-        setError("Agency directory is temporarily unavailable. Showing a sample only.");
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  const selected = agencies.find((agency) => agency.id === selectedId);
-
-  useEffect(() => {
-    if (!selectedId) return;
-    if (selectedId === "sample") return;
-    let active = true;
-    fetchAgencyPackages(selectedId)
-      .then((items) => { if (active) setPackages(items); })
-      .catch(() => { if (active) setError("Could not load this agency's packages."); });
-    return () => { active = false; };
-  }, [selectedId]);
-  const visiblePackages = selectedId === "sample" ? SAMPLE_PACKAGES : packages;
-
-  const addPackage = async (agency: Agency, travelPackage: AgencyPackage) => {
-    setBookingId(travelPackage.id);
-    setError(null);
-    try {
-      const catalog = await fetchListings();
-      const cities = await fetchCities();
-      const destinations = travelPackage.destinationsCsv.split(",").map((value) => value.trim()).filter(Boolean);
-      if (destinations.length === 0 || travelPackage.durationNights < destinations.length * 3)
-        throw new Error("This package needs at least 3 nights in each destination.");
-      // The draft API stores agency bookings as PartnerAgency; the selected agency is recorded in the brief.
-      const draft = await createTripDraft({
-        leadFullName: "Guest Traveller",
-        leadEmail: "guest@lankatripstudio.lk",
-        leadPhone: "+94 77 000 0000",
-        leadCountry: "Sri Lanka",
-        destinationsCsv: travelPackage.destinationsCsv,
-        startDate: null,
-        nights: travelPackage.durationNights,
-        datesFlexible: true,
-        adults: 2,
-        children: 0,
-        pace: "Balanced",
-        selectedPath: "PartnerAgency",
-        specialRequests: `AgencyGuided package ${travelPackage.id}: ${travelPackage.title}. Agency: ${agency.businessName} (${agency.id}).`,
-      });
-      localStorage.setItem(GUEST_DRAFT_KEY, draft.id);
-      const routeCities = destinations.map((name) => cities.find((city) => city.name.toLowerCase() === name.toLowerCase()));
-      if (routeCities.some((city) => !city)) throw new Error("A package destination is not in the city catalog.");
-      const route = await optimizeModelARoute({
-        tripDraftId: draft.id,
-        agencySupplierId: agency.id,
-        destinations: routeCities.map((city, index) => ({ cityId: city!.id,
-          stayNights: index === 0 ? travelPackage.durationNights - (destinations.length - 1) * 3 : 3,
-          stayPriority: Math.max(1, 3 - index) })),
-        interests: travelPackage.highlights,
-      });
-      const stops: { listing: ListingSummary; day: number }[] = [];
-      route.days.forEach((routeDay) => {
-        const matches = catalog.filter((listing) => listing.destination.toLowerCase() === routeDay.city.toLowerCase());
-        for (const category of ["Stay", "Restaurant", "Activity", "ShowOrEvent", "LocalTransport", "CarRental"]) {
-          const listing = matches.find((item) => item.category === category);
-          if (listing) stops.push({ listing, day: routeDay.dayNumber });
-        }
-      });
-      if (stops.length === 0) throw new Error("No bookable locations are available for this package yet.");
-      for (const stop of stops) {
-        await addItineraryItem(draft.id, stop.listing.id, stop.day, 1);
-      }
-      router.push("/basket");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not add package to the trip basket.");
-    } finally {
-      setBookingId(null);
-    }
-  };
+  const filteredAgencies = selectedSpecialty === "All"
+    ? TRAVEL_AGENCIES_DATABASE
+    : TRAVEL_AGENCIES_DATABASE.filter(a => a.specialties.some(s => s.toLowerCase().includes(selectedSpecialty.toLowerCase())));
 
   return (
-    <main className="min-h-screen bg-[#d8e3e2] text-[#0c0f12]">
-      <section className="bg-[#0c0f12] px-4 py-12 text-white sm:px-6">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-xs font-extrabold tracking-widest text-[#b6fce1] uppercase">Model A · Travel Agency</p>
-          <h1 className="font-editorial mt-2 text-4xl font-bold">Travel with a Sri Lankan agency</h1>
-          <p className="mt-3 max-w-2xl text-sm text-[#d8e3e2]">Choose a ready-made route or ask a verified partner to plan around your interests.</p>
+    <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
+
+      {/* HERO SECTION */}
+      <section className="bg-[#0c0f12] text-white py-16 sm:py-20 px-4 sm:px-8 border-b border-white/10">
+        <div className="max-w-7xl mx-auto text-center">
+          <span className="text-xs font-extrabold uppercase tracking-widest text-[#f6ff52] bg-white/10 px-3.5 py-1.5 rounded-full inline-block mb-4">
+            Model A • Verified Partner Agencies
+          </span>
+          <h1 className="font-serif text-4xl sm:text-6xl font-bold tracking-tight text-white mb-4">
+            Travel with Sri Lanka&apos;s Finest Agencies
+          </h1>
+          <p className="text-sm sm:text-base text-white/70 max-w-2xl mx-auto leading-relaxed">
+            Hand-picked, SLTDA-certified national travel agencies. Choose ready-made luxury packages or have a dedicated specialist design your dream route with a guaranteed 24-hour response.
+          </p>
+
+          <div className="mt-8 flex flex-wrap justify-center gap-6 text-xs text-white/80">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#f6ff52]" /> 100% SLTDA Licensed & Insured
+            </span>
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-[#f6ff52]" /> 24-Hour Inquiry Response SLA
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Car className="w-4 h-4 text-[#f6ff52]" /> Modern AC Fleet & National Chauffeur Guides
+            </span>
+          </div>
         </div>
       </section>
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        {loading && <p>Loading agencies...</p>}
-        {sample && <p className="mb-5 rounded-2xl bg-[#b6fce1] p-4 text-sm">No verified agencies are available yet. The card below previews future packages; booking opens when a verified partner joins.</p>}
-        {error && <p role="alert" className="mb-5 rounded-2xl bg-white p-4 text-sm text-red-700">{error}</p>}
-        <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-          <div className="space-y-3">
-            {agencies.map((agency) => <button key={agency.id} type="button" onClick={() => { if (selectedId !== agency.id) { setSelectedId(agency.id); setPackages([]); } }} className={`w-full rounded-2xl border p-5 text-left ${selectedId === agency.id ? "border-[#0c0f12] bg-[#b6fce1]" : "border-[#123a4a]/15 bg-white"}`}>
-              <span className="text-xs font-extrabold">{agency.businessName}</span>
-              <span className="mt-1 block text-xs text-[#123a4a]">{agency.cityDistrict} · {agency.isVerified ? "Verified" : "Sample"}</span>
-            </button>)}
+
+      {/* FILTER STRIP */}
+      <div className="bg-white border-b border-border shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+            Explore 3 Official Agencies:
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {["All", "Heritage", "Adventure", "Family", "Halal"].map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setSelectedSpecialty(tab)}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                  selectedSpecialty === tab
+                    ? "bg-[#0c0f12] text-[#f6ff52]"
+                    : "bg-muted text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
           </div>
-          {selected && <div className="space-y-6">
-            <div className="rounded-3xl bg-white p-6">
-              <h2 className="font-editorial text-2xl font-bold">{selected.businessName}</h2>
-              <p className="mt-2 text-sm text-[#123a4a]">{selected.summary}</p>
-              <p className="mt-2 text-xs text-[#46636c]">{selected.cityDistrict}{selected.sltdaLicenseNumber ? ` · SLTDA ${selected.sltdaLicenseNumber}` : ""}</p>
-            </div>
-            <section className="rounded-3xl bg-white p-6">
-              <h3 className="font-editorial text-2xl font-bold">Available Packages (Ready-Made Travel Plans)</h3>
-              <p className="mt-2 text-xs text-[#46636c]">Curated example routes. The agency confirms availability, final inclusions and price before booking.</p>
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
-                {visiblePackages.map((travelPackage) => <div key={travelPackage.id} className="flex flex-col rounded-2xl border border-[#123a4a]/15 p-5">
-                  <h4 className="text-lg font-extrabold">{travelPackage.title}</h4>
-                  <p className="mt-2 text-sm text-[#123a4a]">{travelPackage.durationNights} nights · {travelPackage.destinationsCsv}</p>
-                  <p className="mt-2 flex-1 text-sm text-[#123a4a]">{travelPackage.highlights.join(", ")}</p>
-                  <p className="mt-4 text-sm font-extrabold">From ${travelPackage.priceFromUsd} USD <span className="font-normal text-[#46636c]">· indicative; basket prices may differ</span></p>
-                  <button type="button" disabled={!selected.isVerified || bookingId !== null} onClick={() => addPackage(selected, travelPackage)} className="mt-4 rounded-full bg-[#f6ff52] px-5 py-3 text-xs font-extrabold disabled:opacity-50">{bookingId === travelPackage.id ? "Adding..." : "Add Package / Book Now"}</button>
-                </div>)}
-                {visiblePackages.length === 0 && <p className="text-sm text-[#46636c]">This agency has no active packages yet. You can plan based on your interests below.</p>}
-              </div>
-            </section>
-            <section className="rounded-3xl bg-[#0c0f12] p-6 text-white">
-              <h3 className="font-editorial text-2xl font-bold">Planning Based on Your Interests</h3>
-              <p className="mt-2 text-sm text-[#d8e3e2]">Choose destinations, pace and interests with this agency.</p>
-              {selected.isVerified ? <Link href={`/plan?model=A&agencyId=${encodeURIComponent(selected.id)}&agencyName=${encodeURIComponent(selected.businessName)}`} className="mt-5 inline-block rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0c0f12]">Build a custom trip →</Link> : <p className="mt-4 text-xs text-[#b6fce1]">Available when a verified partner joins.</p>}
-            </section>
-          </div>}
         </div>
       </div>
-    </main>
+
+      {/* AGENCIES SHOWCASE CARDS */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
+        <div className="space-y-8">
+          {filteredAgencies.map((agency) => (
+            <div
+              key={agency.id}
+              className="bg-white rounded-3xl overflow-hidden border border-[#123a4a]/15 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col lg:flex-row group"
+            >
+              {/* Agency Banner & Thumbnail */}
+              <div className="lg:w-2/5 relative h-72 lg:h-auto overflow-hidden">
+                <img
+                  src={agency.bannerImage}
+                  alt={agency.name}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+
+                <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider text-[#0c0f12] flex items-center gap-1.5 shadow-sm">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>SLTDA Verified</span>
+                </div>
+
+                <div className="absolute bottom-4 left-4 right-4 text-white">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs text-[#f6ff52] font-semibold">{agency.sltdaLicenseNumber}</span>
+                    <span>•</span>
+                    <span className="text-xs text-white/80">{agency.cityDistrict}</span>
+                  </div>
+                  <h3 className="font-serif text-2xl font-bold">{agency.name}</h3>
+                </div>
+              </div>
+
+              {/* Agency Narrative & Two Primary Buttons */}
+              <div className="lg:w-3/5 p-6 sm:p-10 flex flex-col justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+                      {agency.tagline}
+                    </span>
+                    <div className="flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-full text-xs font-bold text-amber-800 border border-amber-200">
+                      <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                      <span>{agency.rating}</span>
+                      <span className="text-muted-foreground font-normal">({agency.reviewsCount} reviews)</span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed mb-6">
+                    {agency.description}
+                  </p>
+
+                  {/* Specialties Pills */}
+                  <div className="mb-6">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-2">
+                      Core Agency Specialties:
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {agency.specialties.map((spec) => (
+                        <span
+                          key={spec}
+                          className="text-[11px] font-medium bg-muted px-3 py-1 rounded-lg text-foreground border border-border/50"
+                        >
+                          {spec}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Key Features */}
+                  <div className="grid grid-cols-2 gap-2 text-xs text-foreground mb-6">
+                    {agency.features.map((feat) => (
+                      <div key={feat} className="flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>{feat}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* TWO PRIMARY ACTION BUTTONS REQUIRED BY USER */}
+                <div className="pt-6 border-t border-border flex flex-col sm:flex-row gap-3">
+                  {/* Button 1: View Existing Packages */}
+                  <Link
+                    href={`/agencies/${agency.slug}?view=packages`}
+                    className="flex-1 px-6 py-3.5 rounded-full border border-border bg-card hover:bg-muted text-foreground font-bold text-xs tracking-wider uppercase text-center transition-all flex items-center justify-center gap-2"
+                  >
+                    <span>View Existing Packages ({agency.packages.length})</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+
+                  {/* Button 2: Design Based on Your Interest */}
+                  <Link
+                    href={`/agencies/${agency.slug}?view=custom`}
+                    className="flex-1 px-6 py-3.5 rounded-full bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-extrabold text-xs tracking-wider uppercase text-center transition-all shadow-md flex items-center justify-center gap-2"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#f6ff52]" />
+                    <span>Design Based on Your Interest</span>
+                  </Link>
+                </div>
+
+              </div>
+            </div>
+          ))}
+        </div>
+      </main>
+
+    </div>
   );
 }

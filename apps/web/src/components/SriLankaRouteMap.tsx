@@ -1,73 +1,239 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
+import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-interface GeoCoord { name: string; lat: number; lng: number }
+export interface RouteMarker {
+  city: string;
+  lat: number;
+  lng: number;
+  dayNumber?: number;
+  title?: string;
+  places?: string[];
+}
 
-const SRI_LANKA_COORDS: Record<string, GeoCoord> = {
-  Colombo: { name: "Colombo", lat: 6.9271, lng: 79.8612 },
-  Negombo: { name: "Negombo", lat: 7.2008, lng: 79.8737 },
-  Kandy: { name: "Kandy", lat: 7.2906, lng: 80.6337 },
-  Sigiriya: { name: "Sigiriya", lat: 7.957, lng: 80.7603 },
-  Dambulla: { name: "Dambulla", lat: 7.8742, lng: 80.6511 },
-  "Nuwara Eliya": { name: "Nuwara Eliya", lat: 6.9497, lng: 80.7891 },
-  Ella: { name: "Ella", lat: 6.8667, lng: 81.0466 },
-  Yala: { name: "Yala", lat: 6.3698, lng: 81.5046 },
-  Galle: { name: "Galle", lat: 6.0535, lng: 80.221 },
-  Mirissa: { name: "Mirissa", lat: 5.9483, lng: 80.4716 },
-  Trincomalee: { name: "Trincomalee", lat: 8.5874, lng: 81.2152 },
+const CITY_COORDS: Record<string, [number, number]> = {
+  Colombo: [6.9271, 79.8612],
+  Negombo: [7.2008, 79.8737],
+  Kandy: [7.2906, 80.6337],
+  Sigiriya: [7.957, 80.7603],
+  Dambulla: [7.8742, 80.6511],
+  "Nuwara Eliya": [6.9497, 80.7891],
+  Ella: [6.8667, 81.0466],
+  Yala: [6.3698, 81.5046],
+  Galle: [6.0535, 80.221],
+  Mirissa: [5.9483, 80.4716],
+  Kitulgala: [6.9934, 80.4131],
+  Trincomalee: [8.5874, 81.2152],
 };
 
-export function SriLankaRouteMap({
-  destinationsCsv = "", showRoute = false, heightClass = "h-[360px]",
-  selectedHotels = [], vehicle,
-}: {
+interface SriLankaRouteMapProps {
+  destinations?: string[];
   destinationsCsv?: string;
-  showRoute?: boolean;
+  stops?: RouteMarker[];
+  activeDay?: number;
+  onSelectCity?: (cityName: string) => void;
+  height?: string;
   heightClass?: string;
+  className?: string;
+  showRoute?: boolean;
   selectedHotels?: { name: string; destination: string }[];
   vehicle?: { type: string; capacity: number; driverName: string; status: string };
-}) {
-  const mapElement = useRef<HTMLDivElement>(null);
-  const stops = useMemo(() => destinationsCsv.split(",").map((name) => name.trim()).filter(Boolean)
-    .flatMap((name) => {
-      const match = Object.keys(SRI_LANKA_COORDS).find((key) => key.toLowerCase() === name.toLowerCase());
-      return match ? [SRI_LANKA_COORDS[match]] : [];
-    }), [destinationsCsv]);
+}
+
+export function SriLankaRouteMap({
+  destinations = [],
+  destinationsCsv = "",
+  stops = [],
+  activeDay,
+  onSelectCity,
+  height = "420px",
+  heightClass,
+  className = "",
+  showRoute = true,
+  selectedHotels = [],
+  vehicle,
+}: SriLankaRouteMapProps) {
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<LeafletMap | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    let map: import("leaflet").Map | null = null;
-    async function mountMap() {
-      const leaflet = await import("leaflet");
-      if (cancelled || !mapElement.current) return;
-      map = leaflet.map(mapElement.current, { scrollWheelZoom: false }).setView([7.2, 80.8], 7);
-      leaflet.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    let isCancelled = false;
+
+    async function initMap() {
+      if (!mapContainerRef.current) return;
+      const L = await import("leaflet");
+
+      if (isCancelled) return;
+
+      // Clean up previous instance
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+
+      // Initialize Leaflet map centered on Sri Lanka
+      const map = L.map(mapContainerRef.current, {
+        scrollWheelZoom: false,
+        zoomControl: true,
+      }).setView([7.8731, 80.7718], 7.5);
+
+      mapInstanceRef.current = map;
+
+      // Add OpenStreetMap Tile Layer
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 18,
       }).addTo(map);
-      if (showRoute && stops.length > 0) {
-        const coordinates = stops.map((stop) => [stop.lat, stop.lng] as [number, number]);
-        coordinates.forEach((coordinate, index) => {
-          leaflet.circleMarker(coordinate, { radius: 9, color: "#0c0f12", weight: 2, fillColor: "#f6ff52", fillOpacity: 1 })
-            .bindTooltip(`${index + 1}. ${stops[index].name}`, { permanent: true, direction: "top" }).addTo(map!);
+
+      // Resolve stops
+      let resolvedStops: { name: string; lat: number; lng: number; day: number; places?: string[] }[] = [];
+
+      const resolvedDestList = destinations.length > 0
+        ? destinations
+        : destinationsCsv
+        ? destinationsCsv.split(",").map((s) => s.trim()).filter(Boolean)
+        : [];
+
+      if (stops.length > 0) {
+        resolvedStops = stops.map((s, idx) => ({
+          name: s.city,
+          lat: s.lat || CITY_COORDS[s.city]?.[0] || 7.0,
+          lng: s.lng || CITY_COORDS[s.city]?.[1] || 80.0,
+          day: s.dayNumber ?? idx + 1,
+          places: s.places,
+        }));
+      } else if (resolvedDestList.length > 0) {
+        resolvedStops = resolvedDestList
+          .map((city, idx) => {
+            const coord = CITY_COORDS[city];
+            if (!coord) return null;
+            return {
+              name: city,
+              lat: coord[0],
+              lng: coord[1],
+              day: idx + 1,
+            };
+          })
+          .filter((stop): stop is NonNullable<typeof stop> => stop !== null);
+      }
+
+      if (resolvedStops.length > 0) {
+        const latLngs: [number, number][] = resolvedStops.map((s) => [s.lat, s.lng]);
+
+        // Draw Polyline route
+        if (latLngs.length > 1) {
+          L.polyline(latLngs, {
+            color: "#d97706", // warm amber/ochre
+            weight: 4,
+            opacity: 0.85,
+            dashArray: "6, 8",
+          }).addTo(map);
+        }
+
+        // Draw custom markers
+        resolvedStops.forEach((stop) => {
+          const isActive = activeDay === stop.day;
+
+          // Custom HTML marker pin
+          const iconHtml = `
+            <div style="
+              background: ${isActive ? "#f59e0b" : "#0c0f12"};
+              color: ${isActive ? "#000000" : "#ffffff"};
+              border: 2px solid ${isActive ? "#ffffff" : "#f59e0b"};
+              width: 32px;
+              height: 32px;
+              border-radius: 50%;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-weight: 800;
+              font-size: 13px;
+              box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+              transform: ${isActive ? "scale(1.25)" : "scale(1)"};
+              transition: all 0.2s ease;
+            ">
+              ${stop.day}
+            </div>
+          `;
+
+          const customIcon = L.divIcon({
+            html: iconHtml,
+            className: "osm-custom-marker",
+            iconSize: [32, 32],
+            iconAnchor: [16, 16],
+          });
+
+          const marker = L.marker([stop.lat, stop.lng], { icon: customIcon }).addTo(map);
+
+          // Popup content
+          const placesList = stop.places?.length
+            ? `<div style="font-size: 11px; margin-top: 4px; color: #555;">
+                <strong>Top Highlights:</strong><br/>
+                ${stop.places.slice(0, 3).map((p) => `• ${p}`).join("<br/>")}
+               </div>`
+            : "";
+
+          marker.bindPopup(`
+            <div style="font-family: sans-serif; padding: 4px;">
+              <span style="font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #d97706; font-weight: 700;">Day ${stop.day}</span>
+              <h4 style="margin: 2px 0 4px 0; font-size: 16px; font-weight: 700; color: #111;">${stop.name}</h4>
+              ${placesList}
+            </div>
+          `);
+
+          if (onSelectCity) {
+            marker.on("click", () => onSelectCity(stop.name));
+          }
         });
-        if (coordinates.length > 1) leaflet.polyline(coordinates, { color: "#0c0f12", weight: 4 }).addTo(map);
-        map.fitBounds(leaflet.latLngBounds(coordinates), { padding: [35, 35], maxZoom: 11 });
+
+        // Fit map bounds with padding
+        const bounds = L.latLngBounds(latLngs);
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 10 });
       }
     }
-    void mountMap();
-    return () => { cancelled = true; map?.remove(); };
-  }, [stops, showRoute]);
 
-  return <div>
-    <div className={`relative w-full overflow-hidden rounded-2xl border border-[#123a4a]/15 bg-[#d8e3e2] ${heightClass}`}>
-      <div ref={mapElement} role="img" aria-label={`Sri Lanka route map: ${stops.map((stop) => stop.name).join(" to ")}`} className="h-full w-full" />
+    initMap();
+
+    return () => {
+      isCancelled = true;
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+    };
+  }, [destinations, destinationsCsv, stops, activeDay, onSelectCity]);
+
+  return (
+    <div>
+    <div
+      className={`relative w-full rounded-2xl overflow-hidden border border-border/40 shadow-sm bg-muted ${heightClass || ""} ${className}`}
+      style={{ height: heightClass ? undefined : height }}
+    >
+      <div ref={mapContainerRef} className="h-full w-full z-0" />
+      <div className="absolute top-3 left-3 z-[400] bg-white/90 dark:bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-border/50 text-xs font-semibold shadow-sm flex items-center gap-2">
+        <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        <span>OpenStreetMap • Ceylon Route</span>
+      </div>
     </div>
-    {showRoute && <div className="mt-3 grid gap-3 text-xs text-[#123a4a] sm:grid-cols-2">
-      <div className="rounded-xl bg-white p-3"><p className="font-extrabold">Route stops</p><p className="mt-1">{stops.map((stop, index) => `${index + 1}. ${stop.name}`).join(" → ") || "No destinations selected"}</p></div>
-      <div className="rounded-xl bg-white p-3"><p className="font-extrabold">Selected hotels</p><p className="mt-1">{selectedHotels.length ? selectedHotels.map((hotel) => `${hotel.name} (${hotel.destination})`).join(", ") : "No hotel selected yet"}</p></div>
-      {vehicle && <div className="rounded-xl bg-white p-3 sm:col-span-2"><p className="font-extrabold">Vehicle and driver</p><p className="mt-1">{vehicle.type} · Capacity {vehicle.capacity} · Driver {vehicle.driverName} · {vehicle.status}</p></div>}
-    </div>}
-  </div>;
+    {showRoute && (
+      <div className="mt-3 grid gap-3 text-xs text-[#123a4a] sm:grid-cols-2">
+        <div className="rounded-xl bg-white p-3">
+          <p className="font-extrabold">Route stops</p>
+          <p className="mt-1">{(destinations.length ? destinations : destinationsCsv.split(",").map((city) => city.trim()).filter(Boolean)).join(" → ") || "No destinations selected"}</p>
+        </div>
+        <div className="rounded-xl bg-white p-3">
+          <p className="font-extrabold">Selected hotels</p>
+          <p className="mt-1">{selectedHotels.length ? selectedHotels.map((hotel) => `${hotel.name} (${hotel.destination})`).join(", ") : "No hotel selected yet"}</p>
+        </div>
+        {vehicle && <div className="rounded-xl bg-white p-3 sm:col-span-2">
+          <p className="font-extrabold">Vehicle and driver</p>
+          <p className="mt-1">{vehicle.type} · Capacity {vehicle.capacity} · Driver {vehicle.driverName} · {vehicle.status}</p>
+        </div>}
+      </div>
+    )}
+    </div>
+  );
 }

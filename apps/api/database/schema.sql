@@ -935,5 +935,3 @@ ALTER TABLE ONLY public."Vouchers"
 --
 -- PostgreSQL database dump complete
 --
-
-
