@@ -17,6 +17,8 @@ import { format } from "date-fns";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ModelAHotelModal } from "@/components/ModelAHotelModal";
+import { buildGeneratedPlan, orderedStops, stopIndexForDay, type PlannedHotel } from "@/lib/generatedItinerary";
 import { getDraft, saveDraft, SAVED_DRAFT_EMAIL_KEY } from "@/lib/savedDraftsApi";
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { readArrivalDayChoice, saveArrivalDayChoice } from "@/lib/arrivalDay";
@@ -27,6 +29,7 @@ import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { readDepartureDayChoice, saveDepartureDayChoice, sightseeingWindowHours } from "@/lib/departureDay";
 import { updateSavedTripDeparture } from "@/lib/planningApi";
 import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
+import { useLocalToday } from "@/lib/useLocalToday";
 import { downloadItineraryPdf } from "@/lib/itineraryPdf";
 import {
   CITIES_DATABASE,
@@ -83,7 +86,8 @@ const INITIAL_PREFERENCES: PlanningInputs = {
 
 function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const todayLocalDate = useLocalToday();
   const searchParams = useSearchParams();
   const isModelA = model === 'A';
 
@@ -113,8 +117,12 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   // Generated Itinerary State
   const [dailyPlan, setDailyPlan] = useState<ItineraryDayPlan[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [pdfPaymentModalOpen, setPdfPaymentModalOpen] = useState(false);
-  const [pdfDownloaded, setPdfDownloaded] = useState(false);
+  const [bookedHotels, setBookedHotels] = useState<PlannedHotel[]>([]);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [planSaveError, setPlanSaveError] = useState<string | null>(null);
+  const [saveRetry, setSaveRetry] = useState(0);
+  const lastSavedSignature = useRef("");
 
   // Phase 2: Add-Ons Workspace State
   const [selectedDayNumber, setSelectedDayNumber] = useState<number>(1);
@@ -134,6 +142,37 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     durationDays: stayDays,
     duration: stayDays ? `${stayDays} Days` : '',
   };
+  const cartHotels: PlannedHotel[] = cartItems.filter((item) => item.category === "Hotel").map((item) => ({
+    id: item.id, listingId: item.listingId, title: item.title, city: item.city,
+    tier: "Normal", stopIndex: stopIndexForDay(dailyPlan, Math.max(0, item.dayNumber - 1)), basePriceUsd: null,
+  }));
+  const hotelsForPlan = isModelA ? bookedHotels : cartHotels;
+  const generatedPlan = dailyPlan.length ? buildGeneratedPlan(model, planningPreferences, departureDate, dailyPlan, hotelsForPlan) : null;
+
+  useEffect(() => {
+    if (!dailyPlan.length || !preferences.startDate || !departureDate) return;
+    const payload = buildGeneratedPlan(model, { ...preferences,
+      durationDays: tripDays(preferences.startDate, departureDate) ?? 0,
+      duration: "" }, departureDate, dailyPlan, isModelA ? bookedHotels : cartItems
+      .filter((item) => item.category === "Hotel").map((item) => ({ id: item.id, listingId: item.listingId,
+        title: item.title, city: item.city, tier: "Normal",
+        stopIndex: stopIndexForDay(dailyPlan, Math.max(0, item.dayNumber - 1)), basePriceUsd: null })));
+    const signature = JSON.stringify(payload) + (token ?? "");
+    if (signature === lastSavedSignature.current) return;
+    lastSavedSignature.current = signature;
+    void fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158"}/api/planning/save-generated`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(payload),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || "Could not save the generated plan.");
+        if (lastSavedSignature.current === signature) setPlanSaveError(null);
+      }).catch((cause: unknown) => {
+        if (lastSavedSignature.current === signature) {
+          lastSavedSignature.current = "";
+          setPlanSaveError(cause instanceof Error ? cause.message : "Could not save the generated plan.");
+        }
+      });
+  }, [dailyPlan, bookedHotels, cartItems, departureDate, preferences, model, isModelA, token, saveRetry]);
 
   // Restore saved choices and account details without setting travel dates.
   useEffect(() => {
@@ -181,7 +220,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     if (key === 'startDate' && departureDate && departureDate < String(value)) setDepartureDate('');
     setPreferences(prev => ({ ...prev, [key]: value,
       ...(['selectedDestinations', 'interests', 'planningType'].includes(key) ? { departureActivities: [] } : {}) }));
-    if (['startDate', 'selectedDestinations', 'interests', 'planningType'].includes(key)) setDailyPlan([]);
+    if (['startDate', 'selectedDestinations', 'interests', 'planningType'].includes(key)) { setDailyPlan([]); setBookedHotels([]); }
     setValidationError(null);
   };
 
@@ -274,6 +313,16 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
       };
     });
     setDailyPlan(normalized);
+    const oldStops = orderedStops(dailyPlan);
+    const nextStops = orderedStops(normalized);
+    setBookedHotels((current) => current.flatMap((hotel) => {
+      const previousCity = oldStops[hotel.stopIndex]?.city;
+      if (!previousCity) return [];
+      const occurrence = oldStops.slice(0, hotel.stopIndex + 1).filter((stop) => stop.city === previousCity).length;
+      const nextIndex = nextStops.findIndex((stop, stopNumber) => stop.city === previousCity &&
+        nextStops.slice(0, stopNumber + 1).filter((entry) => entry.city === previousCity).length === occurrence);
+      return nextIndex < 0 ? [] : [{ ...hotel, stopIndex: nextIndex }];
+    }));
   };
 
   // Add-on Cart actions
@@ -478,7 +527,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                       <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                       <input
                         type="date"
-                        min={todayLocalYYYYMMDD()}
+                        min={todayLocalDate}
                         required
                         className="w-full pl-10 pr-4 py-3 rounded-xl bg-background border border-border text-sm font-medium text-foreground outline-none focus:border-amber-500"
                         value={preferences.startDate}
@@ -492,11 +541,12 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
 
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Departure date</label>
-                    <input type="date" required min={preferences.startDate || todayLocalYYYYMMDD()} value={departureDate}
+                    <input type="date" required min={preferences.startDate || todayLocalDate} value={departureDate}
                       onChange={(event) => {
                         setDepartureDate(event.target.value);
                         setPreferences((current) => ({ ...current, departureActivities: [] }));
                         setDailyPlan([]);
+                        setBookedHotels([]);
                         setValidationError(null);
                       }} className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm" />
                     {stayDays > 0 && <p className="mt-1 text-[10px] text-muted-foreground">{stayDays} days · {stayDays - 1} nights, calculated from your dates</p>}
@@ -988,6 +1038,9 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                           <p className="text-xs text-muted-foreground leading-relaxed mb-3">
                             {day.description}
                           </p>
+                          {isModelA && (idx === 0 || dailyPlan[idx - 1].city !== day.city) &&
+                            bookedHotels.filter((hotel) => hotel.stopIndex === stopIndexForDay(dailyPlan, idx)).map((hotel) =>
+                              <p key={hotel.id} className="mb-2 rounded-xl bg-[#b6fce1]/50 px-3 py-2 text-xs font-semibold text-[#0d2b2a]">Hotel added: {hotel.title} ({hotel.tier})</p>)}
 
                           {/* Linked Places inside this City */}
                           {day.places && day.places.length > 0 && (
@@ -1044,6 +1097,17 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
               </div>
 
               {/* Final action */}
+              {isModelA && <section className="mx-auto mt-8 max-w-5xl rounded-3xl border border-[#0d2b2a]/15 bg-white p-5 sm:p-6">
+                <h3 className="font-serif text-xl font-bold text-[#0d2b2a]">Booked Hotels</h3>
+                {bookedHotels.length === 0 ? <p className="mt-2 text-sm text-[#46636c]">No hotels added yet. Choose Book Hotels to add a stay to your route.</p> :
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">{bookedHotels.map((hotel) =>
+                    <div key={hotel.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#0d2b2a]/15 p-4">
+                      <div><p className="text-sm font-bold text-[#0d2b2a]">{hotel.title}</p>
+                        <p className="text-xs text-[#46636c]">Stop {hotel.stopIndex + 1}: {hotel.city} · {hotel.tier} · From ${hotel.basePriceUsd ?? "—"} / night</p></div>
+                      <button type="button" onClick={() => setBookedHotels((current) => current.filter((item) => item.id !== hotel.id))}
+                        className="rounded-full border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Cancel</button>
+                    </div>)}</div>}
+              </section>}
               <div className="mt-12 bg-white p-5 sm:p-6 rounded-3xl border-2 border-[#123a4a]/20 shadow-xl flex flex-col md:flex-row items-center justify-between gap-5 max-w-5xl mx-auto">
                 <div className="text-center md:text-left">
                   <span className="text-xs font-extrabold uppercase tracking-widest text-amber-700 block">
@@ -1061,12 +1125,22 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   {/* Download PDF button */}
                   <button
                     type="button"
-                    onClick={() => isModelA ? downloadItineraryPdf(dailyPlan) : setPdfPaymentModalOpen(true)}
+                    disabled={pdfLoading || !generatedPlan}
+                    onClick={() => {
+                      if (!generatedPlan) return;
+                      setPdfLoading(true); setPdfError(null);
+                      void downloadItineraryPdf(generatedPlan).catch((cause: unknown) =>
+                        setPdfError(cause instanceof Error ? cause.message : "Could not download the itinerary PDF."))
+                        .finally(() => setPdfLoading(false));
+                    }}
                     className="px-5 py-3 rounded-full border border-border text-xs font-bold hover:bg-muted transition-colors flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4 text-foreground" />
-                    <span>Download PDF</span>
+                    <span>{pdfLoading ? "Preparing PDF..." : "Download Plan"}</span>
                   </button>
+
+                  {isModelA && <ModelAHotelModal stops={orderedStops(dailyPlan)} bookedHotels={bookedHotels}
+                    onAdd={(hotel) => setBookedHotels((current) => [...current, hotel])} />}
 
                   {/* Edit Plan button */}
                   <button
@@ -1090,6 +1164,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                     initialTravelExperience={preferences.tier}
                     arrivalDay={preferences}
                     departureDay={preferences}
+                    generatedPlan={generatedPlan ?? undefined}
                     notes={`Travelers: ${preferences.adults} adults, ${preferences.children} children. Child ages: ${preferences.childrenAges.filter((age): age is number => age !== null).join(', ') || 'none'}. ${preferences.specialRequirements}`}
                     planDetails={{
                       interests: preferences.interests,
@@ -1112,6 +1187,10 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   </button>}
                 </div>
               </div>
+              {(pdfError || planSaveError) && <div role="alert" className="mx-auto mt-3 max-w-5xl rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                {pdfError && <p>{pdfError}</p>}
+                {planSaveError && <p>{planSaveError} <button type="button" onClick={() => setSaveRetry((count) => count + 1)} className="font-bold underline">Retry save</button></p>}
+              </div>}
 
             </div>
           )}
@@ -1646,54 +1725,6 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
           onClose={() => setSelectedBusinessForBooking(null)}
           onAddToCart={handleAddCartItem}
         />
-      )}
-
-      {/* ========================================================================= */}
-      {/* ===================== PDF DOWNLOAD / PAYMENT MODAL ===================== */}
-      {/* ========================================================================= */}
-      {!isModelA && pdfPaymentModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
-          <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl relative">
-            <button
-              onClick={() => setPdfPaymentModalOpen(false)}
-              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="text-center mb-6">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto mb-3">
-                <Download className="w-6 h-6" />
-              </div>
-              <h3 className="font-serif text-2xl font-bold text-foreground">
-                Download Full PDF Itinerary
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Unlock high-resolution maps, driving times, and vouchers for your entire {dailyPlan.length}-day journey.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-muted/60 border border-border flex justify-between items-center mb-6 text-xs">
-              <span className="font-bold text-foreground">Itinerary Packet Fee</span>
-              <span className="font-serif text-xl font-bold text-amber-600">$25.00</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPdfPaymentModalOpen(false);
-                setPdfDownloaded(true);
-                alert("Itinerary PDF successfully unlocked and downloaded!");
-              }}
-              className="w-full py-3.5 rounded-full bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-bold text-xs uppercase tracking-wider transition-colors shadow-md"
-            >
-              Pay $25 & Download Full PDF
-            </button>
-            <p className="text-[10px] text-center text-muted-foreground mt-2">
-              Credited back 100% when you book through LankaTripStudio.
-            </p>
-          </div>
-        </div>
       )}
 
     </div>

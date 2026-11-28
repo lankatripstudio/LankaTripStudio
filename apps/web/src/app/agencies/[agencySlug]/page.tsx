@@ -20,6 +20,7 @@ import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, 
 import { useAuth } from "@/context/AuthContext";
 import type { ItineraryDayPlan } from "@/types/travel";
 import { dateAfter, todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
+import { useLocalToday } from "@/lib/useLocalToday";
 import { DestinationFeasibility } from "@/components/DestinationFeasibility";
 import { sightseeingWindowHours } from "@/lib/departureDay";
 
@@ -44,12 +45,9 @@ function AgencyProfileContent({
   // Custom Interest-based state for this Agency
   const [customDuration, setCustomDuration] = useState("7-10 Days");
   const [customDays, setCustomDays] = useState(8);
-  const [customStartDate, setCustomStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 21);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  });
-  const [customDepartureDate, setCustomDepartureDate] = useState(() => dateAfter(customStartDate, customDays - 1));
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customDepartureDate, setCustomDepartureDate] = useState("");
+  const todayLocalDate = useLocalToday();
   const [customAdults, setCustomAdults] = useState(2);
   const [customChildren, setCustomChildren] = useState(0);
   const [customInterests, setCustomInterests] = useState<string[]>([agency.specialties[0] || "Cultural & Heritage"]);
@@ -58,7 +56,14 @@ function AgencyProfileContent({
   const [customDepartureDay, setCustomDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => { if (active) { setCustomArrivalDay(readArrivalDayChoice()); setCustomDepartureDay(readDepartureDayChoice()); } });
+    void Promise.resolve().then(() => { if (active) {
+      setCustomArrivalDay(readArrivalDayChoice()); setCustomDepartureDay(readDepartureDayChoice());
+      const date = new Date();
+      date.setDate(date.getDate() + 21);
+      const arrival = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      setCustomStartDate((current) => current || arrival);
+      setCustomDepartureDate((current) => current || dateAfter(arrival, 7));
+    } });
     return () => { active = false; };
   }, []);
   // Traveller info – pre-filled from AuthProvider when logged in, editable via BookingInquiryForm
@@ -88,8 +93,12 @@ function AgencyProfileContent({
       // Pre-filled from AuthContext; BookingInquiryForm allows editing
       user: { name: user?.fullName ?? '', email: user?.email ?? '', phone: '' }
     };
-  const customFinalCity = generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).at(-1)?.city ?? "Colombo";
-  const customRouteCities = [...new Set(generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).map((day) => day.city))];
+  const previewDays = customStartDate && customDepartureDate ? (() => {
+    try { return generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }); }
+    catch { return [] as ItineraryDayPlan[]; }
+  })() : [];
+  const customFinalCity = previewDays.at(-1)?.city ?? "Colombo";
+  const customRouteCities = [...new Set(previewDays.map((day) => day.city))];
 
   const handleGenerateCustomItinerary = () => {
     if (!customStartDate || customStartDate < todayLocalYYYYMMDD()) { setCustomError("Choose an arrival date today or later."); return; }
@@ -412,7 +421,7 @@ function AgencyProfileContent({
                   </label>
                   <input
                     type="date"
-                    min={todayLocalYYYYMMDD()}
+                    min={todayLocalDate}
                     className="w-full p-3 rounded-xl bg-background border border-border text-xs font-bold"
                     value={customStartDate}
                     onChange={(e) => { setCustomStartDate(e.target.value); setCustomDepartureDate(dateAfter(e.target.value, customDays - 1)); setGeneratedPlan(null); }}
@@ -420,7 +429,7 @@ function AgencyProfileContent({
                 </div>
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">Departure Date</label>
-                  <input type="date" required min={customStartDate || todayLocalYYYYMMDD()} value={customDepartureDate}
+                  <input type="date" required min={customStartDate || todayLocalDate} value={customDepartureDate}
                     onChange={(event) => {
                       setCustomDepartureDate(event.target.value);
                       setGeneratedPlan(null);

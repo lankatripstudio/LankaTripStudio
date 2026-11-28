@@ -10,6 +10,8 @@ import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { sightseeingWindowHours } from "@/lib/departureDay";
 import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
+import { useLocalToday } from "@/lib/useLocalToday";
+import type { GeneratedPlanPayload } from "@/lib/generatedItinerary";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 const TIERS = [
@@ -35,6 +37,7 @@ interface Props {
   tripId?: string;
   notes?: string;
   planDetails?: InquiryPlanDetails;
+  generatedPlan?: GeneratedPlanPayload;
   arrivalDay?: ArrivalDayChoice;
   departureDay?: DepartureDayChoice;
   initialArrivalDate?: string;
@@ -50,8 +53,9 @@ interface Props {
 const inputClass = "mt-1.5 w-full rounded-xl border border-[#0d2b2a]/20 bg-white px-3.5 py-2.5 text-sm text-[#0d2b2a] outline-none focus:border-[#0d2b2a] focus:ring-2 focus:ring-[#b6fce1]";
 
 export function BookingInquiryForm({ label, className, inline = false, agencyId, agencyName, tripId, notes,
-  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone, initialTravelExperience, finalCity, showContactPreference = false }: Props) {
+  planDetails, generatedPlan, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone, initialTravelExperience, finalCity, showContactPreference = false }: Props) {
   const { user } = useAuth();
+  const todayLocalDate = useLocalToday();
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
@@ -79,7 +83,7 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const phoneValue = phone ?? initialPhone ?? "";
   const arrivalValue = arrivalDate ?? initialArrivalDate ?? "";
   const departureValue = departureDate ?? initialDepartureDate ?? "";
-  const notesValue = additionalNotes ?? notes ?? "";
+  const notesValue = additionalNotes ?? (showContactPreference ? "" : notes ?? "");
   const description = agencyName ? `Send your preferences to ${agencyName}.` :
     "Tell us what you need and our agency desk will match your request.";
 
@@ -131,7 +135,8 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
           travelExperience, preferredContactChannel,
           socialMediaPlatform: preferredContactChannel === "social_media" ? socialMediaPlatform : null,
           socialMediaHandle: preferredContactChannel === "social_media" ? socialMediaHandle.trim() : null,
-          notes: notesValue || undefined, planDetails, finalCity, ...selectedArrivalDay, ...selectedDepartureDay }),
+          notes: [showContactPreference ? notes : null, notesValue].filter(Boolean).join("\n\n") || undefined,
+          planDetails, generatedPlan, finalCity, ...selectedArrivalDay, ...selectedDepartureDay }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "We could not send your inquiry. Please try again.");
@@ -170,10 +175,10 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
             <input className={inputClass} type="date" value={arrivalValue} onChange={(event) => {
               setArrivalDate(event.target.value);
               if (departureValue && departureValue < event.target.value) setDepartureDate("");
-            }} min={todayLocalYYYYMMDD()} required />
+            }} min={todayLocalDate} required />
           </label>
           <label className="text-xs font-bold text-[#0d2b2a]">Departure date
-            <input className={inputClass} type="date" min={arrivalValue || todayLocalYYYYMMDD()} value={departureValue} onChange={(event) => setDepartureDate(event.target.value)} required />
+            <input className={inputClass} type="date" min={arrivalValue || todayLocalDate} value={departureValue} onChange={(event) => setDepartureDate(event.target.value)} required />
           </label>
         </div>
       </div>
@@ -231,6 +236,10 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
           </label>
         </div>}
       </fieldset>}
+      {showContactPreference && <label className="block text-xs font-bold text-[#0d2b2a]">Notes <span className="font-normal">(optional)</span>
+        <textarea className={inputClass} rows={3} maxLength={2500} value={notesValue} onChange={(event) => setAdditionalNotes(event.target.value)}
+          placeholder="Add any special requests, dietary needs, accessibility notes, or preferences..." />
+      </label>}
       {!showContactPreference && planDetails && <p className="rounded-xl bg-[#b6fce1]/50 px-3 py-2 text-xs text-[#0d2b2a]">
         Your {planDetails.days.length}-day itinerary, interests, and route will be included with this inquiry.
       </p>}

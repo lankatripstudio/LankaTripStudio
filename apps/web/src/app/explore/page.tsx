@@ -23,6 +23,7 @@ import { assessNamedRoute } from "@/lib/routePlanning";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
 import { buildModelCItinerary, MODEL_C_SETUP_KEY, type ModelCSetup } from "@/lib/modelCPlanning";
 import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
+import { useLocalToday } from "@/lib/useLocalToday";
 import { sightseeingWindowHours } from "@/lib/departureDay";
 
 const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: CategoryType }[] = [
@@ -37,6 +38,7 @@ const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: Category
 ];
 export default function ExploreMarketplacePage() {
   const { user } = useAuth();
+  const todayLocalDate = useLocalToday();
   const [arrivalDay, setArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
   const [departureDay, setDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
   const [setup, setSetup] = useState<ModelCSetup>({ fullName: "", email: "", phone: "", arrivalDate: "", departureDate: "", cities: ["Colombo"], bookings: [] });
@@ -168,10 +170,10 @@ export default function ExploreMarketplacePage() {
             <label className="text-sm font-bold">Phone<input type="tel" autoComplete="tel" required value={setup.phone}
               onChange={(event) => updateModelCSetup({ ...setup, phone: event.target.value })}
               className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
-            <label className="text-sm font-bold">Arrival date<input type="date" required min={todayLocalYYYYMMDD()} value={setup.arrivalDate}
+            <label className="text-sm font-bold">Arrival date<input type="date" required min={todayLocalDate} value={setup.arrivalDate}
               onChange={(event) => updateModelCSetup({ ...setup, arrivalDate: event.target.value, departureDate: setup.departureDate < event.target.value ? "" : setup.departureDate, bookings: [] })}
               className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
-            <label className="text-sm font-bold">Departure date<input type="date" required min={setup.arrivalDate || todayLocalYYYYMMDD()} value={setup.departureDate}
+            <label className="text-sm font-bold">Departure date<input type="date" required min={setup.arrivalDate || todayLocalDate} value={setup.departureDate}
               onChange={(event) => updateModelCSetup({ ...setup, departureDate: event.target.value, bookings: [] })}
               className="mt-1 block w-full rounded-xl border border-[#0d2b2a]/20 p-3" /></label>
             <p className="self-end rounded-xl bg-[#b6fce1]/50 p-3 text-sm font-bold">{totalDays >= 1 ? `${totalDays} days · ${totalDays - 1} nights` : "Choose both travel dates"}</p>
@@ -189,7 +191,7 @@ export default function ExploreMarketplacePage() {
             }} className={`rounded-full border px-3 py-2 text-xs font-bold ${setup.cities.includes(city.name) ? "border-[#0d2b2a] bg-[#b6fce1]" : "border-[#0d2b2a]/20"}`}>
             {city.name}{city.name === "Colombo" ? " (arrival)" : ""}</button>)}</div>
           {routeError && <p role="alert" className="mt-2 text-xs font-bold text-red-700">{routeError}</p>}
-          {setup.arrivalDate && setup.arrivalDate < todayLocalYYYYMMDD() && <p role="alert" className="mt-2 text-xs font-bold text-red-700">Arrival must be today or later.</p>}
+          {todayLocalDate && setup.arrivalDate && setup.arrivalDate < todayLocalDate && <p role="alert" className="mt-2 text-xs font-bold text-red-700">Arrival must be today or later.</p>}
           {setup.arrivalDate && setup.departureDate && !totalDays && <p role="alert" className="mt-2 text-xs font-bold text-red-700">Departure must be on or after arrival.</p>}
           {totalDays >= 3 && <div className="mt-4"><DestinationFeasibility cities={setup.cities} totalDays={totalDays} /></div>}
         </section>

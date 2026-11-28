@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 2i0fNzrmPp3W6leJLepFPvntYsigCNpUsgktRdCdA7hDMPZD0iRM6h2dYdwtMtI
+\restrict Ijy98ZrGfBPaFvUbh1qbFDQymOS71NgPlcqBbduW24cOmGu2wfef3tk6KuScaIR
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -37,6 +37,7 @@ ALTER TABLE IF EXISTS ONLY public."AspNetUserClaims" DROP CONSTRAINT IF EXISTS "
 ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "FK_AspNetRoleClaims_AspNetRoles_RoleId";
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "FK_AgencyPackages_Suppliers_SupplierId";
 DROP INDEX IF EXISTS public."trip_drafts_email_updatedAt_idx";
+DROP INDEX IF EXISTS public."generated_itineraries_userId_createdAt_idx";
 DROP INDEX IF EXISTS public."consultation_bookings_consultationDate_status_idx";
 DROP INDEX IF EXISTS public.consultation_bookings_active_slot_unique;
 DROP INDEX IF EXISTS public."booking_inquiries_tripId_idx";
@@ -66,6 +67,7 @@ DROP INDEX IF EXISTS public."IX_AspNetRoleClaims_RoleId";
 DROP INDEX IF EXISTS public."IX_AgencyPackages_SupplierId";
 DROP INDEX IF EXISTS public."EmailIndex";
 ALTER TABLE IF EXISTS ONLY public.trip_drafts DROP CONSTRAINT IF EXISTS trip_drafts_pkey;
+ALTER TABLE IF EXISTS ONLY public.generated_itineraries DROP CONSTRAINT IF EXISTS generated_itineraries_pkey;
 ALTER TABLE IF EXISTS ONLY public.consultation_bookings DROP CONSTRAINT IF EXISTS consultation_bookings_pkey;
 ALTER TABLE IF EXISTS ONLY public.booking_inquiries DROP CONSTRAINT IF EXISTS booking_inquiries_pkey;
 ALTER TABLE IF EXISTS ONLY public."__EFMigrationsHistory" DROP CONSTRAINT IF EXISTS "PK___EFMigrationsHistory";
@@ -91,6 +93,7 @@ ALTER TABLE IF EXISTS ONLY public."AspNetRoles" DROP CONSTRAINT IF EXISTS "PK_As
 ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "PK_AspNetRoleClaims";
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "PK_AgencyPackages";
 DROP TABLE IF EXISTS public.trip_drafts;
+DROP TABLE IF EXISTS public.generated_itineraries;
 DROP TABLE IF EXISTS public.consultation_bookings;
 DROP TABLE IF EXISTS public.booking_inquiries;
 DROP TABLE IF EXISTS public."__EFMigrationsHistory";
@@ -584,7 +587,8 @@ CREATE TABLE public.booking_inquiries (
     "departureTime" text,
     "preferredContactChannel" text DEFAULT 'whatsapp'::text NOT NULL,
     "socialMediaHandle" text,
-    "socialMediaPlatform" text
+    "socialMediaPlatform" text,
+    "planData" jsonb
 );
 
 
@@ -603,6 +607,24 @@ CREATE TABLE public.consultation_bookings (
     "consultationDate" text NOT NULL,
     "slotStartUtc" timestamp(6) with time zone NOT NULL,
     status text DEFAULT 'CONFIRMED'::text NOT NULL,
+    "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: generated_itineraries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.generated_itineraries (
+    id uuid NOT NULL,
+    model text NOT NULL,
+    "userId" uuid,
+    "arrivalDate" text NOT NULL,
+    "departureDate" text NOT NULL,
+    "guestsSummary" jsonb NOT NULL,
+    tier text,
+    destinations jsonb NOT NULL,
+    "itineraryData" jsonb NOT NULL,
     "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
@@ -817,6 +839,14 @@ ALTER TABLE ONLY public.consultation_bookings
 
 
 --
+-- Name: generated_itineraries generated_itineraries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.generated_itineraries
+    ADD CONSTRAINT generated_itineraries_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: trip_drafts trip_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1021,6 +1051,13 @@ CREATE INDEX "consultation_bookings_consultationDate_status_idx" ON public.consu
 
 
 --
+-- Name: generated_itineraries_userId_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "generated_itineraries_userId_createdAt_idx" ON public.generated_itineraries USING btree ("userId", "createdAt");
+
+
+--
 -- Name: trip_drafts_email_updatedAt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1167,4 +1204,4 @@ ALTER TABLE ONLY public."Vouchers"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 2i0fNzrmPp3W6leJLepFPvntYsigCNpUsgktRdCdA7hDMPZD0iRM6h2dYdwtMtI
+\unrestrict Ijy98ZrGfBPaFvUbh1qbFDQymOS71NgPlcqBbduW24cOmGu2wfef3tk6KuScaIR
