@@ -105,7 +105,7 @@ test("Model B keeps the departure day free of sightseeing on a direct airport tr
     adults: 2, children: 0, childrenAges: [], tier: "Medium", interests: ["Cultural & Heritage"], selectedDestinations: ["Kandy"],
     flightArrivalTime: "10:00", arrivalDayPreference: "visit", arrivalColomboActivities: ["Gangaramaya Temple"],
     departureDayPreference: "airport_direct", departureTime: "", departureActivities: [],
-    pace: "Moderate", activityDensity: "balanced", physicalIntensity: "Moderate",
+    pace: "Moderate",
     mealPlan: "Half Board", specialRequirements: "", user: { name: "", email: "", phone: "" },
   };
   const days = generateExpertItinerary(preferences);

@@ -1117,7 +1117,7 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       description: dayDesc,
       imageUrl: city.imageUrl,
       transparencyReason,
-      personalizationNote: `Tailored for ${preferences.pace} pace (${preferences.activityDensity} density)`,
+      personalizationNote: `Tailored for ${preferences.pace} pace`,
       isTransferDay,
       driveTimeHours: isTransferDay ? 2.5 : 0,
       places: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'

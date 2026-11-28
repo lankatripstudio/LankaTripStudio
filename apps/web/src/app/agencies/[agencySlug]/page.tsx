@@ -19,7 +19,7 @@ import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
 import { useAuth } from "@/context/AuthContext";
 import type { ItineraryDayPlan } from "@/types/travel";
-import { dateAfter, tripDays } from "@/lib/tripDates";
+import { dateAfter, todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 import { DestinationFeasibility } from "@/components/DestinationFeasibility";
 import { sightseeingWindowHours } from "@/lib/departureDay";
 
@@ -47,7 +47,7 @@ function AgencyProfileContent({
   const [customStartDate, setCustomStartDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 21);
-    return d.toISOString().split("T")[0];
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   });
   const [customDepartureDate, setCustomDepartureDate] = useState(() => dateAfter(customStartDate, customDays - 1));
   const [customAdults, setCustomAdults] = useState(2);
@@ -83,8 +83,6 @@ function AgencyProfileContent({
       ...customArrivalDay,
       ...customDepartureDay,
       pace: 'Moderate',
-      activityDensity: 'balanced',
-      physicalIntensity: 'Moderate',
       mealPlan: 'Half Board',
       specialRequirements: customNotes,
       // Pre-filled from AuthContext; BookingInquiryForm allows editing
@@ -94,6 +92,8 @@ function AgencyProfileContent({
   const customRouteCities = [...new Set(generateExpertItinerary({ ...customPreferences, departureDayPreference: "decide_later" }).map((day) => day.city))];
 
   const handleGenerateCustomItinerary = () => {
+    if (!customStartDate || customStartDate < todayLocalYYYYMMDD()) { setCustomError("Choose an arrival date today or later."); return; }
+    if (!customDepartureDate || customDepartureDate < customStartDate) { setCustomError("Choose a departure date on or after arrival."); return; }
     if (tripDays(customStartDate, customDepartureDate) !== customDays || customDays < 3 || customDays > 31) {
       setCustomError("Choose valid arrival and departure dates for 3 to 31 days."); return;
     }
@@ -412,6 +412,7 @@ function AgencyProfileContent({
                   </label>
                   <input
                     type="date"
+                    min={todayLocalYYYYMMDD()}
                     className="w-full p-3 rounded-xl bg-background border border-border text-xs font-bold"
                     value={customStartDate}
                     onChange={(e) => { setCustomStartDate(e.target.value); setCustomDepartureDate(dateAfter(e.target.value, customDays - 1)); setGeneratedPlan(null); }}
@@ -419,7 +420,7 @@ function AgencyProfileContent({
                 </div>
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">Departure Date</label>
-                  <input type="date" required min={customStartDate} value={customDepartureDate}
+                  <input type="date" required min={customStartDate || todayLocalYYYYMMDD()} value={customDepartureDate}
                     onChange={(event) => {
                       setCustomDepartureDate(event.target.value);
                       setGeneratedPlan(null);

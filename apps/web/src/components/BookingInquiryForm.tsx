@@ -9,7 +9,7 @@ import { DEFAULT_DEPARTURE_DAY, readDepartureDayChoice, saveDepartureDayChoice, 
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { sightseeingWindowHours } from "@/lib/departureDay";
-import { tripDays } from "@/lib/tripDates";
+import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 const TIERS = [
@@ -44,12 +44,13 @@ interface Props {
   initialPhone?: string;
   initialTravelExperience?: TravelExperience;
   finalCity?: string;
+  showContactPreference?: boolean;
 }
 
 const inputClass = "mt-1.5 w-full rounded-xl border border-[#0d2b2a]/20 bg-white px-3.5 py-2.5 text-sm text-[#0d2b2a] outline-none focus:border-[#0d2b2a] focus:ring-2 focus:ring-[#b6fce1]";
 
 export function BookingInquiryForm({ label, className, inline = false, agencyId, agencyName, tripId, notes,
-  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone, initialTravelExperience, finalCity }: Props) {
+  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone, initialTravelExperience, finalCity, showContactPreference = false }: Props) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState<string | null>(null);
@@ -58,6 +59,9 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const [arrivalDate, setArrivalDate] = useState<string | null>(null);
   const [departureDate, setDepartureDate] = useState<string | null>(null);
   const [travelExperience, setTravelExperience] = useState<TravelExperience | "">(initialTravelExperience ?? "");
+  const [preferredContactChannel, setPreferredContactChannel] = useState<"whatsapp" | "email" | "social_media">("whatsapp");
+  const [socialMediaPlatform, setSocialMediaPlatform] = useState<"Instagram" | "LinkedIn" | "Facebook" | "">("");
+  const [socialMediaHandle, setSocialMediaHandle] = useState("");
   const [additionalNotes, setAdditionalNotes] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +92,18 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    if (showContactPreference && preferredContactChannel === "whatsapp" && (nameValue.trim().length < 2 || phoneValue.trim().length < 5)) {
+      setError("Enter your name and WhatsApp phone number."); return;
+    }
+    if (showContactPreference && preferredContactChannel === "email" && (nameValue.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue))) {
+      setError("Enter your name and a valid email address."); return;
+    }
     if (!travelExperience) { setError("Choose a travel experience."); return; }
+    if (!arrivalValue || arrivalValue < todayLocalYYYYMMDD()) { setError("Choose an arrival date today or later."); return; }
+    if (!departureValue || departureValue < arrivalValue) { setError("Choose a departure date on or after arrival."); return; }
+    if (showContactPreference && preferredContactChannel === "social_media" && (!socialMediaPlatform || !socialMediaHandle.trim())) {
+      setError("Choose a social media platform and enter your username or profile link."); return;
+    }
     const totalDays = tripDays(arrivalValue, departureValue);
     if (!totalDays || totalDays > 31) { setError("Choose valid arrival and departure dates for up to 31 days."); return; }
     if (planDetails && (planDetails.days.length !== totalDays || planDetails.days[0]?.date !== arrivalValue ||
@@ -108,9 +123,15 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
       const response = await fetch(`${API_BASE}/api/inquiries`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, tripId, fullName: nameValue, arrivalDate: arrivalValue,
-          departureDate: departureValue, phone: phoneValue, email: emailValue,
-          travelExperience, notes: notesValue || undefined, planDetails, finalCity, ...selectedArrivalDay, ...selectedDepartureDay }),
+        body: JSON.stringify({ agencyId, tripId,
+          fullName: showContactPreference && preferredContactChannel === "social_media" ? null : nameValue.trim(),
+          arrivalDate: arrivalValue, departureDate: departureValue,
+          phone: showContactPreference && preferredContactChannel !== "whatsapp" ? null : phoneValue.trim(),
+          email: showContactPreference && preferredContactChannel !== "email" ? null : emailValue.trim(),
+          travelExperience, preferredContactChannel,
+          socialMediaPlatform: preferredContactChannel === "social_media" ? socialMediaPlatform : null,
+          socialMediaHandle: preferredContactChannel === "social_media" ? socialMediaHandle.trim() : null,
+          notes: notesValue || undefined, planDetails, finalCity, ...selectedArrivalDay, ...selectedDepartureDay }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "We could not send your inquiry. Please try again.");
@@ -134,7 +155,7 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   );
   const form = (
     <form onSubmit={submit} className="space-y-5 px-5 py-6 sm:px-7">
-      <div className="grid gap-4 sm:grid-cols-2">
+      {!showContactPreference && <><div className="grid gap-4 sm:grid-cols-2">
         <label className="text-xs font-bold text-[#0d2b2a]">Full name
           <input className={inputClass} autoComplete="name" value={nameValue} onChange={(event) => setFullName(event.target.value)} required minLength={2} maxLength={120} />
         </label>
@@ -149,10 +170,10 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
             <input className={inputClass} type="date" value={arrivalValue} onChange={(event) => {
               setArrivalDate(event.target.value);
               if (departureValue && departureValue < event.target.value) setDepartureDate("");
-            }} required />
+            }} min={todayLocalYYYYMMDD()} required />
           </label>
           <label className="text-xs font-bold text-[#0d2b2a]">Departure date
-            <input className={inputClass} type="date" min={arrivalValue} value={departureValue} onChange={(event) => setDepartureDate(event.target.value)} required />
+            <input className={inputClass} type="date" min={arrivalValue || todayLocalYYYYMMDD()} value={departureValue} onChange={(event) => setDepartureDate(event.target.value)} required />
           </label>
         </div>
       </div>
@@ -173,13 +194,49 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
             </label>
           ))}
         </div>
-      </fieldset>
-      {planDetails && <p className="rounded-xl bg-[#b6fce1]/50 px-3 py-2 text-xs text-[#0d2b2a]">
+      </fieldset></>}
+      {showContactPreference && <fieldset>
+        <legend className="text-sm font-bold text-[#0d2b2a]">How do we reach you:</legend>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          {([ ["whatsapp", "WhatsApp (Recommended)"], ["email", "Email"], ["social_media", "Social Media (Instagram, LinkedIn, Facebook)"] ] as const).map(([value, label]) =>
+            <label key={value} className={`cursor-pointer rounded-xl border p-3 text-sm ${preferredContactChannel === value ? "border-[#0d2b2a] bg-[#b6fce1]" : "border-[#0d2b2a]/20 bg-white"}`}>
+              <input type="radio" name="preferredContactChannel" value={value} checked={preferredContactChannel === value} onChange={() => setPreferredContactChannel(value)} className="mr-2 accent-[#0d2b2a]" />{label}
+            </label>)}
+        </div>
+        {preferredContactChannel === "whatsapp" && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs font-bold text-[#0d2b2a]">Full name
+            <input className={inputClass} autoComplete="name" value={nameValue} onChange={(event) => setFullName(event.target.value)} required minLength={2} maxLength={120} />
+          </label>
+          <label className="text-xs font-bold text-[#0d2b2a]">WhatsApp phone number
+            <input className={inputClass} type="tel" autoComplete="tel" value={phoneValue} onChange={(event) => setPhone(event.target.value)} required minLength={5} maxLength={40} />
+          </label>
+        </div>}
+        {preferredContactChannel === "email" && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs font-bold text-[#0d2b2a]">Full name
+            <input className={inputClass} autoComplete="name" value={nameValue} onChange={(event) => setFullName(event.target.value)} required minLength={2} maxLength={120} />
+          </label>
+          <label className="text-xs font-bold text-[#0d2b2a]">Email address
+            <input className={inputClass} type="email" autoComplete="email" value={emailValue} onChange={(event) => setEmail(event.target.value)} required />
+          </label>
+        </div>}
+        {preferredContactChannel === "social_media" && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs font-bold text-[#0d2b2a]">Social Media Type
+            <select className={inputClass} value={socialMediaPlatform} onChange={(event) => setSocialMediaPlatform(event.target.value as typeof socialMediaPlatform)} required>
+              <option value="">Choose a platform</option>
+              <option value="Instagram">Instagram</option><option value="LinkedIn">LinkedIn</option><option value="Facebook">Facebook</option>
+            </select>
+          </label>
+          <label className="text-xs font-bold text-[#0d2b2a]">Username or Profile Link
+            <input className={inputClass} value={socialMediaHandle} onChange={(event) => setSocialMediaHandle(event.target.value)} placeholder="@username or https://..." maxLength={320} required />
+          </label>
+        </div>}
+      </fieldset>}
+      {!showContactPreference && planDetails && <p className="rounded-xl bg-[#b6fce1]/50 px-3 py-2 text-xs text-[#0d2b2a]">
         Your {planDetails.days.length}-day itinerary, interests, and route will be included with this inquiry.
       </p>}
-      <label className="block text-xs font-bold text-[#0d2b2a]">Trip notes <span className="font-normal">(optional)</span>
+      {!showContactPreference && <label className="block text-xs font-bold text-[#0d2b2a]">Trip notes <span className="font-normal">(optional)</span>
         <textarea className={inputClass} rows={2} maxLength={2500} value={notesValue} onChange={(event) => setAdditionalNotes(event.target.value)} placeholder="Places, interests, or package details" />
-      </label>
+      </label>}
       {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <button type="submit" disabled={sending} className="w-full rounded-full bg-[#0d2b2a] px-6 py-3 text-sm font-extrabold text-white hover:bg-[#16403e] disabled:opacity-50">
         {sending ? "Sending inquiry…" : "Send booking inquiry"}

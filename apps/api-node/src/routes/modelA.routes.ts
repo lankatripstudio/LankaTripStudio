@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { db } from "../db";
 import { auditData } from "../lib/audit";
 import { categories, csv, id, param, parseJsonArray, route } from "../lib/core";
@@ -102,11 +103,21 @@ modelARoutes.get("/:tripId/route", route(async (req, res) => {
 }));
 
 modelARoutes.post("/:tripId/submit-inquiry", route(async (req, res) => {
+  const contact = z.object({
+    preferredContactChannel: z.enum(["whatsapp", "email", "social_media"]).default("whatsapp"),
+    socialMediaPlatform: z.enum(["Instagram", "LinkedIn", "Facebook"]).nullish(),
+    socialMediaHandle: z.string().trim().min(1).max(320).nullish(),
+  }).safeParse(req.body ?? {});
+  if (!contact.success || (contact.data.preferredContactChannel === "social_media" && (!contact.data.socialMediaPlatform || !contact.data.socialMediaHandle))) {
+    res.status(400).json({ message: "Choose a valid contact preference and complete the social media details when selected." }); return;
+  }
   const tripId = param(req.params.tripId);
   const draft = await db.tripDrafts.findUnique({ where: { Id: tripId } });
   if (!draft) { res.sendStatus(404); return; }
   if (draft.SelectedPath !== 2 || !draft.AssignedStaffOrAgencyId) { res.status(400).json({ message: "Select an agency and optimize the route first." }); return; }
   if (draft.AgencyInquirySubmittedAtUtc) { res.status(409).json({ message: "This inquiry has already been submitted." }); return; }
+  if (!draft.StartDate) { res.status(400).json({ message: "Choose valid travel dates before submitting an inquiry." }); return; }
+  const departureDate = new Date(draft.StartDate.getTime() + draft.Nights * 86_400_000);
   const agency = await verifiedAgency(draft.AssignedStaffOrAgencyId);
   if (!agency?.ContactEmail) { res.status(400).json({ message: "The selected agency has no verified contact email." }); return; }
   const stops = await db.tripDestinations.findMany({ where: { TripDraftId: tripId }, include: { Cities: { include: { CityActivities: true } } }, orderBy: { SortOrder: "asc" } });
@@ -121,11 +132,19 @@ modelARoutes.post("/:tripId/submit-inquiry", route(async (req, res) => {
     .map((stop) => `${stop.Cities.Name} (${stop.StayNights} nights, priority ${stop.StayPriority})`)].join(" -> ");
   const hotels = await db.itineraryItems.findMany({ where: { TripDraftId: tripId, Category: 0 }, include: { Listings: true } });
   const help = Boolean(req.body?.hotelCheckAssistanceRequested);
-  const body = `Model A agency inquiry ${draft.ReferenceCode}\nTraveler: ${draft.LeadFullName}\nEmail: ${draft.LeadEmail}\nPhone: ${draft.LeadPhone}\nAgency: ${agency.BusinessName}\nArrival-day preference: ${arrivalDay.arrivalDayPreference}\nColombo activities: ${arrivalDay.arrivalColomboActivities.join(", ") || "None"}\nDeparture-day preference: ${departureDay.departureDayPreference}\nDeparture flight: ${departureDay.departureTime || "Not provided"}\nDeparture activities: ${departureDay.departureActivities.join(", ") || "None"}\nHotel check assistance requested: ${help ? "Yes" : "No"}\nRoute: ${summary}\nSelected hotels: ${hotels.length ? hotels.map((hotel) => hotel.Listings?.Title ?? hotel.CustomTitle).join(", ") : "None selected"}\n${routeData.days.map((day) => day.summary).join("\n")}`;
+  const body = `Model A agency inquiry ${draft.ReferenceCode}\nTraveler: ${draft.LeadFullName}\nEmail: ${draft.LeadEmail}\nPhone: ${draft.LeadPhone}\nPreferred contact: ${contact.data.preferredContactChannel}\n${contact.data.preferredContactChannel === "social_media" ? `Social media platform: ${contact.data.socialMediaPlatform}\nUsername or profile link: ${contact.data.socialMediaHandle}\n` : ""}Agency: ${agency.BusinessName}\nArrival-day preference: ${arrivalDay.arrivalDayPreference}\nColombo activities: ${arrivalDay.arrivalColomboActivities.join(", ") || "None"}\nDeparture-day preference: ${departureDay.departureDayPreference}\nDeparture flight: ${departureDay.departureTime || "Not provided"}\nDeparture activities: ${departureDay.departureActivities.join(", ") || "None"}\nHotel check assistance requested: ${help ? "Yes" : "No"}\nRoute: ${summary}\nSelected hotels: ${hotels.length ? hotels.map((hotel) => hotel.Listings?.Title ?? hotel.CustomTitle).join(", ") : "None selected"}\n${routeData.days.map((day) => day.summary).join("\n")}`;
   const sent = await sendInquiry(agency.ContactEmail, `Lanka Trip Studio agency inquiry ${draft.ReferenceCode}`, body);
   if (!sent.agencySent || !sent.operationsSent) { res.status(503).json({ message: "Inquiry email delivery failed. Please retry.", agencyEmailSent: sent.agencySent, operationsEmailSent: sent.operationsSent }); return; }
   const submitted = new Date();
   await db.$transaction(async (tx) => {
+  await tx.bookingInquiry.create({ data: {
+    agencyId: agency.Id, tripId, fullName: draft.LeadFullName, email: draft.LeadEmail, phone: draft.LeadPhone,
+    arrivalDate: draft.StartDate!, departureDate, travelExperience: "Medium",
+    preferredContactChannel: contact.data.preferredContactChannel,
+    socialMediaPlatform: contact.data.preferredContactChannel === "social_media" ? contact.data.socialMediaPlatform : null,
+    socialMediaHandle: contact.data.preferredContactChannel === "social_media" ? contact.data.socialMediaHandle : null,
+    notes: body,
+  } });
   const updated = await tx.tripDrafts.update({ where: { Id: tripId }, data: {
     AgencyHotelCheckAssistanceRequested: help, AgencyInquirySubmittedAtUtc: submitted, Status: 1, UpdatedAtUtc: submitted,
   } });

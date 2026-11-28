@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict PK0Mzaf9y8jo6SrPr0XDs1vVCsUB2fbAbFmdt4dFDedNugePkj0Atp4ScqYReei
+\restrict 2i0fNzrmPp3W6leJLepFPvntYsigCNpUsgktRdCdA7hDMPZD0iRM6h2dYdwtMtI
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -36,6 +36,7 @@ ALTER TABLE IF EXISTS ONLY public."AspNetUserLogins" DROP CONSTRAINT IF EXISTS "
 ALTER TABLE IF EXISTS ONLY public."AspNetUserClaims" DROP CONSTRAINT IF EXISTS "FK_AspNetUserClaims_AspNetUsers_UserId";
 ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "FK_AspNetRoleClaims_AspNetRoles_RoleId";
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "FK_AgencyPackages_Suppliers_SupplierId";
+DROP INDEX IF EXISTS public."trip_drafts_email_updatedAt_idx";
 DROP INDEX IF EXISTS public."consultation_bookings_consultationDate_status_idx";
 DROP INDEX IF EXISTS public.consultation_bookings_active_slot_unique;
 DROP INDEX IF EXISTS public."booking_inquiries_tripId_idx";
@@ -64,6 +65,7 @@ DROP INDEX IF EXISTS public."IX_AspNetUserClaims_UserId";
 DROP INDEX IF EXISTS public."IX_AspNetRoleClaims_RoleId";
 DROP INDEX IF EXISTS public."IX_AgencyPackages_SupplierId";
 DROP INDEX IF EXISTS public."EmailIndex";
+ALTER TABLE IF EXISTS ONLY public.trip_drafts DROP CONSTRAINT IF EXISTS trip_drafts_pkey;
 ALTER TABLE IF EXISTS ONLY public.consultation_bookings DROP CONSTRAINT IF EXISTS consultation_bookings_pkey;
 ALTER TABLE IF EXISTS ONLY public.booking_inquiries DROP CONSTRAINT IF EXISTS booking_inquiries_pkey;
 ALTER TABLE IF EXISTS ONLY public."__EFMigrationsHistory" DROP CONSTRAINT IF EXISTS "PK___EFMigrationsHistory";
@@ -88,6 +90,7 @@ ALTER TABLE IF EXISTS ONLY public."AspNetUserClaims" DROP CONSTRAINT IF EXISTS "
 ALTER TABLE IF EXISTS ONLY public."AspNetRoles" DROP CONSTRAINT IF EXISTS "PK_AspNetRoles";
 ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "PK_AspNetRoleClaims";
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "PK_AgencyPackages";
+DROP TABLE IF EXISTS public.trip_drafts;
 DROP TABLE IF EXISTS public.consultation_bookings;
 DROP TABLE IF EXISTS public.booking_inquiries;
 DROP TABLE IF EXISTS public."__EFMigrationsHistory";
@@ -565,11 +568,11 @@ CREATE TABLE public.booking_inquiries (
     id uuid NOT NULL,
     "agencyId" text,
     "tripId" uuid,
-    "fullName" text NOT NULL,
+    "fullName" text,
     "arrivalDate" date NOT NULL,
     "departureDate" date NOT NULL,
-    phone text NOT NULL,
-    email text NOT NULL,
+    phone text,
+    email text,
     "travelExperience" public."TravelExperience" NOT NULL,
     notes text,
     status text DEFAULT 'PENDING'::text NOT NULL,
@@ -578,7 +581,10 @@ CREATE TABLE public.booking_inquiries (
     "arrivalDayPreference" text DEFAULT 'decide_later'::text,
     "departureActivitiesJson" text DEFAULT '[]'::text,
     "departureDayPreference" text DEFAULT 'decide_later'::text,
-    "departureTime" text
+    "departureTime" text,
+    "preferredContactChannel" text DEFAULT 'whatsapp'::text NOT NULL,
+    "socialMediaHandle" text,
+    "socialMediaPlatform" text
 );
 
 
@@ -598,6 +604,23 @@ CREATE TABLE public.consultation_bookings (
     "slotStartUtc" timestamp(6) with time zone NOT NULL,
     status text DEFAULT 'CONFIRMED'::text NOT NULL,
     "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: trip_drafts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_drafts (
+    id uuid NOT NULL,
+    "fullName" text NOT NULL,
+    country text NOT NULL,
+    email text NOT NULL,
+    model text DEFAULT 'B'::text NOT NULL,
+    stage text DEFAULT 'PLAN_FULL_TRIP'::text NOT NULL,
+    "tripData" jsonb NOT NULL,
+    "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(6) with time zone NOT NULL
 );
 
 
@@ -791,6 +814,14 @@ ALTER TABLE ONLY public.booking_inquiries
 
 ALTER TABLE ONLY public.consultation_bookings
     ADD CONSTRAINT consultation_bookings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: trip_drafts trip_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_drafts
+    ADD CONSTRAINT trip_drafts_pkey PRIMARY KEY (id);
 
 
 --
@@ -990,6 +1021,13 @@ CREATE INDEX "consultation_bookings_consultationDate_status_idx" ON public.consu
 
 
 --
+-- Name: trip_drafts_email_updatedAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "trip_drafts_email_updatedAt_idx" ON public.trip_drafts USING btree (email, "updatedAt");
+
+
+--
 -- Name: AgencyPackages FK_AgencyPackages_Suppliers_SupplierId; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1129,4 +1167,4 @@ ALTER TABLE ONLY public."Vouchers"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict PK0Mzaf9y8jo6SrPr0XDs1vVCsUB2fbAbFmdt4dFDedNugePkj0Atp4ScqYReei
+\unrestrict 2i0fNzrmPp3W6leJLepFPvntYsigCNpUsgktRdCdA7hDMPZD0iRM6h2dYdwtMtI
