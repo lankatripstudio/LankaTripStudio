@@ -75,6 +75,8 @@ function AgencyProfileContent({
       startDate: customStartDate,
       adults: customAdults,
       children: customChildren,
+      childrenAges: [],
+      tier: 'Medium',
       interests: customInterests,
       selectedDestinations: [],
       flightArrivalTime: '10:00',

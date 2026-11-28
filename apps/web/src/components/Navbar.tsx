@@ -1,39 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { fetchTripDraft, GUEST_DRAFT_KEY } from "@/lib/planningApi";
 
 export function Navbar() {
   const pathname = usePathname();
   const planningHref = pathname === "/" ? "#planning-models" : "/#planning-models";
   const { user, logout } = useAuth();
-  const [basketCount, setBasketCount] = useState(0);
 
   // Hide top traveler bar on dark-rail workspace routes
   const isWorkspaceRoute =
     pathname?.startsWith("/partner") ||
     pathname?.startsWith("/admin") ||
     pathname?.startsWith("/finance");
-
-  useEffect(() => {
-    async function loadCount() {
-      const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
-      if (!draftId) {
-        setBasketCount(0);
-        return;
-      }
-      try {
-        const draft = await fetchTripDraft(draftId);
-        setBasketCount(draft?.items.length ?? 0);
-      } catch {
-        setBasketCount(0);
-      }
-    }
-    loadCount();
-  }, [pathname]);
 
   if (isWorkspaceRoute) return null;
 
@@ -106,13 +86,13 @@ export function Navbar() {
           )}
         </nav>
 
-        {/* Right Actions: Trip Basket + Auth */}
+        {/* Right Actions */}
         <div className="flex items-center gap-3">
           <Link
-            href="/basket"
+            href="/history"
             className="rounded-full bg-[#f6ff52] px-4 py-1.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95"
           >
-            Trip basket{basketCount > 0 ? ` • ${basketCount}` : ""}
+            History and Graph
           </Link>
 
           {user ? (

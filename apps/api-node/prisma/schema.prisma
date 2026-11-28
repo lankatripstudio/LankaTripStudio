@@ -356,6 +356,21 @@ model TripDrafts {
   TripDestinations                    TripDestinations[]
 }
 
+model TripDraft {
+  id        String   @id @default(uuid()) @db.Uuid
+  fullName  String
+  country   String
+  email     String
+  model     String   @default("B")
+  stage     String   @default("PLAN_FULL_TRIP")
+  tripData  Json
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([email, updatedAt])
+  @@map("trip_drafts")
+}
+
 model Vouchers {
   Id                      String   @id(map: "PK_Vouchers") @db.Uuid
   VoucherCode             String   @unique(map: "IX_Vouchers_VoucherCode")

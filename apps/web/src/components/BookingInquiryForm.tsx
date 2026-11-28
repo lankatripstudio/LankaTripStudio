@@ -42,13 +42,14 @@ interface Props {
   initialFullName?: string;
   initialEmail?: string;
   initialPhone?: string;
+  initialTravelExperience?: TravelExperience;
   finalCity?: string;
 }
 
 const inputClass = "mt-1.5 w-full rounded-xl border border-[#0d2b2a]/20 bg-white px-3.5 py-2.5 text-sm text-[#0d2b2a] outline-none focus:border-[#0d2b2a] focus:ring-2 focus:ring-[#b6fce1]";
 
 export function BookingInquiryForm({ label, className, inline = false, agencyId, agencyName, tripId, notes,
-  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone, finalCity }: Props) {
+  planDetails, arrivalDay, departureDay, initialArrivalDate, initialDepartureDate, initialFullName, initialEmail, initialPhone, initialTravelExperience, finalCity }: Props) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState<string | null>(null);
@@ -56,7 +57,7 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const [phone, setPhone] = useState<string | null>(null);
   const [arrivalDate, setArrivalDate] = useState<string | null>(null);
   const [departureDate, setDepartureDate] = useState<string | null>(null);
-  const [travelExperience, setTravelExperience] = useState<TravelExperience | "">("");
+  const [travelExperience, setTravelExperience] = useState<TravelExperience | "">(initialTravelExperience ?? "");
   const [additionalNotes, setAdditionalNotes] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);

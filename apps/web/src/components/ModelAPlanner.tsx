@@ -38,6 +38,10 @@ export function ModelAPlanner() {
   const [startDate, setStartDate] = useState("");
   const [departureDate, setDepartureDate] = useState("");
   const [durationDays, setDurationDays] = useState(7);
+  const [adults, setAdults] = useState(2);
+  const [children, setChildren] = useState(0);
+  const [childrenAges, setChildrenAges] = useState<Array<number | null>>([]);
+  const [tier, setTier] = useState<'Budget' | 'Medium' | 'Luxury'>('Medium');
   const [stops, setStops] = useState<ModelAStop[]>(() => suggestedStops(firstInterests, 7));
   const [selectedPlaceIds, setSelectedPlaceIds] = useState<string[]>(() => suggestedActivityIds(suggestedStops(firstInterests, 7), firstInterests));
   const [agencyId, setAgencyId] = useState(requestedAgency ?? "");
@@ -84,6 +88,9 @@ export function ModelAPlanner() {
   }
 
   function goNext() {
+    if (step === 1 && (adults < 1 || childrenAges.length !== children || childrenAges.some((age) => age === null || !Number.isInteger(age) || age < 0 || age > 12))) {
+      setError("Include at least one adult and enter every child's age as a whole number from 0 to 12."); return;
+    }
     if (step === 1 && (!startDate || !departureDate || tripDays(startDate, departureDate) !== durationDays || durationDays < 3 || durationDays > 31 || interests.length === 0)) {
       setError("Choose valid arrival and departure dates for a trip of 3 to 31 days, and at least one interest."); return;
     }
@@ -113,14 +120,14 @@ export function ModelAPlanner() {
 
   return (
     <main className="min-h-screen bg-[#d8e3e2] px-4 py-8 text-[#0d2b2a] sm:px-6">
-      <div className="mx-auto max-w-6xl">
-        <div className="rounded-3xl bg-[#0d2b2a] px-6 py-8 text-white sm:px-10">
-          <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#b6fce1]">Model A · Interest-based planning</p>
+      <div className="mx-auto max-w-7xl">
+        <div className="rounded-3xl border border-[#123a4a]/15 bg-white px-6 py-8 shadow-sm sm:px-10">
+          <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-amber-700">Model A · Plan Full Trip</p>
           <h1 className="font-editorial mt-2 text-3xl font-bold sm:text-4xl">Plan around what you love in Sri Lanka</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#d8e3e2]">Pick experiences, shape a practical route, review every day, and send the finished plan to a travel agency.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#46636c]">Choose your dates and travelers, shape a route, review the plan, and send an inquiry.</p>
           <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold" aria-label={`Step ${step} of 4`}>
-            {["1 · Interests", "2 · Route", "3 · Itinerary", "4 · Inquiry"].map((name, index) =>
-              <span key={name} className={`rounded-full px-3 py-1.5 ${step === index + 1 ? "bg-[#b6fce1] text-[#0d2b2a]" : "bg-white/10 text-[#d8e3e2]"}`}>{name}</span>)}
+            {["1 · Plan basics", "2 · Route", "3 · Itinerary", "4 · Inquiry"].map((name, index) =>
+              <span key={name} className={`rounded-full px-3 py-1.5 ${step === index + 1 ? "bg-[#0c0f12] text-[#f6ff52]" : "bg-[#d8e3e2] text-[#46636c]"}`}>{name}</span>)}
           </div>
         </div>
 
@@ -139,6 +146,21 @@ export function ModelAPlanner() {
                   <span className="mt-2 block text-xs leading-relaxed text-[#46636c]">{option.desc}</span>
                 </button>;
               })}
+            </div>
+            <div className="mt-6 rounded-2xl border border-[#0d2b2a]/15 p-5">
+              <h3 className="text-sm font-extrabold">Travelers and tier</h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-bold">Adults<input type="number" min={1} max={20} value={adults} onChange={(event) => setAdults(Math.max(1, Number(event.target.value) || 1))} className="mt-1 block w-full rounded-xl border p-3" /></label>
+                <label className="text-xs font-bold">Children<input type="number" min={0} max={10} value={children} onChange={(event) => {
+                  const count = Math.min(10, Math.max(0, Number(event.target.value) || 0)); setChildren(count);
+                  setChildrenAges((current) => Array.from({ length: count }, (_, index) => current[index] ?? null));
+                }} className="mt-1 block w-full rounded-xl border p-3" /></label>
+              </div>
+              {children > 0 && <div className="mt-3 grid gap-3 sm:grid-cols-2">{childrenAges.map((age, index) => <label key={index} className="text-xs font-bold">Child {index + 1} Age
+                <input type="number" required min={0} max={12} step={1} value={age ?? ''} onChange={(event) => setChildrenAges((current) => current.map((value, position) => position === index ? event.target.value === '' ? null : Number(event.target.value) : value))} className="mt-1 block w-full rounded-xl border p-3" />
+              </label>)}</div>}
+              <p className="mt-5 text-xs font-bold">Travel tier</p>
+              <div className="mt-2 grid grid-cols-3 gap-2">{(['Budget', 'Medium', 'Luxury'] as const).map((option) => <button type="button" key={option} aria-pressed={tier === option} onClick={() => setTier(option)} className={`rounded-xl border px-3 py-3 text-xs font-bold ${tier === option ? 'border-[#0d2b2a] bg-[#b6fce1]' : 'border-[#0d2b2a]/20'}`}>{option}</button>)}</div>
             </div>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-bold">Arrival date
@@ -284,11 +306,14 @@ export function ModelAPlanner() {
               </label>
               <Link href="/agencies" className="mt-3 inline-block text-xs font-bold text-[#b6fce1] underline underline-offset-2">Compare agencies</Link>
             </section>
-            <BookingInquiryForm key={agencyId} inline label="Send this itinerary inquiry" agencyId={agencyId || undefined} agencyName={chosenAgency?.name}
+            <div className="h-fit rounded-3xl bg-white p-6 shadow-sm sm:p-8"><h2 className="font-editorial text-2xl font-bold">Ready to inquire?</h2><p className="mt-2 text-sm text-[#46636c]">Your route and selected tier will be included with the inquiry.</p>
+            <BookingInquiryForm key={`${agencyId}-${tier}`} label="Inquiry" agencyId={agencyId || undefined} agencyName={chosenAgency?.name}
               initialArrivalDate={startDate} initialDepartureDate={departureDate}
               initialFullName={user?.fullName ?? undefined} initialEmail={user?.email ?? undefined}
+              initialTravelExperience={tier} notes={`Travelers: ${adults} adults, ${children} children. Child ages: ${childrenAges.filter((age): age is number => age !== null).join(', ') || 'none'}.`}
               arrivalDay={arrivalDay} departureDay={departureDay} planDetails={{ interests, activities: selectedActivities,
                 cities: route.stops.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.cityId)!.name), days }} />
+            </div>
           </div>
         )}
 

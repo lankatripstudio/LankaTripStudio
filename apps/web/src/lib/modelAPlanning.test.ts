@@ -102,7 +102,7 @@ test("the final day follows the departure choice", () => {
 test("Model B keeps the departure day free of sightseeing on a direct airport transfer", () => {
   const preferences: TourPreferences = {
     planningType: "destination", duration: "3 Days", durationDays: 3, startDate: "2026-12-01",
-    adults: 2, children: 0, interests: ["Cultural & Heritage"], selectedDestinations: ["Kandy"],
+    adults: 2, children: 0, childrenAges: [], tier: "Medium", interests: ["Cultural & Heritage"], selectedDestinations: ["Kandy"],
     flightArrivalTime: "10:00", arrivalDayPreference: "visit", arrivalColomboActivities: ["Gangaramaya Temple"],
     departureDayPreference: "airport_direct", departureTime: "", departureActivities: [],
     pace: "Moderate", activityDensity: "balanced", physicalIntensity: "Moderate",

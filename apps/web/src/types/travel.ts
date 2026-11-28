@@ -93,6 +93,8 @@ export interface TourPreferences {
   startDate: string;
   adults: number;
   children: number;
+  childrenAges: Array<number | null>;
+  tier: 'Budget' | 'Medium' | 'Luxury';
   interests: string[];
   selectedDestinations: string[];
   flightArrivalTime: string; // e.g. '10:00'
