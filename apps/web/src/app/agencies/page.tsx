@@ -7,7 +7,6 @@ import {
   ArrowRight, Compass, Sparkles, Phone, Mail, Globe2, Car
 } from "lucide-react";
 import { TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
-import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 import { handleImageError } from "@/lib/imageFallback";
 
 export default function AgenciesDirectoryPage() {
@@ -43,9 +42,6 @@ export default function AgenciesDirectoryPage() {
             <span className="flex items-center gap-1.5">
               <Car className="w-4 h-4 text-[#f6ff52]" /> Modern AC Fleet & National Chauffeur Guides
             </span>
-          </div>
-          <div className="mt-8">
-            <BookingInquiryForm label="Ask us to match an agency" className="rounded-full bg-[#b6fce1] px-6 py-3 text-sm font-extrabold text-[#0d2b2a] hover:bg-white" />
           </div>
         </div>
       </section>
