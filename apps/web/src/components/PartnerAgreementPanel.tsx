@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { handleImageError } from "@/lib/imageFallback";
 
 export interface PartnerAgreementRecord {
   id: string;
@@ -231,6 +232,7 @@ export function PartnerAgreementPanel({
               <img
                 src={agreement.signatureDataUrl}
                 alt="Saved partner signature"
+                onError={handleImageError}
                 className="mt-1 h-12 w-auto object-contain"
               />
             </div>

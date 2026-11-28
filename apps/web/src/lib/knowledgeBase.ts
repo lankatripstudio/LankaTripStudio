@@ -57,7 +57,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 6.9271,
     lng: 79.8612,
     description: 'Dynamic coastal capital blending colonial ramparts, vibrant street bazaars, and oceanfront dining.',
-    imageUrl: 'https://images.unsplash.com/photo-1588603432300-6d376b1db7e1?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/colombo.jpg',
     primaryInterests: ['Cultural & Heritage', 'Food & Culinary', 'Beaches & Relaxation'],
     places: [
       {
@@ -101,7 +101,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 7.2906,
     lng: 80.6337,
     description: 'Sacred hill capital embraced by mist-veiled peaks, serene lake waters, and royal palace gardens.',
-    imageUrl: 'https://images.unsplash.com/photo-1586189834743-81e714c5e89a?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/kandy.jpg',
     primaryInterests: ['Cultural & Heritage', 'Nature & Scenery'],
     places: [
       {
@@ -145,7 +145,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 7.9570,
     lng: 80.7603,
     description: 'The ancient 5th-century citadel perched atop a sheer 200m granite monolith rising above emerald forests.',
-    imageUrl: 'https://images.unsplash.com/photo-1586166281357-21ab9e4bf9d4?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/sigiriya.jpg',
     primaryInterests: ['Cultural & Heritage', 'Adventure & Sports', 'Wildlife & Safari'],
     places: [
       {
@@ -189,7 +189,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 6.8667,
     lng: 81.0466,
     description: 'Laid-back hill hamlet celebrated for dramatic cloud gaps, rolling tea estates, and colonial bridges.',
-    imageUrl: 'https://images.unsplash.com/photo-1582562787388-5c3d5f7d893c?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/ella.jpg',
     primaryInterests: ['Nature & Scenery', 'Adventure & Sports', 'Food & Culinary'],
     places: [
       {
@@ -233,7 +233,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 6.0535,
     lng: 80.2210,
     description: 'Living UNESCO 17th-century bastion of Dutch ramparts, jewelers, boutique villas, and turquoise seas.',
-    imageUrl: 'https://images.unsplash.com/photo-1590581390576-66eb1a21cf31?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/galle.jpg',
     primaryInterests: ['Cultural & Heritage', 'Beaches & Relaxation', 'Food & Culinary'],
     places: [
       {
@@ -277,7 +277,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 6.3698,
     lng: 81.5046,
     description: 'Premier wildlife sanctuary famed for boasting the world\'s highest leopard density alongside wild bears and elephants.',
-    imageUrl: 'https://images.unsplash.com/photo-1612862862126-865765df2dad?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/yala.jpg',
     primaryInterests: ['Wildlife & Safari', 'Adventure & Sports'],
     places: [
       {
@@ -305,7 +305,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 6.9497,
     lng: 80.7891,
     description: 'Known as "Little England", nestled at 1,868m with cool mountain air, rose gardens, and premier tea estates.',
-    imageUrl: 'https://images.unsplash.com/photo-1588666970311-8e60e208a765?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/nuwara_eliya.jpg',
     primaryInterests: ['Nature & Scenery', 'Food & Culinary'],
     places: [
       {
@@ -341,7 +341,7 @@ export const CITIES_DATABASE: CityData[] = [
     lat: 5.9483,
     lng: 80.4716,
     description: 'Surf-splashed coastal haven famous for offshore whale sanctuaries, coconut groves, and vibrant beach nightlife.',
-    imageUrl: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?q=80&w=1200&auto=format&fit=crop',
+    imageUrl: '/images/mirissa.webp',
     primaryInterests: ['Beaches & Relaxation', 'Wildlife & Safari', 'Adventure & Sports'],
     places: [
       {
@@ -399,7 +399,7 @@ export const BUSINESS_PARTNERS_DATABASE: BusinessListing[] = [
     category: 'Hotel',
     name: 'Amangalla Heritage Hotel',
     city: 'Galle',
-    image: 'https://images.unsplash.com/photo-1542314831-c6a4d14b83b3?q=80&w=1200&auto=format&fit=crop',
+    image: '/images/galle.jpg',
     rating: 5.0,
     reviewsCount: 198,
     basePrice: 580,
@@ -668,7 +668,7 @@ export const BUSINESS_PARTNERS_DATABASE: BusinessListing[] = [
     category: 'Show',
     name: 'Kandyan Royal Cultural Dance & Fire Show',
     city: 'Kandy',
-    image: 'https://images.unsplash.com/photo-1582562787388-5c3d5f7d893c?q=80&w=1200&auto=format&fit=crop',
+    image: '/images/kandy.jpg',
     rating: 4.8,
     reviewsCount: 540,
     basePrice: 18,
@@ -702,7 +702,7 @@ export const BUSINESS_PARTNERS_DATABASE: BusinessListing[] = [
     category: 'Transport',
     name: 'Kandy to Ella 1st Class Scenic Train Reserved Seats',
     city: 'Kandy',
-    image: 'https://images.unsplash.com/photo-1544043274-419129f21417?q=80&w=1200&auto=format&fit=crop',
+    image: '/images/ella.jpg',
     rating: 4.9,
     reviewsCount: 820,
     basePrice: 20,
@@ -723,8 +723,8 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
     tagline: 'Luxury Heritage, Cultural Triangle & Scenic Hill Country Journeys',
     sltdaLicenseNumber: 'SLTDA/TA/2026/0118',
     cityDistrict: 'Colombo & Kandy',
-    logo: 'https://images.unsplash.com/photo-1586166281357-21ab9e4bf9d4?q=80&w=200&auto=format&fit=crop',
-    bannerImage: 'https://images.unsplash.com/photo-1586189834743-81e714c5e89a?q=80&w=1400&auto=format&fit=crop',
+    logo: 'https://images.unsplash.com/photo-1518837695005-2083093ee35b?q=80&w=200&auto=format&fit=crop',
+    bannerImage: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=1400&auto=format&fit=crop',
     description: 'For over 18 years, Lanka Vacation has curated bespoke high-end journeys through Sri Lanka\'s royal kingdoms, sacred relics, and lush Ceylon tea hills. With a fleet of luxury Mercedes and Prado vehicles and government-licensed national tourist guides, we deliver impeccable heritage travel.',
     specialties: ['Royal Heritage & UNESCO Fortresses', 'Boutique Hill Country Estates', 'Private Chauffeur Tours', 'Curated Culinary Masterclasses'],
     languages: ['English', 'German', 'French', 'Japanese'],
@@ -740,7 +740,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
         durationNights: 8,
         destinations: ['Colombo', 'Sigiriya', 'Kandy', 'Ella', 'Galle'],
         priceUsd: 1450,
-        coverImage: 'https://images.unsplash.com/photo-1586166281357-21ab9e4bf9d4?q=80&w=1000&auto=format&fit=crop',
+        coverImage: 'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?q=80&w=1000&auto=format&fit=crop',
         highlights: [
           'VIP guided climb of Sigiriya Lion Rock at sunrise',
           'Temple of the Tooth private evening ceremony blessings',
@@ -755,7 +755,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Welcome to the Island of Pearls',
             city: 'Colombo',
             description: 'VIP airport CMB welcome, luxury private transfer to Cinnamon Grand Colombo, evening sunset cocktail at Galle Face.',
-            image: 'https://images.unsplash.com/photo-1588603432300-6d376b1db7e1?q=80&w=800&auto=format&fit=crop',
+            image: '/images/colombo.jpg',
             activities: ['CMB Airport Welcome', 'Colombo Sunset Cocktail', 'Rest & Acclimatization']
           },
           {
@@ -763,7 +763,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Journey to the Ancient Rock Citadel',
             city: 'Sigiriya',
             description: 'Scenic drive to Sigiriya via Dambulla Golden Cave Temple. Check-in to Heritance Kandalama.',
-            image: 'https://images.unsplash.com/photo-1586166281357-21ab9e4bf9d4?q=80&w=800&auto=format&fit=crop',
+            image: '/images/sigiriya.jpg',
             activities: ['Dambulla Cave Monasteries', 'Check-in Heritance Kandalama', 'Lakeside Wildlife Stroll']
           },
           {
@@ -779,7 +779,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Ascent to the Sacred Royal Capital',
             city: 'Kandy',
             description: 'Drive through spice hills to Kandy. Visit the Royal Botanic Gardens and attend the Sacred Tooth Relic evening puja.',
-            image: 'https://images.unsplash.com/photo-1586189834743-81e714c5e89a?q=80&w=800&auto=format&fit=crop',
+            image: '/images/kandy.jpg',
             activities: ['Spice Garden Tour', 'Peradeniya Royal Botanic Gardens', 'Temple of Tooth Ceremony']
           },
           {
@@ -787,7 +787,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'World-Famous Ceylon Tea Route to Ella',
             city: 'Ella',
             description: 'Board the 1st Class observation train winding through mist-covered tea slopes and cascading falls.',
-            image: 'https://images.unsplash.com/photo-1544043274-419129f21417?q=80&w=800&auto=format&fit=crop',
+            image: '/images/ella.jpg',
             activities: ['Scenic Mountain Train Journey', 'Check-in 98 Acres Resort', 'Sunset over Ella Gap']
           },
           {
@@ -795,7 +795,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Nine Arches Viaduct & Little Adam\'s Peak',
             city: 'Ella',
             description: 'Morning trek to the Nine Arches stone viaduct as the train rumbles past, followed by sunset hike.',
-            image: 'https://images.unsplash.com/photo-1582562787388-5c3d5f7d893c?q=80&w=800&auto=format&fit=crop',
+            image: '/images/ella.jpg',
             activities: ['Demodara Viaduct Walk', 'Halpewatte Tea Factory Tasting', 'Little Adam\'s Peak Sunset Hike']
           },
           {
@@ -803,7 +803,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Descent to the Colonial Ramparts of Galle',
             city: 'Galle',
             description: 'Scenic coastal drive to Galle. Stroll the UNESCO Fort ramparts and check-in to Amangalla.',
-            image: 'https://images.unsplash.com/photo-1590581390576-66eb1a21cf31?q=80&w=800&auto=format&fit=crop',
+            image: '/images/galle.jpg',
             activities: ['Galle Fort Ramparts Walk', 'Lighthouse Sunset Photos', 'Dinner at The Fort Printers']
           },
           {
@@ -811,7 +811,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Southern Coastline & Departure Transfer',
             city: 'Colombo',
             description: 'Relaxed coastal breakfast, turtle sanctuary visit, and private highway chauffeur transfer directly to CMB Airport.',
-            image: 'https://images.unsplash.com/photo-1542314831-c6a4d14b83b3?q=80&w=800&auto=format&fit=crop',
+            image: '/images/colombo.jpg',
             activities: ['Sea Turtle Conservation Sanctuary', 'Southern Highway Transfer', 'Airport CMB Departure']
           }
         ]
@@ -825,7 +825,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
     tagline: 'High-Octane Adventure, Wildlife Safaris & Coastal Expeditions',
     sltdaLicenseNumber: 'SLTDA/TA/2026/0492',
     cityDistrict: 'Yala, Mirissa & Galle',
-    logo: 'https://images.unsplash.com/photo-1612862862126-865765df2dad?q=80&w=200&auto=format&fit=crop',
+    logo: '/images/yala.jpg',
     bannerImage: 'https://images.unsplash.com/photo-1516426122078-c23e76319801?q=80&w=1400&auto=format&fit=crop',
     description: 'Specializing in wild encounters and thrill-seeking itineraries, AMJA Travels leads exhilarating leopard tracking in Yala, offshore catamaran whale expeditions, whitewater river runs, and pristine south-coast surf safaris.',
     specialties: ['Leopard & Sloth Bear Tracking', 'Deep-Sea Whale Watching', 'River Rafting & Jungle Canyoning', 'Private 4x4 Safari Expeditions'],
@@ -842,7 +842,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
         durationNights: 7,
         destinations: ['Colombo', 'Kitulgala', 'Yala', 'Mirissa', 'Galle'],
         priceUsd: 1180,
-        coverImage: 'https://images.unsplash.com/photo-1612862862126-865765df2dad?q=80&w=1000&auto=format&fit=crop',
+        coverImage: '/images/yala.jpg',
         highlights: [
           'Grade 3+ Kelani River Whitewater Rafting',
           'Two private 4x4 Leopard Safaris in Yala Block 1',
@@ -881,7 +881,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Dawn Safari & Elephant Corridor',
             city: 'Yala',
             description: '05:30 sunrise safari tracking sloth bears and crocodile lagoons. Afternoon relaxation by the Indian Ocean.',
-            image: 'https://images.unsplash.com/photo-1612862862126-865765df2dad?q=80&w=800&auto=format&fit=crop',
+            image: '/images/yala.jpg',
             activities: ['Dawn Wildlife Tracking', 'Sand Dune Sunset Walk', 'Beachside BBQ']
           },
           {
@@ -905,7 +905,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Galle Fort Walk & Airport Departure',
             city: 'Galle',
             description: 'Explore the historic Portuguese and Dutch ramparts in Galle Fort before private highway transit to CMB Airport.',
-            image: 'https://images.unsplash.com/photo-1590581390576-66eb1a21cf31?q=80&w=800&auto=format&fit=crop',
+            image: '/images/galle.jpg',
             activities: ['Galle Fort Ramparts Exploration', 'Souvenir Shopping', 'Highway Transit to Airport CMB']
           }
         ]
@@ -919,7 +919,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
     tagline: 'Tailored Family Holidays, Halal Dining & Serene Highland Escapes',
     sltdaLicenseNumber: 'SLTDA/TA/2026/0833',
     cityDistrict: 'Colombo, Kandy & Nuwara Eliya',
-    logo: 'https://images.unsplash.com/photo-1588666970311-8e60e208a765?q=80&w=200&auto=format&fit=crop',
+    logo: '/images/nuwara_eliya.jpg',
     bannerImage: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?q=80&w=1400&auto=format&fit=crop',
     description: 'Renowned for warm, family-centered hospitality, Al Musafir Travels curates private journeys featuring spacious family villas, 100% Halal-certified dining, kid-friendly activities, and tranquil hill retreats across Kandy, Nuwara Eliya, and Bentota.',
     specialties: ['Family-Friendly Itineraries', '100% Halal-Certified Dining', 'Private Villa Stays', 'Relaxed, Child-Safe Pace'],
@@ -936,7 +936,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
         durationNights: 7,
         destinations: ['Colombo', 'Kandy', 'Nuwara Eliya', 'Galle'],
         priceUsd: 1250,
-        coverImage: 'https://images.unsplash.com/photo-1588666970311-8e60e208a765?q=80&w=1000&auto=format&fit=crop',
+        coverImage: '/images/nuwara_eliya.jpg',
         highlights: [
           'Stay in private luxury family villas with private pools',
           'Pinnawala Elephant Orphanage & river bathing',
@@ -951,7 +951,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Welcome to Colombo',
             city: 'Colombo',
             description: 'Warm airport welcome with cold towels, transfer to Cinnamon Grand, family stroll at Galle Face Green.',
-            image: 'https://images.unsplash.com/photo-1588603432300-6d376b1db7e1?q=80&w=800&auto=format&fit=crop',
+            image: '/images/colombo.jpg',
             activities: ['Airport Meet & Chauffeur Pickup', 'Hotel Check-in', 'Galle Face Green Promenade']
           },
           {
@@ -959,7 +959,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Pinnawala Elephants & Kandy Hills',
             city: 'Kandy',
             description: 'Visit Pinnawala where baby elephants bathe in the Ma Oya river. Check-in to Earl\'s Regency Kandy.',
-            image: 'https://images.unsplash.com/photo-1586189834743-81e714c5e89a?q=80&w=800&auto=format&fit=crop',
+            image: '/images/kandy.jpg',
             activities: ['Elephant River Bathing', 'Spice Garden Tour', 'Kandy Lake Walk']
           },
           {
@@ -967,7 +967,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Botanical Gardens & Cultural Wonders',
             city: 'Kandy',
             description: 'Explore the expansive lawns of Peradeniya Royal Botanic Gardens and the gem museum.',
-            image: 'https://images.unsplash.com/photo-1586189834743-81e714c5e89a?q=80&w=800&auto=format&fit=crop',
+            image: '/images/kandy.jpg',
             activities: ['Royal Botanic Gardens', 'Gem Museum Demonstration', 'Cultural Dance Performance']
           },
           {
@@ -975,7 +975,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Tea Mountains & Nuwara Eliya "Little England"',
             city: 'Nuwara Eliya',
             description: 'Ascend through cascading waterfalls to Nuwara Eliya. Visit Ramboda Falls and Mackwoods tea estate.',
-            image: 'https://images.unsplash.com/photo-1588666970311-8e60e208a765?q=80&w=800&auto=format&fit=crop',
+            image: '/images/nuwara_eliya.jpg',
             activities: ['Ramboda Waterfalls', 'Tea Factory Tasting', 'Gregory Lake Boat Rides']
           },
           {
@@ -983,7 +983,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Strawberry Farms & Victoria Park',
             city: 'Nuwara Eliya',
             description: 'Fresh strawberry and cream picking at highland farms, followed by leisurely garden walks.',
-            image: 'https://images.unsplash.com/photo-1588666970311-8e60e208a765?q=80&w=800&auto=format&fit=crop',
+            image: '/images/nuwara_eliya.jpg',
             activities: ['Strawberry Farm Picking', 'Victoria Park Flower Walk', 'High Tea at The Grand Hotel']
           },
           {
@@ -991,7 +991,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Southern Beach Resort Relaxation',
             city: 'Galle',
             description: 'Descend to the sunny southern coast. Relax by the family pool and private beachfront.',
-            image: 'https://images.unsplash.com/photo-1590581390576-66eb1a21cf31?q=80&w=800&auto=format&fit=crop',
+            image: '/images/galle.jpg',
             activities: ['Southern Scenic Drive', 'Beachside Resort Relaxation', 'Galle Fort Sunset Stroll']
           },
           {
@@ -999,7 +999,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
             title: 'Sea Turtles & Highway Return to CMB',
             city: 'Colombo',
             description: 'Release baby sea turtles at Mahamodara sanctuary and return via Southern Expressway to CMB Airport.',
-            image: 'https://images.unsplash.com/photo-1542314831-c6a4d14b83b3?q=80&w=800&auto=format&fit=crop',
+            image: '/images/colombo.jpg',
             activities: ['Sea Turtle Conservation', 'Last-Minute Halal Dining & Shopping', 'Airport CMB Farewell']
           }
         ]
@@ -1074,6 +1074,8 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
   const orderedRoute = assessRoute(selectedCities.map(toRouteCity), daysCount);
   selectedCities = orderedRoute.ordered.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.id))
     .filter((city): city is CityData => Boolean(city));
+  // The route optimizer can reorder the airport hub. Arrival day always starts in Colombo.
+  if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
 
   // 2. Distribute Days across Selected Cities
   const result: ItineraryDayPlan[] = [];
@@ -1115,7 +1117,7 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
       description: dayDesc,
       imageUrl: city.imageUrl,
       transparencyReason,
-      personalizationNote: `Tailored for ${preferences.pace} pace (${preferences.activityDensity} density)`,
+      personalizationNote: `Tailored for ${preferences.pace} pace`,
       isTransferDay,
       driveTimeHours: isTransferDay ? 2.5 : 0,
       places: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'

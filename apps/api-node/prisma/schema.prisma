@@ -356,6 +356,37 @@ model TripDrafts {
   TripDestinations                    TripDestinations[]
 }
 
+model TripDraft {
+  id        String   @id @default(uuid()) @db.Uuid
+  fullName  String
+  country   String
+  email     String
+  model     String   @default("B")
+  stage     String   @default("PLAN_FULL_TRIP")
+  tripData  Json
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([email, updatedAt])
+  @@map("trip_drafts")
+}
+
+model GeneratedItinerary {
+  id             String   @id @default(uuid()) @db.Uuid
+  model          String
+  userId         String?  @db.Uuid
+  arrivalDate    String
+  departureDate  String
+  guestsSummary  Json
+  tier           String?
+  destinations   Json
+  itineraryData  Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@map("generated_itineraries")
+}
+
 model Vouchers {
   Id                      String   @id(map: "PK_Vouchers") @db.Uuid
   VoucherCode             String   @unique(map: "IX_Vouchers_VoucherCode")
@@ -400,12 +431,16 @@ model BookingInquiry {
   id               String           @id @default(uuid()) @db.Uuid
   agencyId         String?
   tripId           String?          @db.Uuid
-  fullName         String
+  fullName         String?
   arrivalDate      DateTime         @db.Date
   departureDate    DateTime         @db.Date
-  phone            String
-  email            String
+  phone            String?
+  email            String?
   travelExperience TravelExperience
+  preferredContactChannel String @default("whatsapp")
+  socialMediaPlatform String?
+  socialMediaHandle String?
+  planData         Json?
   notes            String?
   arrivalDayPreference String?          @default("decide_later")
   arrivalColomboActivitiesJson String? @default("[]")

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { todayLocalYYYYMMDD } from "@/lib/tripDates";
+import { useLocalToday } from "@/lib/useLocalToday";
 import { CalendarDays, CheckCircle2, Clock3, X } from "lucide-react";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
@@ -51,6 +53,7 @@ function zoneLabel(zone: string): string { return zone.replaceAll("_", " "); }
 const fieldClass = "mt-1.5 w-full rounded-xl border border-[#0d2b2a]/20 bg-white px-3.5 py-2.5 text-sm text-[#0d2b2a] outline-none focus:border-[#0d2b2a] focus:ring-2 focus:ring-[#b6fce1]";
 
 export function FreeCallBookingModal({ label, className }: { label: string; className: string }) {
+  const todayLocalDate = useLocalToday();
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -100,7 +103,8 @@ export function FreeCallBookingModal({ label, className }: { label: string; clas
     event.preventDefault();
     setError(null);
     if (!selectedSlotUtc) { setError("Choose an available consultation time."); return; }
-    if (departureDate < arrivalDate) { setError("Departure must be on or after arrival."); return; }
+    if (!arrivalDate || arrivalDate < todayLocalYYYYMMDD()) { setError("Arrival must be today or later."); return; }
+    if (!departureDate || departureDate < arrivalDate) { setError("Departure must be on or after arrival."); return; }
     setBooking(true);
     try {
       const response = await fetch(`${API_BASE}/api/consultations/book`, {
@@ -181,13 +185,13 @@ export function FreeCallBookingModal({ label, className }: { label: string; clas
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs font-bold text-[#0d2b2a]">Arrival date
-                  <input className={fieldClass} type="date" value={arrivalDate} onChange={(event) => {
+                  <input className={fieldClass} type="date" min={todayLocalDate} value={arrivalDate} onChange={(event) => {
                     setArrivalDate(event.target.value);
                     if (departureDate && departureDate < event.target.value) setDepartureDate("");
                   }} required />
                 </label>
                 <label className="block text-xs font-bold text-[#0d2b2a]">Departure date
-                  <input className={fieldClass} type="date" min={arrivalDate} value={departureDate} onChange={(event) => setDepartureDate(event.target.value)} required />
+                  <input className={fieldClass} type="date" min={arrivalDate || todayLocalDate} value={departureDate} onChange={(event) => setDepartureDate(event.target.value)} required />
                 </label>
               </div>
             </div>

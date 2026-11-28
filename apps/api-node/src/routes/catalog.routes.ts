@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db } from "../db";
 import { categories, csv, enumIndex, enumName, money, param, route } from "../lib/core";
+import { sriLankaImageForLocation } from "../lib/catalogImages";
 import { requireRole } from "../middleware/auth";
 import { handleUpload, saveImage } from "../middleware/upload";
 
@@ -13,13 +14,14 @@ export function listingSummary(l: Awaited<ReturnType<typeof db.listings.findFirs
     pricingUnit: l.PricingUnit, allowsDeposit: l.AllowsDeposit, cancellationPolicyText: l.CancellationPolicyText,
     freeCancellationDaysBefore: l.FreeCancellationDaysBefore, supplierName: l.Suppliers?.BusinessName ?? "Lanka Trip Studio Partner",
     isVerifiedSupplier: l.Suppliers?.VerificationStatus === 3, requiresManualCheck: l.RequiresManualCheck,
-    imageUrl: l.ImageUrl, vehicleType: l.VehicleType, vehicleCapacity: l.VehicleCapacity,
+    imageUrl: l.ImageUrl.trim() || sriLankaImageForLocation(l.Destination || l.Title),
+    vehicleType: l.VehicleType, vehicleCapacity: l.VehicleCapacity,
     driverName: l.DriverName, driverStatus: l.DriverStatus };
 }
 
 function mapCity(city: Awaited<ReturnType<typeof db.cities.findFirst>> & { CityActivities: Awaited<ReturnType<typeof db.cityActivities.findMany>> }) {
   return { id: city.Id, name: city.Name, province: city.Province, latitude: city.Latitude, longitude: city.Longitude,
-    description: city.Description, imageUrl: city.ImageUrl,
+    description: city.Description, imageUrl: city.ImageUrl.trim() || sriLankaImageForLocation(city.Name),
     activities: [...city.CityActivities].sort((a, b) => a.Name.localeCompare(b.Name)).map((activity) => ({
       id: activity.Id, name: activity.Name, category: activity.Category, durationHours: activity.DurationHours,
       estimatedPriceUsd: money(activity.EstimatedPriceUsd), description: activity.Description,

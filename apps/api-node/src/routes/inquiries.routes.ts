@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { Prisma } from "../generated/prisma/client";
 import { db } from "../db";
 import { route } from "../lib/core";
 import { requireRole } from "../middleware/auth";
@@ -8,6 +9,7 @@ import { sendMail } from "../services/mailService";
 import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
 import { departureDaySummary, parseDepartureDay } from "../services/departureDay";
 import { assessRoute } from "../utils/routeFeasibility";
+import { generatedPlanSchema } from "./planning.routes";
 
 export const inquiryRoutes = Router();
 
@@ -21,19 +23,23 @@ const curatedAgencies: Record<string, { name: string; email: string }> = {
 const inputSchema = z.object({
   agencyId: z.string().trim().min(1).max(120).optional().nullable(),
   tripId: z.uuid().optional().nullable(),
-  fullName: z.string().trim().min(2).max(120),
+  fullName: z.string().trim().min(2).max(120).nullish(),
   arrivalDate: z.string(),
   departureDate: z.string(),
-  phone: z.string().trim().min(5).max(40),
-  email: z.email().max(320),
+  phone: z.string().trim().min(5).max(40).nullish(),
+  email: z.email().max(320).nullish(),
   travelExperience: z.enum(["Budget", "Medium", "Luxury"]),
-  notes: z.string().trim().max(2500).optional().nullable(),
+  preferredContactChannel: z.enum(["whatsapp", "email", "social_media"]).default("whatsapp"),
+  socialMediaPlatform: z.enum(["Instagram", "LinkedIn", "Facebook"]).nullish(),
+  socialMediaHandle: z.string().trim().min(1).max(320).nullish(),
+  notes: z.string().trim().max(6000).optional().nullable(),
   arrivalDayPreference: z.enum(["visit", "rest", "decide_later"]).optional(),
   arrivalColomboActivities: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
   departureDayPreference: z.enum(["visit", "airport_direct", "decide_later"]).optional(),
   departureTime: z.string().optional(),
   departureActivities: z.array(z.string().trim().min(1).max(120)).max(12).optional(),
   finalCity: z.string().trim().min(1).max(80).optional(),
+  generatedPlan: generatedPlanSchema.optional(),
   planDetails: z.object({
     interests: z.array(z.string().trim().min(1).max(80)).max(12),
     activities: z.array(z.string().trim().min(1).max(120)).max(30),
@@ -55,6 +61,19 @@ inquiryRoutes.post("/", route(async (req, res) => {
     res.status(400).json({ message: "Complete all required fields and choose Budget, Medium, or Luxury." }); return;
   }
   const input = parsed.data;
+  if (input.generatedPlan && (input.generatedPlan.arrivalDate !== input.arrivalDate ||
+    input.generatedPlan.departureDate !== input.departureDate || input.generatedPlan.tier !== input.travelExperience)) {
+    res.status(400).json({ message: "Inquiry details must match the generated itinerary." }); return;
+  }
+  if (input.preferredContactChannel === "whatsapp" && (!input.fullName || !input.phone)) {
+    res.status(400).json({ message: "Enter your name and WhatsApp phone number." }); return;
+  }
+  if (input.preferredContactChannel === "email" && (!input.fullName || !input.email)) {
+    res.status(400).json({ message: "Enter your name and email address." }); return;
+  }
+  if (input.preferredContactChannel === "social_media" && (!input.socialMediaPlatform || !input.socialMediaHandle)) {
+    res.status(400).json({ message: "Choose a social media platform and enter your username or profile link." }); return;
+  }
   const arrivalDay = parseArrivalDay(input);
   if (!arrivalDay) { res.status(400).json({ message: "Choose a valid arrival-day preference and Colombo activities." }); return; }
   if (arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
@@ -68,8 +87,10 @@ inquiryRoutes.post("/", route(async (req, res) => {
   if (departureDay.error) { res.status(400).json({ message: departureDay.error }); return; }
   const arrivalDate = parseDateOnly(input.arrivalDate);
   const departureDate = parseDateOnly(input.departureDate);
-  if (!arrivalDate || !departureDate || departureDate < arrivalDate) {
-    res.status(400).json({ message: "Choose valid travel dates with departure on or after arrival." }); return;
+  const today = new Date();
+  const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  if (!arrivalDate || !departureDate || input.arrivalDate < localToday || departureDate < arrivalDate) {
+    res.status(400).json({ message: "Choose an arrival date today or later and a departure date on or after arrival." }); return;
   }
   const totalDays = Math.round((departureDate.getTime() - arrivalDate.getTime()) / 86_400_000) + 1;
   if (totalDays > 31) { res.status(400).json({ message: "An inquiry can cover at most 31 days." }); return; }
@@ -115,7 +136,7 @@ inquiryRoutes.post("/", route(async (req, res) => {
     res.status(400).json({ message: "The selected trip plan was not found." }); return;
   }
 
-  const planNotes = input.planDetails ? [
+  const planNotes = input.planDetails && !input.generatedPlan ? [
     `Selected interests: ${input.planDetails.interests.join(", ")}`,
     `Selected activities: ${input.planDetails.activities.join(", ")}`,
     `Route cities: ${input.planDetails.cities.join(" -> ")}`,
@@ -126,10 +147,14 @@ inquiryRoutes.post("/", route(async (req, res) => {
   const inquiry = await db.bookingInquiry.create({ data: {
     agencyId: input.agencyId || null,
     tripId: input.tripId || null,
-    fullName: input.fullName,
+    fullName: input.fullName ?? null,
     arrivalDate, departureDate,
-    phone: input.phone, email: input.email,
+    phone: input.phone ?? null, email: input.email ?? null,
     travelExperience: input.travelExperience,
+    preferredContactChannel: input.preferredContactChannel,
+    socialMediaPlatform: input.preferredContactChannel === "social_media" ? input.socialMediaPlatform : null,
+    socialMediaHandle: input.preferredContactChannel === "social_media" ? input.socialMediaHandle : null,
+    planData: input.generatedPlan as Prisma.InputJsonValue | undefined,
     arrivalDayPreference: arrivalDay.arrivalDayPreference,
     arrivalColomboActivitiesJson: JSON.stringify(arrivalDay.arrivalColomboActivities),
     departureDayPreference: departureDay.choice.departureDayPreference,
@@ -137,12 +162,39 @@ inquiryRoutes.post("/", route(async (req, res) => {
     departureActivitiesJson: JSON.stringify(departureDay.choice.departureActivities),
     notes,
   } });
+  const generatedPlan = input.generatedPlan;
+  let stopIndex = 0;
+  const completePlanLines = generatedPlan ? [
+    "Complete generated itinerary:",
+    `Model: ${generatedPlan.model}`,
+    `Guests: ${generatedPlan.guestsSummary.adults} adults, ${generatedPlan.guestsSummary.children} children`,
+    `Children ages: ${generatedPlan.guestsSummary.childrenAges.join(", ") || "None"}`,
+    `Tier: ${generatedPlan.tier || "Not selected"}`,
+    "Route stops in order:",
+    ...generatedPlan.destinations.map((stop, index) => `  ${index + 1}. ${stop.city} - ${stop.stayNights} nights`),
+    `Arrival day: ${generatedPlan.itineraryData.arrivalDayPreference}; Colombo attractions: ${generatedPlan.itineraryData.arrivalColomboActivities.join(", ") || "None"}`,
+    "Day-by-day plan:",
+    ...generatedPlan.itineraryData.days.flatMap((day, index, days) => {
+      if (index && day.city !== days[index - 1].city) stopIndex++;
+      const hotels = generatedPlan.itineraryData.bookedHotels.filter((hotel) => hotel.stopIndex === stopIndex);
+      return [
+        `Day ${day.dayNumber} (${day.date}) - ${day.city}: ${day.title}`,
+        `  Plan: ${day.description}`,
+        `  Places: ${day.places.map((place) => place.name).join(", ") || "None"}`,
+        `  Activities: ${day.suggestedActivities.join(", ") || "None"}`,
+        `  Hotels: ${hotels.map((hotel) => `${hotel.title} (${hotel.tier})`).join(", ") || "None"}`,
+      ];
+    }),
+    `Departure day: ${generatedPlan.itineraryData.departureDayPreference}; flight time: ${generatedPlan.itineraryData.departureTime || "Not provided"}; activities: ${generatedPlan.itineraryData.departureActivities.join(", ") || "None"}`,
+  ] : [];
   const message = [
     `Booking inquiry ${inquiry.id}`,
     `Agency: ${agencyName}`,
-    `Traveler: ${inquiry.fullName}`,
-    `Email: ${inquiry.email}`,
-    `Phone: ${inquiry.phone}`,
+    `Traveler: ${inquiry.fullName || "Name not provided"}`,
+    ...(inquiry.email ? [`Email: ${inquiry.email}`] : []),
+    ...(inquiry.phone ? [`Phone: ${inquiry.phone}`] : []),
+    `Preferred contact: ${inquiry.preferredContactChannel === "social_media" ? "Social Media" : inquiry.preferredContactChannel === "whatsapp" ? "WhatsApp" : "Email"}`,
+    ...(inquiry.preferredContactChannel === "social_media" ? [`Social media platform: ${inquiry.socialMediaPlatform}`, `Username or profile link: ${inquiry.socialMediaHandle}`] : []),
     `Arrival: ${input.arrivalDate}`,
     `Departure: ${input.departureDate}`,
     `Travel experience: ${inquiry.travelExperience}`,
@@ -151,6 +203,7 @@ inquiryRoutes.post("/", route(async (req, res) => {
     `Departure-day preference: ${departureDay.choice.departureDayPreference}`,
     `Departure flight time: ${departureDay.choice.departureTime || "Not provided"}`,
     `Departure activities: ${departureDay.choice.departureActivities.join(", ") || "None"}`,
+    ...completePlanLines,
     ...(input.tripId ? [`Trip plan: ${input.tripId}`] : []),
     ...(inquiry.notes ? [`Notes: ${inquiry.notes}`] : []),
   ].join("\n");

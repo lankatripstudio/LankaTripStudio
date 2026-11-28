@@ -8,8 +8,6 @@ export type CategoryType =
   | 'Transport';
 
 export type PaceType = 'Relaxed' | 'Moderate' | 'Fast';
-export type ActivityDensityType = 'light' | 'balanced' | 'packed';
-export type PhysicalIntensityType = 'Easy' | 'Moderate' | 'Hard';
 export type MealPlanType = 'Room Only' | 'Bed & Breakfast' | 'Half Board' | 'Full Board' | 'All Inclusive';
 
 export interface CityPlace {
@@ -93,6 +91,8 @@ export interface TourPreferences {
   startDate: string;
   adults: number;
   children: number;
+  childrenAges: Array<number | null>;
+  tier: 'Budget' | 'Medium' | 'Luxury';
   interests: string[];
   selectedDestinations: string[];
   flightArrivalTime: string; // e.g. '10:00'
@@ -102,8 +102,6 @@ export interface TourPreferences {
   departureTime: string;
   departureActivities: string[];
   pace: PaceType;
-  activityDensity: ActivityDensityType;
-  physicalIntensity: PhysicalIntensityType;
   mealPlan: MealPlanType;
   specialRequirements: string;
   user: {

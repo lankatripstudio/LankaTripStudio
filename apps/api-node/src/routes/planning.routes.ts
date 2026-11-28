@@ -1,4 +1,7 @@
 import { Router } from "express";
+import PDFDocument from "pdfkit";
+import { z } from "zod";
+import type { Prisma } from "../generated/prisma/client";
 import { db } from "../db";
 import { auditData } from "../lib/audit";
 import { parseArrivalDay } from "../services/arrivalDay";
@@ -9,6 +12,98 @@ import { bookingPaths, categories, dateOnly, enumIndex, enumName, id, money, now
 
 export const draftRoutes = Router();
 export const basketRoutes = Router();
+export const generatedPlanningRoutes = Router();
+
+export const generatedPlanSchema = z.object({
+  model: z.enum(["A", "B"]),
+  arrivalDate: z.iso.date(),
+  departureDate: z.iso.date(),
+  guestsSummary: z.object({ adults: z.number().int().min(1).max(30), children: z.number().int().min(0).max(30),
+    childrenAges: z.array(z.number().int().min(0).max(12)).max(30) }),
+  tier: z.enum(["Budget", "Medium", "Luxury"]).nullable(),
+  destinations: z.array(z.object({ city: z.string().min(1).max(80), stayNights: z.number().int().min(0).max(31) })).min(1).max(31),
+  itineraryData: z.object({
+    days: z.array(z.object({ dayNumber: z.number().int().min(1).max(31), date: z.iso.date(),
+      city: z.string().min(1).max(80), title: z.string().max(300), description: z.string().max(5000),
+      places: z.array(z.object({ name: z.string().max(150), category: z.string().max(100).optional() }).passthrough()).max(30).default([]),
+      suggestedActivities: z.array(z.string().max(300)).max(30).default([]) }).passthrough()).min(1).max(31),
+    arrivalDayPreference: z.string().max(40), arrivalColomboActivities: z.array(z.string().max(150)).max(30),
+    departureDayPreference: z.string().max(40), departureTime: z.string().max(20),
+    departureActivities: z.array(z.string().max(150)).max(30),
+    bookedHotels: z.array(z.object({ listingId: z.string().max(100), title: z.string().max(200),
+      city: z.string().max(80), tier: z.enum(["Normal", "Budget", "Luxury"]),
+      stopIndex: z.number().int().min(0).max(30), basePriceUsd: z.number().nonnegative().nullable() })).max(100),
+  }),
+}).refine((plan) => {
+  const start = Date.parse(`${plan.arrivalDate}T00:00:00Z`);
+  const end = Date.parse(`${plan.departureDate}T00:00:00Z`);
+  const totalDays = Math.round((end - start) / 86_400_000) + 1;
+  return totalDays >= 1 && totalDays <= 31 && plan.itineraryData.days.length === totalDays &&
+    plan.guestsSummary.childrenAges.length === plan.guestsSummary.children &&
+    plan.destinations.reduce((nights, stop) => nights + stop.stayNights, 0) === totalDays - 1 &&
+    plan.itineraryData.days.every((day, index) => day.dayNumber === index + 1 &&
+      day.date === new Date(start + index * 86_400_000).toISOString().slice(0, 10));
+},
+{ message: "Itinerary days must match the selected travel dates." });
+
+generatedPlanningRoutes.post("/save-generated", route(async (req, res) => {
+  const parsed = generatedPlanSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ message: "Provide a complete generated itinerary with valid travel dates." }); return; }
+  const plan = parsed.data;
+  const saved = await db.generatedItinerary.create({ data: {
+    model: plan.model, userId: req.user?.id ?? null,
+    arrivalDate: plan.arrivalDate, departureDate: plan.departureDate,
+    guestsSummary: plan.guestsSummary, tier: plan.tier,
+    destinations: plan.destinations, itineraryData: plan.itineraryData as Prisma.InputJsonValue,
+  } });
+  res.status(201).json({ id: saved.id, createdAt: saved.createdAt });
+}));
+
+generatedPlanningRoutes.post("/itinerary-pdf", route(async (req, res) => {
+  const parsed = generatedPlanSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ message: "Generate a valid itinerary before downloading the PDF." }); return; }
+  const plan = parsed.data;
+  const pdf = new PDFDocument({ size: "A4", margin: 48, bufferPages: true });
+  const chunks: Buffer[] = [];
+  const pdfBuffer = new Promise<Buffer>((resolve, reject) => {
+    pdf.on("data", (chunk: Buffer) => chunks.push(chunk));
+    pdf.on("end", () => resolve(Buffer.concat(chunks)));
+    pdf.on("error", reject);
+  });
+  const section = (title: string) => { pdf.moveDown(0.8).fillColor("#0d2b2a").font("Helvetica-Bold").fontSize(13).text(title).moveDown(0.25); };
+  const line = (label: string, value: string) => { pdf.fillColor("#243b43").font("Helvetica").fontSize(10).text(`${label}: ${value || "None"}`, { lineGap: 3 }); };
+  pdf.fillColor("#0d2b2a").font("Helvetica-Bold").fontSize(20).text("Lanka Trip Studio", { align: "center" });
+  pdf.fillColor("#46636c").font("Helvetica").fontSize(12).text("Your Sri Lanka itinerary", { align: "center" });
+  section("Traveller and trip details");
+  line("Dates", `${plan.arrivalDate} to ${plan.departureDate}`);
+  line("Guests", `${plan.guestsSummary.adults} adults, ${plan.guestsSummary.children} children`);
+  line("Children ages", plan.guestsSummary.childrenAges.join(", ") || "None");
+  line("Travel tier", plan.tier ?? "Not selected");
+  section("Route in order");
+  plan.destinations.forEach((stop, index) => line(`Stop ${index + 1}`, `${stop.city} - ${stop.stayNights} ${stop.stayNights === 1 ? "night" : "nights"}`));
+  section("Arrival day in Colombo");
+  line("Preference", plan.itineraryData.arrivalDayPreference);
+  line("Selected attractions", plan.itineraryData.arrivalColomboActivities.join(", "));
+  section("Day-by-day itinerary");
+  for (const day of plan.itineraryData.days) {
+    pdf.moveDown(0.65).fillColor("#0d2b2a").font("Helvetica-Bold").fontSize(11)
+      .text(`Day ${day.dayNumber} - ${day.date} - ${day.city}: ${day.title}`);
+    line("Plan", day.description);
+    line("Places", day.places.map((place) => place.name).join(", "));
+    line("Activities", day.suggestedActivities.join(", "));
+  }
+  section("Hotels added to the plan");
+  if (!plan.itineraryData.bookedHotels.length) line("Hotels", "None added");
+  plan.itineraryData.bookedHotels.forEach((hotel) => line(hotel.city,
+    `${hotel.title} (${hotel.tier}, stop ${hotel.stopIndex + 1})${hotel.basePriceUsd == null ? "" : ` - from $${hotel.basePriceUsd}/night`}`));
+  section("Departure day");
+  line("Preference", plan.itineraryData.departureDayPreference);
+  line("Flight time", plan.itineraryData.departureTime || "Not provided");
+  line("Selected activities", plan.itineraryData.departureActivities.join(", "));
+  pdf.end();
+  const buffer = await pdfBuffer;
+  res.type("application/pdf").attachment("LankaTripStudio-Itinerary.pdf").send(buffer);
+}));
 
 async function draftRouteError(destinationsCsv: string, totalDays: number): Promise<string | null> {
   const names = [...new Set(destinationsCsv.split(",").map((name) => name.trim()).filter(Boolean))];

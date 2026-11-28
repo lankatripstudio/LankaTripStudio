@@ -9,11 +9,14 @@ interface Inquiry {
   id: string;
   agencyId: string | null;
   tripId: string | null;
-  fullName: string;
+  fullName: string | null;
   arrivalDate: string;
   departureDate: string;
-  phone: string;
-  email: string;
+  phone: string | null;
+  email: string | null;
+  preferredContactChannel: "whatsapp" | "email" | "social_media";
+  socialMediaPlatform: string | null;
+  socialMediaHandle: string | null;
   travelExperience: "Budget" | "Medium" | "Luxury";
   notes: string | null;
   status: string;
@@ -56,14 +59,15 @@ export function BookingInquiryList() {
           {items.map((item) => (
             <article key={item.id} className="py-5 first:pt-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-extrabold text-[#0d2b2a]">{item.fullName}</h3>
+                <h3 className="text-sm font-extrabold text-[#0d2b2a]">{item.fullName || item.socialMediaHandle || "Traveler"}</h3>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${item.travelExperience === "Luxury" ? "bg-amber-100 text-amber-900" : item.travelExperience === "Medium" ? "bg-[#b6fce1] text-[#0d2b2a]" : "bg-[#d8e3e2] text-[#0d2b2a]"}`}>{item.travelExperience}</span>
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-[#46636c]">{item.status}</span>
               </div>
               <p className="mt-2 text-xs text-[#46636c]">{item.arrivalDate} to {item.departureDate} · Submitted {new Date(item.createdAt).toLocaleDateString()}</p>
               <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#0d2b2a]">
-                <a href={`mailto:${item.email}`} className="underline underline-offset-2">{item.email}</a>
-                <a href={`tel:${item.phone}`} className="underline underline-offset-2">{item.phone}</a>
+                {item.email && <a href={`mailto:${item.email}`} className="underline underline-offset-2">{item.email}</a>}
+                {item.phone && <a href={`tel:${item.phone}`} className="underline underline-offset-2">{item.phone}</a>}
+                {item.socialMediaPlatform && item.socialMediaHandle && <span>{item.socialMediaPlatform}: {item.socialMediaHandle}</span>}
               </div>
               {item.agencyId && <p className="mt-2 text-xs text-[#46636c]">Agency: {item.agencyId}</p>}
               {item.tripId && <p className="mt-1 text-xs text-[#46636c]">Trip: {item.tripId}</p>}

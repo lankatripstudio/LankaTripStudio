@@ -17,20 +17,26 @@ import { format } from "date-fns";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { ModelAHotelModal } from "@/components/ModelAHotelModal";
+import { buildGeneratedPlan, orderedStops, stopIndexForDay, type PlannedHotel } from "@/lib/generatedItinerary";
+import { getDraft, saveDraft, SAVED_DRAFT_EMAIL_KEY } from "@/lib/savedDraftsApi";
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { readArrivalDayChoice, saveArrivalDayChoice } from "@/lib/arrivalDay";
 import { updateSavedTripArrival } from "@/lib/planningApi";
-import { ModelAPlanner } from "@/components/ModelAPlanner";
 import { DestinationFeasibility } from "@/components/DestinationFeasibility";
 import { assessNamedRoute } from "@/lib/routePlanning";
 import { DepartureDaySelector } from "@/components/DepartureDaySelector";
 import { readDepartureDayChoice, saveDepartureDayChoice, sightseeingWindowHours } from "@/lib/departureDay";
 import { updateSavedTripDeparture } from "@/lib/planningApi";
-import { dateAfter, tripDays } from "@/lib/tripDates";
+import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
+import { useLocalToday } from "@/lib/useLocalToday";
+import { downloadItineraryPdf } from "@/lib/itineraryPdf";
+import { handleImageError } from "@/lib/imageFallback";
 import {
   CITIES_DATABASE,
   INTEREST_OPTIONS,
   BUSINESS_PARTNERS_DATABASE,
+  TRAVEL_AGENCIES_DATABASE,
   generateExpertItinerary
 } from "@/lib/knowledgeBase";
 import {
@@ -40,34 +46,13 @@ import {
   BusinessListing,
   CategoryType,
   PaceType,
-  ActivityDensityType,
-  PhysicalIntensityType,
   MealPlanType
 } from "@/types/travel";
-
-const DURATION_OPTIONS = [
-  { label: "3-5 Days", days: 4 },
-  { label: "5-7 Days", days: 6 },
-  { label: "7-10 Days", days: 8 },
-  { label: "10-14 Days", days: 12 },
-];
 
 const PACE_OPTIONS = [
   { id: 'Relaxed' as PaceType, icon: Coffee, title: 'Relaxed', desc: 'Leisurely start, 1-2 major sights per day, plenty of downtime.' },
   { id: 'Moderate' as PaceType, icon: Activity, title: 'Moderate', desc: 'Balanced rhythm, scenic transfers, good mix of exploration and rest.' },
   { id: 'Fast' as PaceType, icon: Zap, title: 'Fast', desc: 'Active & packed, early starts, maximize sights across multiple regions.' },
-];
-
-const DENSITY_OPTIONS = [
-  { id: 'light' as ActivityDensityType, label: 'Light', desc: '2-3 key experiences per day with generous leisure windows.' },
-  { id: 'balanced' as ActivityDensityType, label: 'Balanced', desc: '4-5 curated stops combining culture, scenery & culinary delights.' },
-  { id: 'packed' as ActivityDensityType, label: 'Packed', desc: '6+ experiences per day, fully immersive sunrise-to-sunset itinerary.' },
-];
-
-const INTENSITY_OPTIONS = [
-  { id: 'Easy' as PhysicalIntensityType, label: 'Easy', desc: 'Gentle walking, air-conditioned transfers. Suitable for all ages.' },
-  { id: 'Moderate' as PhysicalIntensityType, label: 'Moderate', desc: 'Moderate trail walks (e.g. Little Adam\'s Peak, fort walks, temple steps).' },
-  { id: 'Hard' as PhysicalIntensityType, label: 'Hard', desc: 'Challenging rock climbs, Pidurangala pre-dawn trek, high endurance.' },
 ];
 
 const MEAL_PLAN_OPTIONS: MealPlanType[] = [
@@ -77,40 +62,46 @@ const MEAL_PLAN_OPTIONS: MealPlanType[] = [
   'Full Board',
   'All Inclusive'
 ];
+const CHILD_AGE_ERROR = "Child age must be 12 or smaller";
 
-const INITIAL_PREFERENCES: TourPreferences = {
+type PlanningInputs = Omit<TourPreferences, 'duration' | 'durationDays'>;
+
+const INITIAL_PREFERENCES: PlanningInputs = {
   planningType: 'experience',
-  duration: '7-10 Days',
-  durationDays: 8,
+  childrenAges: [],
+  tier: 'Medium',
   startDate: '',
   adults: 2,
   children: 0,
   interests: ['Cultural & Heritage', 'Nature & Scenery', 'Wildlife & Safari'],
   selectedDestinations: ['Colombo', 'Kandy', 'Sigiriya', 'Ella'],
-  flightArrivalTime: '10:00',
+  flightArrivalTime: '',
   arrivalDayPreference: 'decide_later',
   arrivalColomboActivities: [],
   departureDayPreference: 'decide_later',
   departureTime: '',
   departureActivities: [],
   pace: 'Moderate',
-  activityDensity: 'balanced',
-  physicalIntensity: 'Moderate',
   mealPlan: 'Half Board',
   specialRequirements: '',
   user: { name: '', email: '', phone: '', country: 'Sri Lanka' }
 };
 
-function TripStudioPlanningPipelineContent() {
+function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const todayLocalDate = useLocalToday();
+  const searchParams = useSearchParams();
+  const isModelA = model === 'A';
+  const requestedAgencyId = searchParams.get('agencyId');
+  const selectedAgency = TRAVEL_AGENCIES_DATABASE.find((agency) => agency.id === requestedAgencyId);
 
   // 3-Phase Pipeline state: 1: Plan Itinerary, 2: Add-Ons, 3: Checkout
   const [phase, setPhase] = useState<1 | 2 | 3>(1);
 
   // Phase 1 Wizard Step
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
-  const [preferences, setPreferences] = useState<TourPreferences>({
+  const [preferences, setPreferences] = useState<PlanningInputs>({
     ...INITIAL_PREFERENCES,
     user: {
       name: '',
@@ -120,15 +111,25 @@ function TripStudioPlanningPipelineContent() {
     },
   });
   const [departureDate, setDepartureDate] = useState("");
-  const [showCustomSlider, setShowCustomSlider] = useState(false);
-  const [customDays, setCustomDays] = useState(15);
+  const [childAgeInputs, setChildAgeInputs] = useState<string[]>([]);
+  const [childAgeTouched, setChildAgeTouched] = useState<boolean[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftFormOpen, setDraftFormOpen] = useState(false);
+  const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [draftToast, setDraftToast] = useState(false);
+  const [draftContact, setDraftContact] = useState({ fullName: '', country: '', email: '' });
 
   // Generated Itinerary State
   const [dailyPlan, setDailyPlan] = useState<ItineraryDayPlan[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [pdfPaymentModalOpen, setPdfPaymentModalOpen] = useState(false);
-  const [pdfDownloaded, setPdfDownloaded] = useState(false);
+  const [bookedHotels, setBookedHotels] = useState<PlannedHotel[]>([]);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [planSaveError, setPlanSaveError] = useState<string | null>(null);
+  const [saveRetry, setSaveRetry] = useState(0);
+  const lastSavedSignature = useRef("");
 
   // Phase 2: Add-Ons Workspace State
   const [selectedDayNumber, setSelectedDayNumber] = useState<number>(1);
@@ -141,16 +142,55 @@ function TripStudioPlanningPipelineContent() {
   const [bookingRefCode, setBookingRefCode] = useState('');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
 
-  // Set initial tentative start date to 14 days from now if empty
+  const stayDays = tripDays(preferences.startDate, departureDate) ?? 0;
+  const childAgeValues = Array.from({ length: preferences.children }, (_, index) =>
+    childAgeInputs[index] ?? (preferences.childrenAges[index] == null ? "" : String(preferences.childrenAges[index])));
+  const childAgeErrors = childAgeValues.map((value) => /^\d+$/.test(value) && Number(value) <= 12 ? null : CHILD_AGE_ERROR);
+  const showChildAgeError = childAgeErrors.map((error, index) => Boolean(error && (childAgeTouched[index] || childAgeValues[index] !== "")));
+  const hasChildAgeErrors = preferences.childrenAges.length !== preferences.children || childAgeErrors.some(Boolean);
+  const planningPreferences: TourPreferences = {
+    ...preferences,
+    planningType: preferences.planningType,
+    durationDays: stayDays,
+    duration: stayDays ? `${stayDays} Days` : '',
+  };
+  const cartHotels: PlannedHotel[] = cartItems.filter((item) => item.category === "Hotel").map((item) => ({
+    id: item.id, listingId: item.listingId, title: item.title, city: item.city,
+    tier: "Normal", stopIndex: stopIndexForDay(dailyPlan, Math.max(0, item.dayNumber - 1)), basePriceUsd: null,
+  }));
+  const hotelsForPlan = isModelA ? bookedHotels : cartHotels;
+  const generatedPlan = dailyPlan.length ? buildGeneratedPlan(model, planningPreferences, departureDate, dailyPlan, hotelsForPlan) : null;
+
   useEffect(() => {
-    const defaultDate = new Date();
-    defaultDate.setDate(defaultDate.getDate() + 14);
-    const initialDate = defaultDate.toISOString().split('T')[0];
+    if (!dailyPlan.length || !preferences.startDate || !departureDate) return;
+    const payload = buildGeneratedPlan(model, { ...preferences,
+      durationDays: tripDays(preferences.startDate, departureDate) ?? 0,
+      duration: "" }, departureDate, dailyPlan, isModelA ? bookedHotels : cartItems
+      .filter((item) => item.category === "Hotel").map((item) => ({ id: item.id, listingId: item.listingId,
+        title: item.title, city: item.city, tier: "Normal",
+        stopIndex: stopIndexForDay(dailyPlan, Math.max(0, item.dayNumber - 1)), basePriceUsd: null })));
+    const signature = JSON.stringify(payload) + (token ?? "");
+    if (signature === lastSavedSignature.current) return;
+    lastSavedSignature.current = signature;
+    void fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158"}/api/planning/save-generated`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(payload),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || "Could not save the generated plan.");
+        if (lastSavedSignature.current === signature) setPlanSaveError(null);
+      }).catch((cause: unknown) => {
+        if (lastSavedSignature.current === signature) {
+          lastSavedSignature.current = "";
+          setPlanSaveError(cause instanceof Error ? cause.message : "Could not save the generated plan.");
+        }
+      });
+  }, [dailyPlan, bookedHotels, cartItems, departureDate, preferences, model, isModelA, token, saveRetry]);
+
+  // Restore saved choices and account details without setting travel dates.
+  useEffect(() => {
     void Promise.resolve().then(() => {
-      setDepartureDate((current) => current || dateAfter(initialDate, INITIAL_PREFERENCES.durationDays - 1));
       setPreferences(prev => ({
       ...prev,
-      startDate: prev.startDate || initialDate,
       ...readArrivalDayChoice(),
       ...readDepartureDayChoice(),
       // Pre-fill traveller info from AuthContext when logged in (editable by user)
@@ -164,20 +204,49 @@ function TripStudioPlanningPipelineContent() {
     });
   }, [user]);
 
-  const updatePreference = (key: keyof TourPreferences, value: TourPreferences[keyof TourPreferences]) => {
-    if (key === 'startDate') setDepartureDate(dateAfter(String(value), preferences.durationDays - 1));
-    if (key === 'durationDays') setDepartureDate(dateAfter(preferences.startDate, Number(value) - 1));
+  useEffect(() => {
+    if (isModelA) return;
+    const resumeId = searchParams.get('draft');
+    const email = typeof window !== 'undefined' ? localStorage.getItem(SAVED_DRAFT_EMAIL_KEY) : null;
+    if (!resumeId || !email) return;
+    let active = true;
+    void getDraft(resumeId, email).then((draft) => {
+      if (!active) return;
+      const savedInputs = Object.fromEntries(Object.entries(draft.tripData.preferences)
+        .filter(([key]) => key in INITIAL_PREFERENCES)) as Partial<PlanningInputs>;
+      setDraftId(draft.id);
+      setDraftContact({ fullName: draft.fullName, country: draft.country, email: draft.email });
+      setPreferences({ ...INITIAL_PREFERENCES, ...savedInputs,
+        childrenAges: draft.tripData.preferences.childrenAges ?? [], tier: draft.tripData.preferences.tier ?? 'Medium',
+        user: { ...INITIAL_PREFERENCES.user, ...draft.tripData.preferences.user, name: draft.fullName, email: draft.email, country: draft.country } });
+      setChildAgeInputs((draft.tripData.preferences.childrenAges ?? []).map((age) => age == null ? "" : String(age)));
+      setChildAgeTouched([]);
+      setDepartureDate(draft.tripData.departureDate || '');
+      setDailyPlan(draft.tripData.dailyPlan || []);
+      setCartItems(draft.tripData.cartItems || []);
+      setPhase(draft.stage === 'ADD_ONS_BOOKINGS' ? 2 : 1);
+      if (draft.tripData.dailyPlan?.length) setWizardStep(4);
+    }).catch((cause) => { if (active) setValidationError(cause instanceof Error ? cause.message : 'Could not load this draft.'); });
+    return () => { active = false; };
+  }, [isModelA, searchParams]);
+
+  const updatePreference = (key: keyof PlanningInputs, value: PlanningInputs[keyof PlanningInputs]) => {
+    if (key === 'startDate' && departureDate && departureDate < String(value)) setDepartureDate('');
     setPreferences(prev => ({ ...prev, [key]: value,
-      ...(['selectedDestinations', 'interests', 'durationDays', 'planningType'].includes(key) ? { departureActivities: [] } : {}) }));
-    if (['startDate', 'durationDays', 'selectedDestinations', 'interests', 'planningType'].includes(key)) setDailyPlan([]);
+      ...(['selectedDestinations', 'interests', 'planningType'].includes(key) ? { departureActivities: [] } : {}) }));
+    if (['startDate', 'selectedDestinations', 'interests', 'planningType'].includes(key)) { setDailyPlan([]); setBookedHotels([]); }
     setValidationError(null);
   };
 
   // --- Phase 1 Wizard Validation ---
   const validateCurrentStep = (stepNumber: number): string | null => {
     if (stepNumber === 1) {
+      if (!preferences.startDate || preferences.startDate < todayLocalYYYYMMDD()) return "Choose an arrival date today or later.";
+      if (!departureDate || departureDate < preferences.startDate) return "Choose a departure date on or after arrival.";
       if (preferences.adults < 1) return "Please include at least 1 adult traveler.";
-      if (tripDays(preferences.startDate, departureDate) !== preferences.durationDays || preferences.durationDays < 3 || preferences.durationDays > 31)
+      if (preferences.childrenAges.length !== preferences.children || preferences.childrenAges.some((age) => age === null || !Number.isInteger(age) || age < 0 || age > 12))
+        return "Enter every child's age as a whole number from 0 to 12.";
+      if (stayDays < 3 || stayDays > 31)
         return "Choose valid arrival and departure dates for a trip of 3 to 31 days.";
       if (preferences.arrivalDayPreference === 'visit' && !preferences.arrivalColomboActivities.length) return "Choose at least one Colombo place for arrival day.";
       return null;
@@ -185,7 +254,7 @@ function TripStudioPlanningPipelineContent() {
     if (stepNumber === 3) {
       if (preferences.departureDayPreference === 'visit') {
         let finalCity = 'Colombo';
-        try { finalCity = generateExpertItinerary({ ...preferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
+        try { finalCity = generateExpertItinerary({ ...planningPreferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
         catch (cause) { return cause instanceof Error ? cause.message : 'Choose a feasible route first.'; }
         if (!preferences.departureTime || !preferences.departureActivities.length ||
           preferences.departureActivities.length * 1.25 > sightseeingWindowHours(preferences.departureTime, finalCity))
@@ -198,7 +267,7 @@ function TripStudioPlanningPipelineContent() {
         return "Please select at least 1 city destination.";
       }
       if (preferences.planningType === 'destination') {
-        const assessment = assessNamedRoute(preferences.selectedDestinations, preferences.durationDays);
+        const assessment = assessNamedRoute(preferences.selectedDestinations, stayDays);
         if (assessment.errors.length) return assessment.errors.join(" ");
       }
       return null;
@@ -223,7 +292,7 @@ function TripStudioPlanningPipelineContent() {
 
   // Generate Itinerary using the Expert System
   const handleGenerateItinerary = () => {
-    const error = validateCurrentStep(wizardStep);
+    const error = validateCurrentStep(1) || validateCurrentStep(wizardStep);
     if (error) {
       setValidationError(error);
       return;
@@ -231,7 +300,7 @@ function TripStudioPlanningPipelineContent() {
     setIsGenerating(true);
     setTimeout(() => {
       try {
-        const plan = generateExpertItinerary(preferences);
+        const plan = generateExpertItinerary(planningPreferences);
         setDailyPlan(plan);
         setWizardStep(4); // Move to Itinerary Review
       } catch (cause) { setValidationError(cause instanceof Error ? cause.message : "This route is not feasible for the trip length."); }
@@ -258,6 +327,16 @@ function TripStudioPlanningPipelineContent() {
       };
     });
     setDailyPlan(normalized);
+    const oldStops = orderedStops(dailyPlan);
+    const nextStops = orderedStops(normalized);
+    setBookedHotels((current) => current.flatMap((hotel) => {
+      const previousCity = oldStops[hotel.stopIndex]?.city;
+      if (!previousCity) return [];
+      const occurrence = oldStops.slice(0, hotel.stopIndex + 1).filter((stop) => stop.city === previousCity).length;
+      const nextIndex = nextStops.findIndex((stop, stopNumber) => stop.city === previousCity &&
+        nextStops.slice(0, stopNumber + 1).filter((entry) => entry.city === previousCity).length === occurrence);
+      return nextIndex < 0 ? [] : [{ ...hotel, stopIndex: nextIndex }];
+    }));
   };
 
   // Add-on Cart actions
@@ -272,9 +351,52 @@ function TripStudioPlanningPipelineContent() {
   const cartTotal = cartItems.reduce((sum, item) => sum + item.price, 0);
   const grandTotal = cartTotal;
 
+  const persistDraft = async (stage: 'PLAN_FULL_TRIP' | 'ADD_ONS_BOOKINGS', contact = draftContact, planData = dailyPlan) => {
+    const fullName = contact.fullName.trim();
+    const country = contact.country.trim();
+    const email = contact.email.trim();
+    if (!fullName || !country || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setValidationError('Enter your full name, country, and a valid email address.');
+      setDraftFormOpen(true);
+      return false;
+    }
+    setDraftSaving(true);
+    try {
+      const saved = await saveDraft({ fullName, country, email, model: 'B', stage,
+        tripData: { preferences: { ...planningPreferences, user: { ...preferences.user, name: fullName, email, country } }, departureDate, dailyPlan: planData, cartItems } }, draftId ?? undefined);
+      setDraftId(saved.id);
+      setDraftContact({ fullName, country, email });
+      setPreferences((current) => ({ ...current, user: { ...current.user, name: fullName, email, country } }));
+      localStorage.setItem(SAVED_DRAFT_EMAIL_KEY, email);
+      if (!draftId) router.replace(`/plan?model=B&draft=${encodeURIComponent(saved.id)}`, { scroll: false });
+      setDraftFormOpen(false);
+      setDraftToast(true);
+      window.setTimeout(() => setDraftToast(false), 5000);
+      setValidationError(null);
+      return true;
+    } catch (cause) { setValidationError(cause instanceof Error ? cause.message : 'Could not save your draft.'); return false; }
+    finally { setDraftSaving(false); }
+  };
+
+  const proceedToAddOns = async () => {
+    const error = validateCurrentStep(1) || validateCurrentStep(3);
+    if (error) { setValidationError(error); setPhase(1); return; }
+    let plan = dailyPlan;
+    if (!plan.length) {
+      try { plan = generateExpertItinerary(planningPreferences); setDailyPlan(plan); }
+      catch (cause) { setValidationError(cause instanceof Error ? cause.message : 'This route is not feasible.'); return; }
+    }
+    if (!draftId) { setAdvanceAfterSave(true); setDraftFormOpen(true); return; }
+    const saved = await persistDraft('ADD_ONS_BOOKINGS', draftContact, plan);
+    if (saved) setPhase(2);
+  };
+
   // Final Checkout Submission
   const handleCompletePayment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!/^[+\d][\d\s().-]{6,39}$/.test(preferences.user.phone.trim()) || preferences.user.phone.replace(/\D/g, '').length < 7) {
+      setValidationError('Enter a valid phone number before checkout.'); return;
+    }
     setIsProcessingPayment(true);
     setTimeout(() => {
       setIsProcessingPayment(false);
@@ -295,7 +417,7 @@ function TripStudioPlanningPipelineContent() {
     b => b.city.toLowerCase() === currentActiveDay.city.toLowerCase() && b.category === activeCategory
   );
   const interestRouteCities = preferences.planningType === 'experience' ? (() => {
-    try { return [...new Set(generateExpertItinerary(preferences).map((day) => day.city))]; }
+    try { return [...new Set(generateExpertItinerary(planningPreferences).map((day) => day.city))]; }
     catch { return []; }
   })() : [];
 
@@ -307,7 +429,7 @@ function TripStudioPlanningPipelineContent() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-extrabold tracking-widest text-[#0c0f12] uppercase bg-[#f6ff52] px-3 py-1 rounded-full">
-              Trip Studio Pipeline
+              {isModelA ? 'Model A · Plan Full Trip' : 'Trip Studio Pipeline'}
             </span>
             <span className="text-xs text-muted-foreground hidden sm:inline">•</span>
             <span className="text-xs font-semibold text-[#123a4a] hidden sm:inline">
@@ -329,18 +451,10 @@ function TripStudioPlanningPipelineContent() {
               <span>Plan Full Trip</span>
             </button>
 
-            <ChevronRight className="w-4 h-4 text-muted-foreground" />
+            {!isModelA && <><ChevronRight className="w-4 h-4 text-muted-foreground" />
 
             <button
-              onClick={() => {
-                if (dailyPlan.length === 0) {
-                  const routeError = validateCurrentStep(3);
-                  if (routeError) { setValidationError(routeError); setPhase(1); setWizardStep(3); return; }
-                  try { setDailyPlan(generateExpertItinerary(preferences)); }
-                  catch (cause) { setValidationError(cause instanceof Error ? cause.message : "This route is not feasible."); return; }
-                }
-                setPhase(2);
-              }}
+              onClick={() => void proceedToAddOns()}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
                 phase === 2
                   ? "bg-[#0c0f12] text-[#f6ff52] shadow-sm"
@@ -349,12 +463,12 @@ function TripStudioPlanningPipelineContent() {
             >
               <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">2</span>
               <span>Add-Ons & Bookings</span>
-            </button>
+            </button></>}
 
-            <ChevronRight className="w-4 h-4 text-muted-foreground" />
+            {!isModelA && <><ChevronRight className="w-4 h-4 text-muted-foreground" />
 
             <button
-              onClick={() => setPhase(3)}
+              onClick={() => { if (phase === 2 || phase === 3) setPhase(3); else void proceedToAddOns(); }}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
                 phase === 3
                   ? "bg-[#0c0f12] text-[#f6ff52] shadow-sm"
@@ -363,16 +477,36 @@ function TripStudioPlanningPipelineContent() {
             >
               <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">3</span>
               <span>Checkout (${grandTotal})</span>
-            </button>
+            </button></>}
           </div>
         </div>
       </nav>
+
+      {!isModelA && draftFormOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <form onSubmit={async (event) => { event.preventDefault(); const saved = await persistDraft(advanceAfterSave ? 'ADD_ONS_BOOKINGS' : phase === 2 ? 'ADD_ONS_BOOKINGS' : 'PLAN_FULL_TRIP'); if (saved && advanceAfterSave) { setPhase(2); setAdvanceAfterSave(false); } }}
+          className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
+          <div className="flex items-start justify-between gap-4"><div><h2 className="font-serif text-2xl font-bold">Save as Draft</h2><p className="mt-1 text-sm text-[#46636c]">Find this trip later in History and Graph.</p></div>
+            <button type="button" aria-label="Close" onClick={() => { setDraftFormOpen(false); setAdvanceAfterSave(false); }}><X className="size-5" /></button></div>
+          {validationError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{validationError}</p>}
+          <div className="mt-5 space-y-4">
+            <label className="block text-sm font-bold">Full Name<input required autoComplete="name" value={draftContact.fullName} onChange={(e) => setDraftContact({ ...draftContact, fullName: e.target.value })} className="mt-1 block w-full rounded-xl border p-3 font-normal" /></label>
+            <label className="block text-sm font-bold">Country<input required autoComplete="country-name" value={draftContact.country} onChange={(e) => setDraftContact({ ...draftContact, country: e.target.value })} className="mt-1 block w-full rounded-xl border p-3 font-normal" /></label>
+            <label className="block text-sm font-bold">Email<input required type="email" autoComplete="email" value={draftContact.email} onChange={(e) => setDraftContact({ ...draftContact, email: e.target.value })} className="mt-1 block w-full rounded-xl border p-3 font-normal" /></label>
+          </div>
+          <button disabled={draftSaving} type="submit" className="mt-6 w-full rounded-full bg-[#0d2b2a] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{draftSaving ? 'Saving…' : advanceAfterSave ? 'Save and continue' : 'Save as Draft'}</button>
+        </form>
+      </div>}
 
       {/* ========================================================================= */}
       {/* ===================== PHASE 1: PLAN YOUR FULL TRIP ===================== */}
       {/* ========================================================================= */}
       {phase === 1 && (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+
+          {!isModelA && <div className="mb-5 flex items-center justify-end gap-3">
+            {draftToast && <div role="status" className="max-w-xs rounded-xl bg-[#0d2b2a] px-4 py-2 text-center text-xs font-bold text-white shadow-lg">Your draft was saved in History and Graph.</div>}
+            <button type="button" onClick={() => { setAdvanceAfterSave(false); setDraftFormOpen(true); }} className="rounded-full bg-[#0d2b2a] px-5 py-2.5 text-sm font-bold text-white">Save as Draft</button>
+          </div>}
 
           {/* STEP 1: BASICS */}
           {wizardStep === 1 && (
@@ -397,75 +531,6 @@ function TripStudioPlanningPipelineContent() {
               )}
 
               <div className="space-y-8">
-                {/* Duration */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                    Trip Duration
-                  </label>
-                  <div className="flex flex-wrap gap-2.5">
-                    {DURATION_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => {
-                          setShowCustomSlider(false);
-                          updatePreference('duration', opt.label);
-                          updatePreference('durationDays', opt.days);
-                        }}
-                        className={`px-5 py-3 rounded-xl border text-sm font-semibold transition-all ${
-                          preferences.duration === opt.label && !showCustomSlider
-                            ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                            : "bg-background text-foreground border-border hover:bg-muted"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowCustomSlider(true);
-                        updatePreference('duration', `${customDays} Days`);
-                        updatePreference('durationDays', customDays);
-                      }}
-                      className={`px-5 py-3 rounded-xl border text-sm font-semibold transition-all ${
-                        showCustomSlider
-                          ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
-                          : "bg-background text-foreground border-border hover:bg-muted"
-                      }`}
-                    >
-                      14+ Days Custom
-                    </button>
-                  </div>
-
-                  {showCustomSlider && (
-                    <div className="mt-4 p-4 rounded-2xl bg-muted/60 border border-border">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-xs font-bold text-foreground">Custom Length</span>
-                        <span className="text-xl font-serif font-bold text-amber-600">{customDays} Days</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="14"
-                        max="30"
-                        step="1"
-                        value={customDays}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          setCustomDays(val);
-                          updatePreference('duration', `${val} Days`);
-                          updatePreference('durationDays', val);
-                        }}
-                        className="w-full accent-amber-600 cursor-pointer"
-                      />
-                      <div className="flex justify-between text-[11px] text-muted-foreground mt-1 font-medium">
-                        <span>14 Days (Grand Tour)</span>
-                        <span>30 Days (Complete Island Immersion)</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
                 {/* Dates & CMB Flight Arrival */}
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
@@ -476,6 +541,8 @@ function TripStudioPlanningPipelineContent() {
                       <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                       <input
                         type="date"
+                        min={todayLocalDate}
+                        required
                         className="w-full pl-10 pr-4 py-3 rounded-xl bg-background border border-border text-sm font-medium text-foreground outline-none focus:border-amber-500"
                         value={preferences.startDate}
                         onChange={(e) => updatePreference('startDate', e.target.value)}
@@ -488,22 +555,20 @@ function TripStudioPlanningPipelineContent() {
 
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Departure date</label>
-                    <input type="date" required min={preferences.startDate || undefined} value={departureDate}
+                    <input type="date" required min={preferences.startDate || todayLocalDate} value={departureDate}
                       onChange={(event) => {
-                        const next = event.target.value;
-                        setDepartureDate(next);
-                        const days = tripDays(preferences.startDate, next);
-                        if (days && days >= 3 && days <= 31) {
-                          setPreferences((current) => ({ ...current, durationDays: days, duration: `${days} Days`, departureActivities: [] }));
-                          setDailyPlan([]);
-                        }
+                        setDepartureDate(event.target.value);
+                        setPreferences((current) => ({ ...current, departureActivities: [] }));
+                        setDailyPlan([]);
+                        setBookedHotels([]);
+                        setValidationError(null);
                       }} className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm" />
-                    <p className="mt-1 text-[10px] text-muted-foreground">{preferences.durationDays} days · {preferences.durationDays - 1} nights</p>
+                    {stayDays > 0 && <p className="mt-1 text-[10px] text-muted-foreground">{stayDays} days · {stayDays - 1} nights, calculated from your dates</p>}
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Flight Arrival Time (at Colombo CMB)
+                      Flight Arrival Time (Optional, at Colombo CMB)
                     </label>
                     <div className="relative">
                       <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -523,7 +588,7 @@ function TripStudioPlanningPipelineContent() {
                 <ArrivalDaySelector value={preferences} onChange={(choice) => {
                   const next = { ...preferences, ...choice };
                   setPreferences(next);
-                  if (dailyPlan.length) setDailyPlan(generateExpertItinerary(next));
+                  if (dailyPlan.length) setDailyPlan(generateExpertItinerary({ ...next, durationDays: stayDays, duration: `${stayDays} Days` }));
                   saveArrivalDayChoice(choice);
                   void updateSavedTripArrival(choice).catch(() => setValidationError("Your arrival choice is saved on this device, but could not sync to the saved trip."));
                   setValidationError(null);
@@ -560,16 +625,45 @@ function TripStudioPlanningPipelineContent() {
                             max="10"
                             className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-background border border-border text-sm font-bold"
                             value={preferences.children}
-                            onChange={(e) => updatePreference('children', parseInt(e.target.value) || 0)}
+                            onChange={(e) => {
+                              const count = Math.min(10, Math.max(0, parseInt(e.target.value) || 0));
+                              setPreferences((current) => ({ ...current, children: count, childrenAges: Array.from({ length: count }, (_, index) => current.childrenAges[index] ?? null) }));
+                              setChildAgeInputs((current) => Array.from({ length: count }, (_, index) => current[index] ??
+                                (preferences.childrenAges[index] == null ? "" : String(preferences.childrenAges[index]))));
+                              setChildAgeTouched((current) => Array.from({ length: count }, (_, index) => current[index] ?? false));
+                              setValidationError(null);
+                            }}
                           />
                         </div>
                       </div>
                     </div>
+                    {preferences.children > 0 && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      {childAgeValues.map((_, index) => <div key={index}>
+                        <label htmlFor={`child-age-${index}`} className="text-xs font-bold">Child {index + 1} Age</label>
+                        <input id={`child-age-${index}`} type="text" inputMode="numeric" required value={childAgeValues[index]}
+                          aria-invalid={showChildAgeError[index]}
+                          aria-describedby={showChildAgeError[index] ? `child-age-error-${index}` : undefined}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setChildAgeInputs((current) => { const next = [...current]; next[index] = value; return next; });
+                            setChildAgeTouched((current) => { const next = [...current]; next[index] = true; return next; });
+                            const nextAges = [...preferences.childrenAges];
+                            nextAges[index] = /^\d+$/.test(value) && Number(value) <= 12 ? Number(value) : null;
+                            updatePreference('childrenAges', nextAges);
+                          }}
+                          className={`mt-1 block w-full rounded-xl border bg-background p-3 text-sm ${showChildAgeError[index] ? 'border-red-600 ring-1 ring-red-600 focus:border-red-600 focus:outline-red-600' : 'border-border'}`} />
+                        {showChildAgeError[index] && <p id={`child-age-error-${index}`} role="alert" className="mt-1 text-xs font-semibold text-red-600">{CHILD_AGE_ERROR}</p>}
+                      </div>)}
+                    </div>}
                   </div>
 
                 </div>
 
                 {/* Pace of Travel */}
+                <div><p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Travel tier</p>
+                  <div className="grid grid-cols-3 gap-2">{(['Budget', 'Medium', 'Luxury'] as const).map((tier) => <button key={tier} type="button" aria-pressed={preferences.tier === tier}
+                    onClick={() => updatePreference('tier', tier)} className={`rounded-xl border px-3 py-3 text-sm font-bold ${preferences.tier === tier ? 'border-[#0c0f12] bg-[#0c0f12] text-[#f6ff52]' : 'border-border bg-white'}`}>{tier}</button>)}</div>
+                </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
                     Travel Pace
@@ -593,55 +687,6 @@ function TripStudioPlanningPipelineContent() {
                         </p>
                       </button>
                     ))}
-                  </div>
-                </div>
-
-                {/* Activity Density & Intensity */}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Activity Density
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {DENSITY_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => updatePreference('activityDensity', opt.id)}
-                          className={`p-3 rounded-xl border text-center transition-all ${
-                            preferences.activityDensity === opt.id
-                              ? "bg-amber-100 text-amber-900 border-amber-400 font-bold"
-                              : "bg-background border-border text-foreground hover:bg-muted text-xs"
-                          }`}
-                        >
-                          <span className="block text-xs font-bold">{opt.label}</span>
-                          <span className="text-[10px] text-muted-foreground line-clamp-1">{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                      Physical Intensity
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {INTENSITY_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => updatePreference('physicalIntensity', opt.id)}
-                          className={`p-3 rounded-xl border text-center transition-all ${
-                            preferences.physicalIntensity === opt.id
-                              ? "bg-amber-100 text-amber-900 border-amber-400 font-bold"
-                              : "bg-background border-border text-foreground hover:bg-muted text-xs"
-                          }`}
-                        >
-                          <span className="block text-xs font-bold">{opt.label}</span>
-                          <span className="text-[10px] text-muted-foreground line-clamp-1">{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
                   </div>
                 </div>
 
@@ -684,10 +729,10 @@ function TripStudioPlanningPipelineContent() {
                 How do you want to plan?
               </h1>
               <p className="text-sm text-muted-foreground max-w-lg mx-auto mb-10">
-                Choose whether you know specific cities, or prefer our expert system to build the optimal route around your favorite activities.
+                Choose cities directly or discover them through your interests and activities.
               </p>
 
-              <div className="grid sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
+              <div className="grid gap-6 max-w-3xl mx-auto sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -704,7 +749,7 @@ function TripStudioPlanningPipelineContent() {
                     <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-4 group-hover:bg-amber-600 group-hover:text-white transition-colors">
                       <Compass className="w-7 h-7" />
                     </div>
-                    <h3 className="text-xl font-bold text-foreground mb-2">I know activities</h3>
+                    <h3 className="text-xl font-bold text-foreground mb-2">{isModelA ? "I don't know the cities" : "I know activities"}</h3>
                     <p className="text-xs text-muted-foreground leading-relaxed">
                       Select what you love (wildlife, tea hills, surf, ancient temples) and our system maps the perfect cities & hidden places.
                     </p>
@@ -837,7 +882,7 @@ function TripStudioPlanningPipelineContent() {
                     height="320px"
                     className="border border-border/80"
                   />
-                  <DestinationFeasibility cities={preferences.selectedDestinations} totalDays={preferences.durationDays} />
+                  <DestinationFeasibility cities={preferences.selectedDestinations} totalDays={stayDays} />
 
                   <div>
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block mb-2">
@@ -854,7 +899,7 @@ function TripStudioPlanningPipelineContent() {
                               const updated = isSelected
                                 ? preferences.selectedDestinations.filter(c => c !== city.name)
                                 : [...preferences.selectedDestinations, city.name];
-                              const assessment = assessNamedRoute(updated, preferences.durationDays);
+                              const assessment = assessNamedRoute(updated, stayDays);
                               if (!isSelected && assessment.errors.length) { setValidationError(assessment.errors.join(" ")); return; }
                               updatePreference('selectedDestinations', updated);
                             }}
@@ -879,16 +924,16 @@ function TripStudioPlanningPipelineContent() {
               )}
 
               {preferences.planningType === 'experience' &&
-                <DestinationFeasibility cities={interestRouteCities} totalDays={preferences.durationDays} />}
+                <DestinationFeasibility cities={interestRouteCities} totalDays={stayDays} />}
 
               <DepartureDaySelector value={preferences} finalCity={(() => {
-                try { return generateExpertItinerary({ ...preferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
+                try { return generateExpertItinerary({ ...planningPreferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
                 catch { return 'Colombo'; }
               })()} onChange={(choice) => {
                 const next = { ...preferences, ...choice };
                 setPreferences(next);
                 if (dailyPlan.length) {
-                  try { setDailyPlan(generateExpertItinerary(next)); }
+                  try { setDailyPlan(generateExpertItinerary({ ...next, durationDays: stayDays, duration: `${stayDays} Days` })); }
                   catch (cause) { setValidationError(cause instanceof Error ? cause.message : "Choose a feasible route first."); }
                 }
                 saveDepartureDayChoice(choice);
@@ -908,7 +953,7 @@ function TripStudioPlanningPipelineContent() {
                 <button
                   type="button"
                   onClick={handleGenerateItinerary}
-                  disabled={isGenerating}
+                  disabled={isGenerating || hasChildAgeErrors}
                   className="bg-[#0c0f12] text-[#f6ff52] px-9 py-3.5 rounded-full font-bold text-sm hover:bg-black transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
                 >
                   {isGenerating ? (
@@ -931,24 +976,6 @@ function TripStudioPlanningPipelineContent() {
           {wizardStep === 4 && (
             <div className="space-y-8 animate-in fade-in duration-500">
 
-              <section className="mx-auto max-w-5xl rounded-3xl bg-[#0d2b2a] p-6 text-white sm:p-8">
-                <h2 className="font-editorial text-2xl font-bold">Send this route to a travel agency</h2>
-                <p className="mt-2 text-sm text-[#d8e3e2]">Ask an agency for a package based on your itinerary.</p>
-                <BookingInquiryForm label="Inquire about this route" initialArrivalDate={preferences.startDate}
-                  arrivalDay={preferences}
-                  departureDay={preferences}
-                  initialDepartureDate={departureDate}
-                  initialFullName={preferences.user.name || user?.fullName || undefined}
-                  initialEmail={preferences.user.email || user?.email || undefined}
-                  initialPhone={preferences.user.phone || undefined}
-                  notes={`Route: ${[...new Set(dailyPlan.map((day) => day.city))].join(", ")}. Interests: ${preferences.interests.join(", ")}.`}
-                  planDetails={{ interests: preferences.interests, activities: [...new Set(dailyPlan.flatMap((day) => day.suggestedActivities))].slice(0, 30),
-                    cities: [...new Set(dailyPlan.map((day) => day.city))], days: dailyPlan.map((day) => ({
-                      dayNumber: day.dayNumber, date: day.date, city: day.city, morning: day.description,
-                      afternoon: day.suggestedActivities.join(", ") || "Flexible activities", evening: day.title })) }}
-                  className="mt-5 rounded-full bg-[#b6fce1] px-5 py-3 text-xs font-extrabold text-[#0d2b2a] hover:bg-white" />
-              </section>
-
               {/* Itinerary Header */}
               <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#123a4a]/15 text-center">
                 <span className="text-xs font-extrabold uppercase tracking-widest text-amber-700 block mb-1">
@@ -959,13 +986,13 @@ function TripStudioPlanningPipelineContent() {
                 </h1>
                 <p className="text-sm text-muted-foreground max-w-xl mx-auto mb-6">
                   Expertly sequenced based on your {preferences.pace} pace and selected interests.
-                  Review your route, download your PDF, or proceed to add accommodation & dining.
+                  {isModelA ? ' Review your route and send an inquiry to a travel agency.' : ' Review your route, download your PDF, or proceed to add accommodation & dining.'}
                 </p>
 
                 <div className="flex flex-wrap justify-center gap-3 text-xs font-bold">
                   <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{preferences.duration} ({dailyPlan.length} Days)</span>
+                    <span>{stayDays} Days · {stayDays - 1} Nights</span>
                   </span>
                   <span className="bg-muted px-4 py-2 rounded-full border border-border flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-amber-600" />
@@ -1007,6 +1034,7 @@ function TripStudioPlanningPipelineContent() {
                         <img
                           src={day.imageUrl}
                           alt={day.city}
+                          onError={handleImageError}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                         <div className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-md text-[#f6ff52] text-xs font-bold px-2.5 py-1 rounded-full">
@@ -1038,6 +1066,9 @@ function TripStudioPlanningPipelineContent() {
                           <p className="text-xs text-muted-foreground leading-relaxed mb-3">
                             {day.description}
                           </p>
+                          {isModelA && (idx === 0 || dailyPlan[idx - 1].city !== day.city) &&
+                            bookedHotels.filter((hotel) => hotel.stopIndex === stopIndexForDay(dailyPlan, idx)).map((hotel) =>
+                              <p key={hotel.id} className="mb-2 rounded-xl bg-[#b6fce1]/50 px-3 py-2 text-xs font-semibold text-[#0d2b2a]">Hotel added: {hotel.title} ({hotel.tier})</p>)}
 
                           {/* Linked Places inside this City */}
                           {day.places && day.places.length > 0 && (
@@ -1093,19 +1124,28 @@ function TripStudioPlanningPipelineContent() {
                 </div>
               </div>
 
-              {/* ========================================================== */}
-              {/* === ACTION BAR: PDF, EDIT, AND SHINY POPPING "MOVE TO ADD-ONS" === */}
-              {/* ========================================================== */}
+              {/* Final action */}
+              {isModelA && <section className="mx-auto mt-8 max-w-5xl rounded-3xl border border-[#0d2b2a]/15 bg-white p-5 sm:p-6">
+                <h3 className="font-serif text-xl font-bold text-[#0d2b2a]">Booked Hotels</h3>
+                {bookedHotels.length === 0 ? <p className="mt-2 text-sm text-[#46636c]">No hotels added yet. Choose Book Hotels to add a stay to your route.</p> :
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">{bookedHotels.map((hotel) =>
+                    <div key={hotel.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#0d2b2a]/15 p-4">
+                      <div><p className="text-sm font-bold text-[#0d2b2a]">{hotel.title}</p>
+                        <p className="text-xs text-[#46636c]">Stop {hotel.stopIndex + 1}: {hotel.city} · {hotel.tier} · From ${hotel.basePriceUsd ?? "—"} / night</p></div>
+                      <button type="button" onClick={() => setBookedHotels((current) => current.filter((item) => item.id !== hotel.id))}
+                        className="rounded-full border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Cancel</button>
+                    </div>)}</div>}
+              </section>}
               <div className="mt-12 bg-white p-5 sm:p-6 rounded-3xl border-2 border-[#123a4a]/20 shadow-xl flex flex-col md:flex-row items-center justify-between gap-5 max-w-5xl mx-auto">
                 <div className="text-center md:text-left">
                   <span className="text-xs font-extrabold uppercase tracking-widest text-amber-700 block">
-                    Next Phase of Your Booking
+                    {isModelA ? 'Your finished plan' : 'Next Phase of Your Booking'}
                   </span>
                   <h3 className="font-serif text-2xl font-bold text-foreground">
-                    Customize Hotels, Dining & Adventures
+                    {isModelA ? 'Send your itinerary inquiry' : 'Customize Hotels, Dining & Adventures'}
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Select your stays and reserved tables for every stop on your schedule.
+                    {isModelA ? 'Share your route directly with a travel agency.' : 'Select your stays and reserved tables for every stop on your schedule.'}
                   </p>
                 </div>
 
@@ -1113,12 +1153,22 @@ function TripStudioPlanningPipelineContent() {
                   {/* Download PDF button */}
                   <button
                     type="button"
-                    onClick={() => setPdfPaymentModalOpen(true)}
+                    disabled={pdfLoading || !generatedPlan}
+                    onClick={() => {
+                      if (!generatedPlan) return;
+                      setPdfLoading(true); setPdfError(null);
+                      void downloadItineraryPdf(generatedPlan).catch((cause: unknown) =>
+                        setPdfError(cause instanceof Error ? cause.message : "Could not download the itinerary PDF."))
+                        .finally(() => setPdfLoading(false));
+                    }}
                     className="px-5 py-3 rounded-full border border-border text-xs font-bold hover:bg-muted transition-colors flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4 text-foreground" />
-                    <span>Download PDF</span>
+                    <span>{pdfLoading ? "Preparing PDF..." : "Download Plan"}</span>
                   </button>
+
+                  {isModelA && <ModelAHotelModal stops={orderedStops(dailyPlan)} bookedHotels={bookedHotels}
+                    onAdd={(hotel) => setBookedHotels((current) => [...current, hotel])} />}
 
                   {/* Edit Plan button */}
                   <button
@@ -1130,10 +1180,31 @@ function TripStudioPlanningPipelineContent() {
                     <span>Edit Plan</span>
                   </button>
 
-                  {/* SHINY, GLOWING, POPPING "MOVE TO ADD-ONS" CTA */}
-                  <button
+                  {isModelA ? <BookingInquiryForm
+                    label="Inquiry"
+                    showContactPreference
+                    agencyId={selectedAgency?.id || requestedAgencyId || undefined}
+                    agencyName={selectedAgency?.name || searchParams.get('agencyName') || undefined}
+                    initialArrivalDate={preferences.startDate}
+                    initialDepartureDate={departureDate}
+                    initialFullName={preferences.user.name || user?.fullName || undefined}
+                    initialEmail={preferences.user.email || user?.email || undefined}
+                    initialPhone={preferences.user.phone || undefined}
+                    initialTravelExperience={preferences.tier}
+                    arrivalDay={preferences}
+                    departureDay={preferences}
+                    generatedPlan={generatedPlan ?? undefined}
+                    notes={`Travelers: ${preferences.adults} adults, ${preferences.children} children. Child ages: ${preferences.childrenAges.filter((age): age is number => age !== null).join(', ') || 'none'}. ${preferences.specialRequirements}`}
+                    planDetails={{
+                      interests: preferences.interests,
+                      activities: [...new Set(dailyPlan.flatMap((day) => day.suggestedActivities))].slice(0, 30),
+                      cities: [...new Set(dailyPlan.map((day) => day.city))],
+                      days: dailyPlan.map((day) => ({ dayNumber: day.dayNumber, date: day.date, city: day.city,
+                        morning: day.description, afternoon: day.suggestedActivities.join(', ') || 'Flexible activities', evening: day.title })),
+                    }}
+                    className="rounded-full bg-[#0c0f12] px-8 py-4 text-sm font-extrabold text-[#f6ff52] shadow-lg hover:bg-black" /> : <button
                     type="button"
-                    onClick={() => setPhase(2)}
+                    onClick={() => void proceedToAddOns()}
                     className="relative group overflow-hidden px-8 py-4 rounded-full bg-gradient-to-r from-[#0c0f12] via-[#1c242b] to-[#0c0f12] text-[#f6ff52] font-extrabold text-sm tracking-wide shadow-[0_0_25px_rgba(246,255,82,0.65)] hover:shadow-[0_0_40px_rgba(246,255,82,0.9)] hover:scale-105 active:scale-95 transition-all duration-300 border border-[#f6ff52]/50 flex items-center gap-2.5 animate-pulse"
                   >
                     {/* Shimmer effect */}
@@ -1142,9 +1213,13 @@ function TripStudioPlanningPipelineContent() {
                     <Sparkles className="w-4 h-4 text-[#f6ff52] animate-spin" />
                     <span className="relative z-10">Move to Add-ons & Bookings</span>
                     <ArrowRight className="w-4 h-4 text-[#f6ff52] group-hover:translate-x-1 transition-transform relative z-10" />
-                  </button>
+                  </button>}
                 </div>
               </div>
+              {(pdfError || planSaveError) && <div role="alert" className="mx-auto mt-3 max-w-5xl rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                {pdfError && <p>{pdfError}</p>}
+                {planSaveError && <p>{planSaveError} <button type="button" onClick={() => setSaveRetry((count) => count + 1)} className="font-bold underline">Retry save</button></p>}
+              </div>}
 
             </div>
           )}
@@ -1155,7 +1230,7 @@ function TripStudioPlanningPipelineContent() {
       {/* ========================================================================= */}
       {/* ===================== PHASE 2: ADD-ONS WORKSPACE ======================= */}
       {/* ========================================================================= */}
-      {phase === 2 && (
+      {!isModelA && phase === 2 && (
         <div className="pt-2">
 
           {/* TOP 1/4 SCREEN HEIGHT: STICKY HORIZONTAL CART RAIL & SCHEDULE TRACKER */}
@@ -1189,7 +1264,7 @@ function TripStudioPlanningPipelineContent() {
                         className="bg-white/10 border border-white/15 px-3.5 py-2 rounded-xl flex items-center gap-3 shrink-0 relative group hover:bg-white/15 transition-colors"
                       >
                         <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0">
-                          <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+                          <img src={item.image} alt={item.title} onError={handleImageError} className="w-full h-full object-cover" />
                         </div>
                         <div>
                           <span className="text-[10px] font-bold text-[#f6ff52] uppercase block leading-none">
@@ -1259,11 +1334,18 @@ function TripStudioPlanningPipelineContent() {
               </div>
 
               {/* Day Schedule Progress Checklist */}
-              <div className="text-xs font-semibold text-muted-foreground bg-white px-4 py-2 rounded-2xl border border-border">
-                <span>Progress: </span>
-                <span className="font-bold text-foreground">
-                  {cartItems.filter(i => i.category === 'Hotel').length} / {dailyPlan.length} Stays Booked
-                </span>
+              <div className="flex flex-col items-end gap-2">
+                <div className="text-xs font-semibold text-muted-foreground bg-white px-4 py-2 rounded-2xl border border-border">
+                  <span>Progress: </span>
+                  <span className="font-bold text-foreground">
+                    {cartItems.filter(i => i.category === 'Hotel').length} / {dailyPlan.length} Stays Booked
+                  </span>
+                </div>
+                <div className="flex items-center justify-end gap-3">
+                  {draftToast && <div role="status" className="max-w-xs rounded-xl bg-[#0d2b2a] px-4 py-2 text-center text-xs font-bold text-white shadow-lg">Your draft was saved in History and Graph.</div>}
+                  <button type="button" onClick={() => { setAdvanceAfterSave(false); setDraftFormOpen(true); }}
+                    className="rounded-full bg-[#f6ff52] px-5 py-2 text-xs font-extrabold text-[#0c0f12]">Save as Draft</button>
+                </div>
               </div>
             </div>
 
@@ -1363,6 +1445,7 @@ function TripStudioPlanningPipelineContent() {
                       <img
                         src={b.image}
                         alt={b.name}
+                        onError={handleImageError}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">
@@ -1432,7 +1515,7 @@ function TripStudioPlanningPipelineContent() {
       {/* ========================================================================= */}
       {/* ===================== PHASE 3: CHECKOUT & PAYMENT ====================== */}
       {/* ========================================================================= */}
-      {phase === 3 && (
+      {!isModelA && phase === 3 && (
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
 
           {!paymentSuccess ? (
@@ -1483,11 +1566,14 @@ function TripStudioPlanningPipelineContent() {
                         <input
                           required
                           type="tel"
+                          pattern="[+0-9][0-9() .-]{6,39}"
+                          title="Enter a valid phone number with at least 7 digits."
                           placeholder="+94 77 000 0000"
                           className="w-full p-3 rounded-xl bg-background border border-border text-xs text-foreground outline-none focus:border-amber-500"
                           value={preferences.user.phone}
                           onChange={(e) => updatePreference('user', { ...preferences.user, phone: e.target.value })}
                         />
+                        {validationError && <p role="alert" className="mt-1 text-xs font-semibold text-red-700">{validationError}</p>}
                       </div>
                     </div>
                   </div>
@@ -1661,7 +1747,7 @@ function TripStudioPlanningPipelineContent() {
       {/* ========================================================================= */}
       {/* ===================== CATEGORY BOOKING MODAL ============================ */}
       {/* ========================================================================= */}
-      {selectedBusinessForBooking && (
+      {!isModelA && selectedBusinessForBooking && (
         <CategoryBookingModal
           business={selectedBusinessForBooking}
           defaultDate={currentActiveDay.date}
@@ -1671,61 +1757,13 @@ function TripStudioPlanningPipelineContent() {
         />
       )}
 
-      {/* ========================================================================= */}
-      {/* ===================== PDF DOWNLOAD / PAYMENT MODAL ===================== */}
-      {/* ========================================================================= */}
-      {pdfPaymentModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
-          <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl relative">
-            <button
-              onClick={() => setPdfPaymentModalOpen(false)}
-              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="text-center mb-6">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto mb-3">
-                <Download className="w-6 h-6" />
-              </div>
-              <h3 className="font-serif text-2xl font-bold text-foreground">
-                Download Full PDF Itinerary
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Unlock high-resolution maps, driving times, and vouchers for your entire {dailyPlan.length}-day journey.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-muted/60 border border-border flex justify-between items-center mb-6 text-xs">
-              <span className="font-bold text-foreground">Itinerary Packet Fee</span>
-              <span className="font-serif text-xl font-bold text-amber-600">$25.00</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPdfPaymentModalOpen(false);
-                setPdfDownloaded(true);
-                alert("Itinerary PDF successfully unlocked and downloaded!");
-              }}
-              className="w-full py-3.5 rounded-full bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-bold text-xs uppercase tracking-wider transition-colors shadow-md"
-            >
-              Pay $25 & Download Full PDF
-            </button>
-            <p className="text-[10px] text-center text-muted-foreground mt-2">
-              Credited back 100% when you book through LankaTripStudio.
-            </p>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }
 
 function PlanningModelRouter() {
   const searchParams = useSearchParams();
-  return searchParams.get("model") === "A" ? <ModelAPlanner /> : <TripStudioPlanningPipelineContent />;
+  return <TripStudioPlanningPipelineContent model={searchParams.get("model") === "A" ? "A" : "B"} />;
 }
 
 export default function TripStudioPlanningPipeline() {

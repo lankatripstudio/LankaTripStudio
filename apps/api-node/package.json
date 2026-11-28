@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate",
+    "db:seed": "tsx prisma/seed.ts",
     "db:dump": "node scripts/backup.mjs",
     "db:schema": "node scripts/backup.mjs --schema-only",
     "swagger": "node scripts/swagger.mjs",
