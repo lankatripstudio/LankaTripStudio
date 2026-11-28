@@ -45,6 +45,7 @@ export function usePublicCatalog() {
   const [cities, setCities] = useState<CityData[]>([]);
   const [listings, setListings] = useState<BusinessListing[]>([]);
   const [activities, setActivities] = useState<BusinessListing[]>([]);
+  const [domains, setDomains] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -52,14 +53,15 @@ export function usePublicCatalog() {
     let request = 0;
     const refresh = () => {
       const version = ++request;
-      setCities([]); setListings([]); setActivities([]); setLoading(true);
+      setCities([]); setListings([]); setActivities([]); setDomains([]); setLoading(true);
       void Promise.all([fetch(`${API_BASE}/api/catalog/cities`, { cache: "no-store" }),
       fetch(`${API_BASE}/api/catalog/listings`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/catalog/activities`, { cache: "no-store" })]).then(async ([cityResponse, listingResponse, activityResponse]) => {
-      if (!cityResponse.ok || !listingResponse.ok || !activityResponse.ok) throw new Error("Catalog unavailable");
-      const [apiCities, apiListings, apiActivities] = await Promise.all([
+      fetch(`${API_BASE}/api/catalog/activities`, { cache: "no-store" }),
+      fetch(`${API_BASE}/api/catalog/domains`, { cache: "no-store" })]).then(async ([cityResponse, listingResponse, activityResponse, domainResponse]) => {
+      if (!cityResponse.ok || !listingResponse.ok || !activityResponse.ok || !domainResponse.ok) throw new Error("Catalog unavailable");
+      const [apiCities, apiListings, apiActivities, apiDomains] = await Promise.all([
         cityResponse.json() as Promise<ApiCity[]>, listingResponse.json() as Promise<ApiListing[]>,
-        activityResponse.json() as Promise<ApiActivity[]>]);
+        activityResponse.json() as Promise<ApiActivity[]>, domainResponse.json() as Promise<{ domainKey: string }[]>]);
       if (!active || version !== request) return;
       setCities(apiCities.map((city) => ({ id: city.id, name: city.name, region: city.province,
         lat: city.latitude, lng: city.longitude, description: city.description, imageUrl: imageUrl(city.imageUrl),
@@ -69,6 +71,7 @@ export function usePublicCatalog() {
           imageUrl: imageUrl(activity.imageUrl || city.imageUrl) })) })));
       setListings(apiListings.map(toBusiness));
       setActivities(apiActivities.map(toActivity));
+      setDomains(apiDomains.map((domain) => domain.domainKey));
       setError(null);
       setLoading(false);
     }).catch(() => { if (active && version === request) { setError("The live catalog is unavailable. Please try again shortly."); setLoading(false); } });
@@ -77,5 +80,5 @@ export function usePublicCatalog() {
     window.addEventListener("focus", refresh);
     return () => { active = false; window.removeEventListener("focus", refresh); };
   }, []);
-  return { cities, listings, activities, loading, error };
+  return { cities, listings, activities, domains, loading, error };
 }

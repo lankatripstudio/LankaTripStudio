@@ -1,4 +1,6 @@
 import PDFDocument from "pdfkit";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { sendMail } from "./mailService";
 
 export interface AgreementRecord {
@@ -45,6 +47,12 @@ export async function generateAgreementPdf(agreement: AgreementRecord): Promise<
     pdf.fontSize(8).fillColor("#46636c").text("Lanka Trip Studio • Digitally Signed Partner Record", 40, 790, { align: "center" });
     pdf.end();
   });
+}
+
+export async function saveApprovedAgreementFile(agreementId: string, pdf: Buffer): Promise<void> {
+  const directory = path.resolve(process.cwd(), "storage/agreements");
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, `${agreementId}.pdf`), pdf);
 }
 
 export async function generateSupplierAgreementPreviewPdf(supplier: { SupplierCode: string; BusinessName: string;

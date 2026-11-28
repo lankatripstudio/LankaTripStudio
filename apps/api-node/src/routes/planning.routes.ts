@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client";
 import { db } from "../db";
+import { domainForListing, publicCityNames, visibleDomainKeys } from "../lib/domainVisibility";
 import { auditData } from "../lib/audit";
 import { parseArrivalDay } from "../services/arrivalDay";
 import { parseDepartureDay } from "../services/departureDay";
@@ -108,7 +109,10 @@ generatedPlanningRoutes.post("/itinerary-pdf", route(async (req, res) => {
 async function draftRouteError(destinationsCsv: string, totalDays: number): Promise<string | null> {
   const names = [...new Set(destinationsCsv.split(",").map((name) => name.trim()).filter(Boolean))];
   if (!names.length) return "Choose at least Colombo as your arrival location.";
-  const catalog = await db.cities.findMany({ select: { Id: true, Name: true, Latitude: true, Longitude: true } });
+  const publicNames = await publicCityNames();
+  const catalog = (await db.cities.findMany({ where: { IsVisible: true },
+    select: { Id: true, Name: true, Latitude: true, Longitude: true } }))
+    .filter((city) => publicNames.has(city.Name.toLowerCase()));
   const cities = names.map((name) => catalog.find((city) => city.Name.toLowerCase() === name.toLowerCase()));
   if (cities.some((city) => !city)) return "Choose destinations from the Sri Lanka city catalog so driving time can be checked.";
   const assessment = assessRoute(cities.filter((city): city is NonNullable<typeof city> => Boolean(city))
@@ -278,6 +282,10 @@ draftRoutes.post("/:id/items", route(async (req, res) => {
   if (!draft) { res.status(404).json({ message: "Trip draft not found." }); return; }
   const listing = await db.listings.findUnique({ where: { Id: String(req.body?.listingId ?? "") } });
   if (!listing) { res.status(400).json({ message: "Selected listing does not exist." }); return; }
+  const visible = await visibleDomainKeys();
+  if (!listing.IsPublished || !listing.IsVisible || !visible.has(domainForListing(listing.Category, listing.Title, listing.DomainKey))) {
+    res.status(400).json({ message: "This listing is currently hidden from travelers." }); return;
+  }
   const day = Number(req.body.dayNumber);
   if (!Number.isInteger(day) || day < 1 || day > draft.Nights + 1 || !draft.StartDate) {
     res.status(400).json({ message: "Choose a valid itinerary day within the saved trip dates." }); return;

@@ -4,6 +4,7 @@ import { bookingPaths, dateOnly, enumName, id, money, now, param, roundMoney, ro
 import { requireRole } from "../middleware/auth";
 import { bookingDto } from "./checkout.routes";
 import { listingSummary } from "./catalog.routes";
+import { domainForListing, publicCityNames, visibleDomainKeys } from "../lib/domainVisibility";
 
 export const agencyRoutes = Router();
 export const modelBRoutes = Router();
@@ -68,13 +69,13 @@ agencyRoutes.post("/briefs/:draftId/confirm", route(async (req, res) => {
 
 modelBRoutes.get("/recommendations", route(async (req, res) => {
   const destination = String(req.query.destination ?? "").trim();
-  const hiddenCities = await db.cities.findMany({ where: { IsVisible: false }, select: { Name: true } });
-  const hidden = new Set(hiddenCities.map((city) => city.Name.toLowerCase()));
+  const [publicCities, visible, allCities] = await Promise.all([publicCityNames(), visibleDomainKeys(), db.cities.findMany({ select: { Name: true } })]);
+  const hidden = new Set(allCities.map((city) => city.Name.toLowerCase()).filter((name) => !publicCities.has(name)));
   const listings = await db.listings.findMany({ where: { IsPublished: true, IsVisible: true,
     ...(destination ? { Destination: { equals: destination, mode: "insensitive" as const } } : {}),
     Suppliers: { VerificationStatus: 3 },
   }, include: { Suppliers: true }, orderBy: { BasePriceUsd: "asc" } });
-  const eligible = listings.filter((listing) => !hidden.has(listing.Destination.toLowerCase()) && listing.Suppliers.SltdaLicenseNumber &&
+  const eligible = listings.filter((listing) => !hidden.has(listing.Destination.toLowerCase()) && visible.has(domainForListing(listing.Category, listing.Title, listing.DomainKey)) && listing.Suppliers.SltdaLicenseNumber &&
     listing.Suppliers.LicenseExpiryDate && listing.Suppliers.LicenseExpiryDate >= now() &&
     listing.ImageUrl && listing.Title && listing.Description && money(listing.BasePriceUsd) > 0 &&
     listing.CancellationPolicyText && listing.FreeCancellationDaysBefore != null &&

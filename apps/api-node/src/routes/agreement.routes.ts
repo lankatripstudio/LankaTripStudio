@@ -12,7 +12,8 @@ function dto(item: Awaited<ReturnType<typeof db.partnerAgreements.findFirst>> & 
     contactEmail: item.ContactEmail, sltdaLicenseNumber: item.SltdaLicenseNumber,
     commissionRate: money(item.CommissionRate), agreementVersion: item.AgreementVersion,
     signatoryName: item.SignatoryName, signatoryTitle: item.SignatoryTitle,
-    signatureDataUrl: item.SignatureDataUrl, signedAtUtc: item.SignedAtUtc, emailSent: item.EmailSent, status: item.Status };
+    signatureDataUrl: item.SignatureDataUrl, signedAtUtc: item.SignedAtUtc, emailSent: item.EmailSent,
+    status: item.Status, agreementPdfUrl: item.AgreementPdfUrl, hasApprovedPdf: item.Status === "APPROVED" && !!item.AgreementPdfData };
 }
 
 agreementRoutes.get("/", route(async (req, res) => {
@@ -41,13 +42,18 @@ agreementRoutes.post("/sign", route(async (req, res) => {
     CommissionRate: role === "Supplier" ? supplier?.CommissionRate ?? .12 : .15, AgreementVersion: "v2026.1",
     SignatoryName: String(input.signatoryName).trim(), SignatoryTitle: String(input.signatoryTitle ?? "").trim(),
     SignatureDataUrl: String(input.signatureDataUrl), SignedAtUtc: timestamp,
-    Status: supplier?.AgreementStatus ?? "PENDING",
+    Status: "PENDING",
   };
   let pdf: Buffer;
   try { pdf = await generateAgreementPdf(agreement); }
   catch { res.status(400).json({ message: "A valid PNG signature is required." }); return; }
   const emailSent = await sendAgreementEmail(agreement, pdf);
-  const saved = await db.partnerAgreements.create({ data: { ...agreement, EmailSent: emailSent } });
+  const saved = await db.$transaction(async (tx) => {
+    const item = await tx.partnerAgreements.create({ data: { ...agreement, EmailSent: emailSent } });
+    if (supplier && role === "Supplier") await tx.suppliers.update({ where: { Id: supplier.Id }, data: {
+      AgreementStatus: "PENDING", AgreementPdfUrl: null, AgreementPdfData: null, UpdatedAtUtc: timestamp } });
+    return item;
+  });
   res.json(dto(saved));
 }));
 
@@ -55,6 +61,6 @@ agreementRoutes.get("/:id/pdf", route(async (req, res) => {
   const agreement = await db.partnerAgreements.findUnique({ where: { Id: param(req.params.id) } });
   if (!agreement) { res.sendStatus(404); return; }
   if (!req.user!.roles.includes("Admin") && agreement.UserId !== req.user!.id) { res.sendStatus(403); return; }
-  const pdf = await generateAgreementPdf(agreement);
+  const pdf = agreement.AgreementPdfData ? Buffer.from(agreement.AgreementPdfData) : await generateAgreementPdf(agreement);
   res.type("application/pdf").attachment(`LankaTripStudio-${agreement.PartnerRole}-Agreement.pdf`).send(pdf);
 }));

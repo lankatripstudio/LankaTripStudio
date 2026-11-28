@@ -18,6 +18,8 @@ export interface PartnerAgreementRecord {
   signedAtUtc: string;
   emailSent: boolean;
   status: string;
+  agreementPdfUrl?: string | null;
+  hasApprovedPdf?: boolean;
 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
@@ -27,11 +29,13 @@ export function PartnerAgreementPanel({
   defaultBusinessName = "",
   defaultEmail = "",
   defaultLicense = "",
+  onAgreementChange,
 }: {
   partnerRole: "Supplier" | "Agency";
   defaultBusinessName?: string;
   defaultEmail?: string;
   defaultLicense?: string;
+  onAgreementChange?: (status: string) => void;
 }) {
   const { token } = useAuth();
   const [agreement, setAgreement] = useState<PartnerAgreementRecord | null>(null);
@@ -142,6 +146,7 @@ export function PartnerAgreementPanel({
 
       const saved: PartnerAgreementRecord = await res.json();
       setAgreement(saved);
+      onAgreementChange?.(saved.status);
       setNotice(
         saved.emailSent
           ? `Agreement signed, saved to your dashboard, and emailed as PDF to ${saved.contactEmail}.`
@@ -154,21 +159,28 @@ export function PartnerAgreementPanel({
     }
   };
 
-  const handleDownloadPdf = async (agreementId: string) => {
-    const res = await fetch(`${API_BASE}/api/partner/agreement/${agreementId}/pdf`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) {
-      setError("Could not download PDF.");
-      return;
+  const handleDownloadPdf = async (agreementId: string, approved = false) => {
+    const preview = approved ? window.open("", "_blank") : null;
+    if (preview) preview.opener = null;
+    try {
+      const res = await fetch(`${API_BASE}/api/partner/agreement/${agreementId}/pdf`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Could not load agreement PDF.");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      if (preview) preview.location.href = url;
+      else {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `LankaTripStudio-${partnerRole}-Agreement.pdf`;
+        a.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      preview?.close();
+      setError("Could not open the agreement PDF.");
     }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `LankaTripStudio-${partnerRole}-Agreement.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   if (loading) {
@@ -208,10 +220,10 @@ export function PartnerAgreementPanel({
 
             <button
               type="button"
-              onClick={() => handleDownloadPdf(agreement.id)}
+              onClick={() => handleDownloadPdf(agreement.id, agreement.status === "APPROVED")}
               className="rounded-full bg-[#f6ff52] px-5 py-2.5 text-xs font-extrabold text-[#0c0f12] shadow-sm"
             >
-              ↓ Download Signed PDF
+              {agreement.status === "APPROVED" ? "View / Download Approved Agreement PDF" : "Download Signed PDF"}
             </button>
           </div>
 

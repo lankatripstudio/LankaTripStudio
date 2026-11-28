@@ -15,10 +15,13 @@ interface CatalogAgency { id: string; businessName: string; cityDistrict: string
 import { handleImageError } from "@/lib/imageFallback";
 
 export default function AgenciesDirectoryPage() {
-  const { cities, loading: catalogLoading } = usePublicCatalog();
+  const { cities, domains, loading: catalogLoading } = usePublicCatalog();
   const knownCities = new Set(CITIES_DATABASE.map((city) => city.name.toLowerCase()));
   const visibleCities = new Set(cities.map((city) => city.name.toLowerCase()));
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>("All");
+  const specialtyTabs = ["All", ...(domains.includes("culture_heritage") ? ["Heritage"] : []),
+    ...(domains.includes("adventure_wildlife") ? ["Adventure"] : []), "Family", "Halal"];
+  const effectiveSpecialty = specialtyTabs.includes(selectedSpecialty) ? selectedSpecialty : "All";
   const [catalogAgencies, setCatalogAgencies] = useState<CatalogAgency[]>([]);
   useEffect(() => {
     let active = true;
@@ -30,11 +33,22 @@ export default function AgenciesDirectoryPage() {
     return () => { active = false; };
   }, []);
 
-  const filteredAgencies = (selectedSpecialty === "All"
+  const filteredAgencies = (effectiveSpecialty === "All"
     ? TRAVEL_AGENCIES_DATABASE
-    : TRAVEL_AGENCIES_DATABASE.filter(a => a.specialties.some(s => s.toLowerCase().includes(selectedSpecialty.toLowerCase()))))
-    .map((agency) => ({ ...agency, packages: catalogLoading ? [] : agency.packages.filter((pkg) =>
-      pkg.destinations.every((name) => !knownCities.has(name.toLowerCase()) || visibleCities.has(name.toLowerCase()))) }));
+    : TRAVEL_AGENCIES_DATABASE.filter(a => a.specialties.some(s => s.toLowerCase().includes(effectiveSpecialty.toLowerCase()))))
+    .map((agency) => ({ ...agency, packages: catalogLoading ? [] : agency.packages.filter((pkg) => {
+      const text = `${pkg.title} ${pkg.highlights.join(" ")}`.toLowerCase();
+      const associated = [
+        /gem|jewel|sapphire/.test(text) && "gem_jewelleries",
+        /beach|water|surf|coast/.test(text) && "beaches_water",
+        /heritage|culture|temple|history/.test(text) && "culture_heritage",
+        /wildlife|adventure|safari|nature|hiking/.test(text) && "adventure_wildlife",
+        /food|dining|culinary/.test(text) && "food_dining",
+      ].filter((key): key is string => typeof key === "string");
+      if (associated.length === 0) associated.push("stay");
+      return associated.every((key) => domains.includes(key)) && pkg.destinations.every((name) =>
+        !knownCities.has(name.toLowerCase()) || visibleCities.has(name.toLowerCase()));
+    }) }));
 
   return (
     <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
@@ -73,13 +87,13 @@ export default function AgenciesDirectoryPage() {
             Explore 3 Official Agencies:
           </span>
           <div className="flex flex-wrap gap-2">
-            {["All", "Heritage", "Adventure", "Family", "Halal"].map((tab) => (
+            {specialtyTabs.map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setSelectedSpecialty(tab)}
                 className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  selectedSpecialty === tab
+                  effectiveSpecialty === tab
                     ? "bg-[#0c0f12] text-[#f6ff52]"
                     : "bg-muted text-muted-foreground hover:text-foreground"
                 }`}

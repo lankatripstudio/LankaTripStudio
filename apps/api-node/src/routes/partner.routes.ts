@@ -16,6 +16,7 @@ function profileDto(s: Suppliers) { return {
   contactEmail: s.ContactEmail, contactPhone: s.ContactPhone, sltdaLicenseNumber: s.SltdaLicenseNumber,
   licenseExpiryDate: dateOnly(s.LicenseExpiryDate), verificationStatus: enumName(verificationStatuses, s.VerificationStatus),
   commissionRate: money(s.CommissionRate), bankAccountMasked: s.BankAccountMasked,
+  agreementStatus: s.AgreementStatus, hasApprovedAgreementPdf: s.AgreementStatus === "APPROVED" && !!s.AgreementPdfData,
 }; }
 function listingDto(l: Listings) { return {
   id: l.Id, title: l.Title, description: l.Description, category: enumName(categories, l.Category),

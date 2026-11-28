@@ -1,13 +1,78 @@
 import { Router } from "express";
+import { z } from "zod";
+import { createHash } from "node:crypto";
 import { db } from "../db";
 import { categories, dateOnly, enumIndex, enumName, id, money, now, param, paymentStatuses, route, tripStatuses, verificationStatuses } from "../lib/core";
 import { requireRole } from "../middleware/auth";
-import { generateAgreementPdf, generateSupplierAgreementPreviewPdf } from "../services/agreementService";
+import { generateAgreementPdf, generateSupplierAgreementPreviewPdf, saveApprovedAgreementFile } from "../services/agreementService";
 
 export const adminRoutes = Router();
 export const financeRoutes = Router();
 adminRoutes.use(requireRole("Admin"));
 financeRoutes.use(requireRole("Finance", "Admin"));
+
+const disputeInput = z.object({ bookingReference: z.string().trim().min(2).max(100),
+  travelerName: z.string().trim().min(2).max(150), item: z.string().trim().min(2).max(200),
+  requestedUsd: z.coerce.number().positive().max(1_000_000), policy: z.string().trim().min(2).max(2000) });
+
+financeRoutes.get("/disputes", route(async (_req, res) => {
+  const cases = await db.financeDispute.findMany({ orderBy: { createdAt: "desc" } });
+  res.json(cases.map((item) => ({ ...item, requestedUsd: money(item.requestedUsd) })));
+}));
+
+financeRoutes.post("/disputes", route(async (req, res) => {
+  const parsed = disputeInput.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ message: parsed.error.issues[0]?.message ?? "Invalid dispute case." }); return; }
+  const item = await db.financeDispute.create({ data: parsed.data });
+  res.status(201).json({ ...item, requestedUsd: money(item.requestedUsd) });
+}));
+
+financeRoutes.patch("/disputes/:id", route(async (req, res) => {
+  const caseId = param(req.params.id);
+  const status = String(req.body?.status ?? "");
+  const note = String(req.body?.decisionNote ?? "").trim();
+  if (!z.uuid().safeParse(caseId).success || !["APPROVED", "DENIED", "ESCALATED"].includes(status) || !note) {
+    res.status(400).json({ message: "Choose a valid case, decision, and decision note." }); return;
+  }
+  const original = await db.financeDispute.findUnique({ where: { id: caseId } });
+  if (!original) { res.sendStatus(404); return; }
+  const updated = await db.$transaction(async (tx) => {
+    const item = await tx.financeDispute.update({ where: { id: caseId }, data: { status, decisionNote: note } });
+    await tx.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: req.user!.id,
+      ActorRole: req.user!.roles[0] ?? "Finance", Action: `Dispute_${status}`, EntityName: "FinanceDispute", EntityId: caseId,
+      BeforeJson: JSON.stringify({ status: original.status }), AfterJson: JSON.stringify({ status, decisionNote: note }),
+      Source: "Finance console" } });
+    return item;
+  });
+  res.json({ ...updated, requestedUsd: money(updated.requestedUsd) });
+}));
+
+financeRoutes.get("/payout-batches", route(async (_req, res) => {
+  const batches = await db.financePayoutBatch.findMany({ orderBy: { approvedAt: "desc" } });
+  res.json(batches.map((batch) => ({ ...batch, netAmountUsd: money(batch.netAmountUsd) })));
+}));
+
+financeRoutes.post("/payout-batches", route(async (req, res) => {
+  const [entries, batches] = await Promise.all([
+    db.paymentLedgers.findMany({ where: { IsSettled: true }, orderBy: { CreatedAtUtc: "asc" } }),
+    db.financePayoutBatch.findMany({ select: { ledgerIds: true } }),
+  ]);
+  const batched = new Set(batches.flatMap((batch) => Array.isArray(batch.ledgerIds) ? batch.ledgerIds.map(String) : []));
+  const fresh = entries.filter((entry) => !batched.has(entry.Id));
+  const netAmountUsd = fresh.reduce((sum, entry) => sum + money(entry.Amount) - money(entry.GatewayFee), 0);
+  if (!fresh.length || netAmountUsd <= 0) { res.status(409).json({ message: "No positive settled balance is ready for a new payout batch." }); return; }
+  const ledgerIds = fresh.map((entry) => entry.Id);
+  const ledgerFingerprint = createHash("sha256").update(ledgerIds.join(",")).digest("hex");
+  const created = await db.$transaction(async (tx) => {
+    const batch = await tx.financePayoutBatch.create({ data: { ledgerFingerprint, ledgerIds,
+      netAmountUsd, approvedByUserId: req.user!.id } });
+    await tx.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: req.user!.id,
+      ActorRole: req.user!.roles[0] ?? "Finance", Action: "PayoutBatchApproved", EntityName: "FinancePayoutBatch", EntityId: batch.id,
+      AfterJson: JSON.stringify({ ledgerIds, netAmountUsd }), Source: "Finance console" } });
+    return batch;
+  });
+  res.status(201).json({ ...created, netAmountUsd: money(created.netAmountUsd) });
+}));
 
 adminRoutes.get("/suppliers", route(async (_req, res) => {
   const suppliers = await db.suppliers.findMany({ include: { _count: { select: { Listings: true } } }, orderBy: { CreatedAtUtc: "desc" } });
@@ -31,11 +96,20 @@ adminRoutes.patch("/suppliers/:supplierId/verification", route(async (req, res) 
   const rate = req.body?.commissionRate == null ? null : Number(req.body.commissionRate);
   const commission = rate != null && rate >= 0 && rate <= .5 ? rate : money(supplier.CommissionRate);
   const agreementStatus = status === 3 ? "APPROVED" : "PENDING";
+  const agreement = await db.partnerAgreements.findFirst({ where: { UserId: supplier.OwnerUserId, PartnerRole: "Supplier" }, orderBy: { SignedAtUtc: "desc" } });
+  if (status === 3 && !agreement) { res.status(409).json({ message: "The supplier must sign a Partner Agreement before approval." }); return; }
+  const approvedPdf = status === 3 && agreement ? await generateAgreementPdf({ ...agreement, Status: "APPROVED", CommissionRate: commission }) : null;
+  if (approvedPdf && agreement) await saveApprovedAgreementFile(agreement.Id, approvedPdf);
   await db.$transaction(async (tx) => {
     await tx.suppliers.update({ where: { Id: supplier.Id }, data: { VerificationStatus: status, AgreementStatus: agreementStatus,
+      AgreementPdfUrl: approvedPdf && agreement ? `/api/partner/agreement/${agreement.Id}/pdf` : null,
+      AgreementPdfData: approvedPdf ? new Uint8Array(approvedPdf) : null,
       CommissionRate: commission, UpdatedAtUtc: now() } });
     await tx.partnerAgreements.updateMany({ where: { UserId: supplier.OwnerUserId, PartnerRole: "Supplier" },
-      data: { Status: agreementStatus } });
+      data: { Status: agreementStatus, AgreementPdfUrl: null, AgreementPdfData: null } });
+    if (approvedPdf && agreement) await tx.partnerAgreements.update({ where: { Id: agreement.Id },
+      data: { Status: "APPROVED", CommissionRate: commission, AgreementPdfUrl: `/api/partner/agreement/${agreement.Id}/pdf`,
+        AgreementPdfData: new Uint8Array(approvedPdf) } });
     await tx.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: req.user!.id,
       ActorRole: "Admin", Action: `SupplierVerification_${enumName(verificationStatuses, status)}`,
       EntityName: "Supplier", EntityId: supplier.Id,
@@ -51,7 +125,9 @@ adminRoutes.get("/suppliers/:supplierId/agreement-pdf", route(async (req, res) =
   if (!supplier) { res.sendStatus(404); return; }
   const agreement = await db.partnerAgreements.findFirst({ where: { UserId: supplier.OwnerUserId, PartnerRole: "Supplier" },
     orderBy: { SignedAtUtc: "desc" } });
-  const pdf = agreement ? await generateAgreementPdf({ ...agreement, Status: supplier.AgreementStatus })
+  const pdf = supplier.AgreementPdfData ? Buffer.from(supplier.AgreementPdfData)
+    : agreement?.AgreementPdfData ? Buffer.from(agreement.AgreementPdfData)
+    : agreement ? await generateAgreementPdf({ ...agreement, Status: supplier.AgreementStatus })
     : await generateSupplierAgreementPreviewPdf(supplier);
   res.type("application/pdf").attachment(`LankaTripStudio-${supplier.SupplierCode}-Agreement.pdf`).send(pdf);
 }));

@@ -8,6 +8,8 @@ import { SidebarNavItem, WorkspaceSidebar } from "@/components/WorkspaceSidebar"
 import { fetchListings, ListingSummary } from "@/lib/planningApi";
 import {
   fetchFinanceOverview,
+  fetchFinanceDisputes, createFinanceDispute, decideFinanceDispute, type FinanceDispute,
+  fetchPayoutBatches, approvePayoutBatch, type FinancePayoutBatch,
   FinanceLedgerItem,
   FinanceOverview,
   issueBookingRefund,
@@ -46,6 +48,10 @@ export default function FinanceConsolePage() {
   const { user } = useAuth();
   const [section, setSection] = useState("overview");
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
+  const [disputes, setDisputes] = useState<FinanceDispute[]>([]);
+  const [payoutBatches, setPayoutBatches] = useState<FinancePayoutBatch[]>([]);
+  const [disputeForm, setDisputeForm] = useState({ bookingReference: "", travelerName: "", item: "", requestedUsd: "", policy: "" });
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const [listings, setListings] = useState<ListingSummary[]>([]);
   const [listingsUnavailable, setListingsUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -59,10 +65,12 @@ export default function FinanceConsolePage() {
     user?.roles.includes("Finance") || user?.roles.includes("Admin");
 
   const loadFinance = async () => {
-    const [data, publishedListings] = await Promise.all([
-      fetchFinanceOverview(), fetchListings().catch(() => null),
+    const [data, publishedListings, disputeCases, batches] = await Promise.all([
+      fetchFinanceOverview(), fetchListings().catch(() => null), fetchFinanceDisputes(), fetchPayoutBatches(),
     ]);
     setOverview(data);
+    setDisputes(disputeCases);
+    setPayoutBatches(batches);
     setListings(publishedListings ?? []);
     setListingsUnavailable(publishedListings === null);
   };
@@ -123,6 +131,47 @@ export default function FinanceConsolePage() {
     }
   };
 
+  const handleCreateDispute = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError(null); setMessage(null);
+    try { await createFinanceDispute({ ...disputeForm, requestedUsd: Number(disputeForm.requestedUsd) });
+      setDisputeForm({ bookingReference: "", travelerName: "", item: "", requestedUsd: "", policy: "" });
+      await loadFinance(); setMessage("Dispute case saved."); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not create dispute case."); }
+    finally { setBusy(false); }
+  };
+
+  const handleDecideDispute = async (item: FinanceDispute, status: "APPROVED" | "DENIED" | "ESCALATED") => {
+    const decisionNote = decisionNotes[item.id] ?? "";
+    if (!decisionNote.trim()) { setError("Enter a decision note before updating a dispute case."); return; }
+    setBusy(true); setError(null); setMessage(null);
+    try { await decideFinanceDispute(item.id, status, decisionNote.trim()); await loadFinance();
+      setDecisionNotes((current) => ({ ...current, [item.id]: "" })); setMessage(`Dispute ${item.bookingReference} marked ${status.toLowerCase()}.`); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update dispute case."); }
+    finally { setBusy(false); }
+  };
+
+  const handleApprovePayoutBatch = async () => {
+    setBusy(true); setError(null); setMessage(null);
+    try { const batch = await approvePayoutBatch(); await loadFinance();
+      setMessage(`Payout batch ${batch.id.slice(0, 8)} approved for $${batch.netAmountUsd.toFixed(2)} USD.`); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not approve payout batch."); }
+    finally { setBusy(false); }
+  };
+
+  const exportCsv = () => {
+    const rows = [["Booking", "Provider", "Transaction", "Type", "Gross", "Fees", "Net", "Settlement"],
+      ...(overview?.ledgerEntries ?? []).map((entry) => [entry.bookingReference, entry.gatewayProvider,
+        entry.gatewayTransactionRef, entry.entryType, entry.amount.toFixed(2), entry.gatewayFee.toFixed(2),
+        entry.netAmount.toFixed(2), entry.isSettled ? "Settled" : "Pending"])];
+    const csv = rows.map((row) => row.map((cell) => {
+      const safe = /^[=+@\-]/.test(cell) ? `'${cell}` : cell;
+      return `"${safe.replaceAll('"', '""')}"`;
+    }).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "gateway-settlements.csv"; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   if (loading && isAuthorized) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-12">
@@ -155,12 +204,8 @@ export default function FinanceConsolePage() {
 
   const navItems: SidebarNavItem[] = [
     { id: "overview", label: "Overview" },
-    {
-      id: "reconciliation",
-      label: "Reconciliation",
-      badge: overview?.ledgerEntries.length ?? 0,
-    },
-    { id: "batches", label: "Payout batches" },
+    { id: "payments", label: "Payments & payouts", badge: overview?.ledgerEntries.length ?? 0 },
+    { id: "refunds", label: "Refunds & disputes" },
     { id: "commissions", label: "Commission rules" },
     { id: "featured", label: "Featured listings" },
     { id: "performance", label: "Performance reports" },
@@ -168,7 +213,7 @@ export default function FinanceConsolePage() {
   ];
 
   const entries = overview?.ledgerEntries ?? [];
-  const pendingEntries = entries.filter((entry) => !entry.isSettled);
+  const pendingEntries = entries.filter((entry) => entry.entryType !== "Refund" && !entry.isSettled);
   const reconciliationEntries = entries.filter((entry) =>
     settlementFilter === "all" || (settlementFilter === "pending" ? !entry.isSettled : entry.isSettled));
   const monthlyReport = Object.values(entries.reduce<Record<string, {
@@ -191,7 +236,7 @@ export default function FinanceConsolePage() {
   return (
     <div className="flex min-h-screen flex-col bg-[#d8e3e2] lg:flex-row">
       <WorkspaceSidebar
-        workspaceLabel="Admin • Finance & Growth"
+        workspaceLabel="Finance Dashboard"
         items={navItems}
         activeId={section}
         onSelect={setSection}
@@ -204,8 +249,8 @@ export default function FinanceConsolePage() {
           </span>
           <h1 className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
             {section === "overview" && "Finance overview"}
-            {section === "reconciliation" && "Reconcile gateway transactions"}
-            {section === "batches" && "Payout batches • settlement close"}
+            {section === "payments" && "Payments & payouts"}
+            {section === "payments" && "Payout batches • settlement close"}
             {section === "commissions" && "Commission rules & platform fees"}
             {section === "featured" && "Featured listings"}
             {section === "performance" && "Monthly finance performance"}
@@ -265,7 +310,7 @@ export default function FinanceConsolePage() {
             <div className="rounded-3xl bg-white p-6 shadow-sm">
               <h2 className="font-editorial text-xl font-bold">Settlement status</h2>
               <p className="mt-3 text-sm text-[#46636c]">{pendingEntries.length} transactions need reconciliation.</p>
-              <button type="button" onClick={() => { setSettlementFilter("pending"); setSection("reconciliation"); }}
+              <button type="button" onClick={() => { setSettlementFilter("pending"); setSection("payments"); }}
                 className="mt-4 rounded-full bg-[#f6ff52] px-4 py-2 text-xs font-extrabold">Review pending transactions</button>
             </div>
             <div className="rounded-3xl bg-white p-6 shadow-sm">
@@ -278,7 +323,16 @@ export default function FinanceConsolePage() {
           </div>
         )}
 
-        {section === "reconciliation" && (
+        {section === "payments" && overview && <div className="mt-6 grid gap-4 sm:grid-cols-4">
+          {[["Gateway collected", overview.grossCollectedUsd], ["Net settled", overview.netSettledUsd],
+            ["Settlement pending", overview.pendingSettlementUsd], ["Gateway fees", overview.totalGatewayFeesUsd]]
+            .map(([label, value]) => <div key={label} className="rounded-2xl bg-white p-5">
+              <p className="text-xs text-[#46636c]">{label}</p>
+              <p className="mt-1 text-2xl font-bold">${Number(value).toFixed(2)}</p>
+            </div>)}
+        </div>}
+
+        {section === "payments" && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-4">
             <p className="text-xs font-semibold text-[#123a4a]">{pendingEntries.length} pending · {entries.length - pendingEntries.length} settled</p>
             <div className="flex gap-2">{(["pending", "settled", "all"] as const).map((filter) =>
@@ -287,8 +341,13 @@ export default function FinanceConsolePage() {
           </div>
         )}
 
+        {section === "payments" && <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-editorial text-xl font-bold">Gateway Settlement Batches & Ledger</h2>
+          <button type="button" onClick={exportCsv} className="rounded-full border border-[#0c0f12] px-4 py-2 text-xs font-bold">Export CSV</button>
+        </div>}
+
         {/* RECONCILIATION LEDGER TABLE */}
-        {section === "reconciliation" && (
+        {section === "payments" && (
           <div className="mt-6 overflow-x-auto rounded-3xl border border-[#123a4a]/10 bg-white shadow-sm">
             <table className="min-w-full divide-y divide-[#123a4a]/10 text-left text-xs">
               <thead className="bg-[#0c0f12] text-[#d8e3e2]">
@@ -336,7 +395,7 @@ export default function FinanceConsolePage() {
                       <StatusBadge status={entry.bookingPaymentStatus} />
                     </td>
                     <td className="px-4 py-3">
-                      <button
+                      {entry.entryType === "Refund" ? <span className="text-[11px] font-bold text-[#46636c]">Refund recorded</span> : <button
                         type="button"
                         disabled={busy}
                         onClick={() => handleToggleSettled(entry)}
@@ -347,7 +406,7 @@ export default function FinanceConsolePage() {
                         }`}
                       >
                         {entry.isSettled ? "Reconciled" : "Mark Settled"}
-                      </button>
+                      </button>}
                     </td>
                     <td className="px-4 py-3">
                       {entry.entryType !== "Refund" &&
@@ -385,8 +444,49 @@ export default function FinanceConsolePage() {
           </div>
         )}
 
+        {section === "refunds" && <div className="mt-6 space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-2xl bg-white p-5"><p className="text-xs text-[#46636c]">Refunded to date</p><p className="mt-1 text-2xl font-bold text-red-700">${(overview?.totalRefundedUsd ?? 0).toFixed(2)}</p></div>
+            <div className="rounded-2xl bg-white p-5"><p className="text-xs text-[#46636c]">Open dispute cases</p><p className="mt-1 text-2xl font-bold">{disputes.filter((item) => item.status === "OPEN").length}</p></div>
+          </div>
+          <div className="rounded-3xl bg-white p-6 shadow-sm">
+            <h2 className="font-editorial text-xl font-bold">Refunds & disputes • transaction review</h2>
+            <p className="mt-1 text-xs text-[#46636c]">Record refunds against gateway charges. Refund entries remain in the ledger and audit history.</p>
+            <div className="mt-5 space-y-3">{entries.filter((entry) => entry.entryType !== "Refund").map((entry) =>
+              <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-xs">
+                <div><p className="font-bold">{entry.bookingReference} • {entry.gatewayProvider}</p><p className="text-[#46636c]">{entry.gatewayTransactionRef} • ${entry.amount.toFixed(2)} {entry.currency}</p></div>
+                <div className="flex items-center gap-2"><StatusBadge status={entry.bookingPaymentStatus} />
+                  {entry.bookingPaymentStatus !== "Refunded" && <><input aria-label={`Refund amount for ${entry.bookingReference}`} type="number" min="0.01" step="0.01" placeholder={entry.amount.toFixed(2)} value={refundInputs[entry.id] ?? ""} onChange={(event) => setRefundInputs((current) => ({ ...current, [entry.id]: event.target.value }))} className="w-24 rounded-xl border px-2 py-1" />
+                    <button type="button" disabled={busy} onClick={() => void handleRefund(entry)} className="rounded-full bg-red-50 px-3 py-2 font-bold text-red-700 disabled:opacity-50">Record refund</button></>}
+                </div>
+              </div>)}
+              {entries.filter((entry) => entry.entryType !== "Refund").length === 0 && <p className="text-sm text-[#46636c]">No gateway charges are available for refund review.</p>}
+            </div>
+          </div>
+          <div className="rounded-3xl bg-white p-6 shadow-sm">
+            <h2 className="font-editorial text-xl font-bold">Dispute case review</h2>
+            <div className="mt-4 space-y-3">{disputes.map((item) => <div key={item.id} className="rounded-xl border p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2"><strong>{item.bookingReference} • {item.travelerName}</strong><span className="rounded-full bg-[#d8e3e2] px-3 py-1 font-bold">{item.status}</span></div>
+              <p className="mt-1">{item.item} • ${item.requestedUsd.toFixed(2)}</p><p className="mt-1 text-[#46636c]">Policy: {item.policy}</p>
+              {item.decisionNote && <p className="mt-2 font-semibold">Decision note: {item.decisionNote}</p>}
+              {item.status === "OPEN" && <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input aria-label={`Decision note for ${item.bookingReference}`} value={decisionNotes[item.id] ?? ""} onChange={(event) => setDecisionNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Decision note required" className="min-w-56 flex-1 rounded-xl border px-3 py-2" />
+                {(["APPROVED", "DENIED", "ESCALATED"] as const).map((status) => <button key={status} type="button" disabled={busy} onClick={() => void handleDecideDispute(item, status)} className="rounded-full bg-[#d8e3e2] px-3 py-2 font-bold disabled:opacity-50">{status}</button>)}
+              </div>}
+            </div>)}{disputes.length === 0 && <p className="text-sm text-[#46636c]">No disputes have been recorded.</p>}</div>
+          </div>
+          <form onSubmit={handleCreateDispute} className="rounded-3xl bg-white p-6 shadow-sm">
+            <h2 className="font-editorial text-xl font-bold">Record a dispute</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">{([
+              ["bookingReference", "Booking reference"], ["travelerName", "Traveler name"], ["item", "Item / reason"],
+              ["requestedUsd", "Requested USD"], ["policy", "Applicable policy"],
+            ] as const).map(([key, label]) => <label key={key} className="text-xs font-semibold">{label}<input required type={key === "requestedUsd" ? "number" : "text"} min={key === "requestedUsd" ? "0.01" : undefined} step={key === "requestedUsd" ? "0.01" : undefined} value={disputeForm[key]} onChange={(event) => setDisputeForm((current) => ({ ...current, [key]: event.target.value }))} className="mt-1 block w-full rounded-xl border px-3 py-2" /></label>)}</div>
+            <button disabled={busy} className="mt-4 rounded-full bg-[#0c0f12] px-5 py-2.5 text-xs font-bold text-[#f6ff52] disabled:opacity-50">Save dispute case</button>
+          </form>
+        </div>}
+
         {/* PAYOUT BATCHES */}
-        {section === "batches" && overview && (
+        {section === "payments" && overview && (
           <div className="mt-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -400,15 +500,21 @@ export default function FinanceConsolePage() {
               </div>
               <button
                 type="button"
-                onClick={() =>
-                  setMessage(
-                    "Supplier payout batch approved and queued for bank transfer."
-                  )
-                }
-                className="rounded-full bg-[#f6ff52] px-5 py-2.5 text-xs font-extrabold text-[#0c0f12]"
+                disabled={busy}
+                onClick={() => void handleApprovePayoutBatch()}
+                className="rounded-full bg-[#f6ff52] px-5 py-2.5 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50"
               >
                 Approve batch →
               </button>
+            </div>
+            <div className="mt-6 border-t pt-5">
+              <h3 className="text-sm font-bold">Approved payout batches</h3>
+              {payoutBatches.length === 0 ? <p className="mt-2 text-xs text-[#46636c]">No payout batches approved yet.</p> :
+                <div className="mt-3 space-y-2">{payoutBatches.map((batch) => <div key={batch.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#d8e3e2]/40 p-3 text-xs">
+                  <span className="font-mono">{batch.id.slice(0, 8)} • {batch.ledgerIds.length} ledger entries</span>
+                  <strong>${batch.netAmountUsd.toFixed(2)} • {batch.status}</strong>
+                  <span>{new Date(batch.approvedAt).toLocaleString()}</span>
+                </div>)}</div>}
             </div>
             <div className="mt-5 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <div className="rounded-2xl bg-[#b6fce1]/45 p-4 font-bold text-[#0c0f12]">

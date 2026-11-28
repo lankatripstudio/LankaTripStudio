@@ -3,6 +3,7 @@ import { resolve, sep } from "node:path";
 import { db } from "../src/db";
 import { sriLankaImageForLocation } from "../src/lib/catalogImages";
 import { id, now } from "../src/lib/core";
+import { MAIN_DOMAINS } from "../src/lib/domainVisibility";
 
 const WEB_PUBLIC_DIRECTORY = resolve(process.cwd(), "../web/public");
 const UPLOAD_DIRECTORIES = [
@@ -84,7 +85,12 @@ async function seedGemCatalog() {
   }
 }
 
-seedGemCatalog().then(seedCatalogImages)
+async function seedDomains() {
+  for (const domain of MAIN_DOMAINS) await db.domainVisibility.upsert({ where: { domainKey: domain.domainKey },
+    create: { domainKey: domain.domainKey, label: domain.label }, update: { label: domain.label } });
+}
+
+seedDomains().then(seedGemCatalog).then(seedCatalogImages)
   .catch((error: unknown) => {
     console.error("Could not seed catalog image paths.", error);
     process.exitCode = 1;

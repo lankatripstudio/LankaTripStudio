@@ -87,10 +87,16 @@ const INITIAL_PREFERENCES: PlanningInputs = {
 };
 
 function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
-  const { cities, listings, error: catalogError } = usePublicCatalog();
+  const { cities, listings, domains, error: catalogError } = usePublicCatalog();
+  const domainForInterest = (name: string) => /gem|jewel/i.test(name) ? 'gem_jewelleries'
+    : /beach|water/i.test(name) ? 'beaches_water'
+    : /food|culinary/i.test(name) ? 'food_dining'
+    : /heritage|cultur/i.test(name) ? 'culture_heritage' : 'adventure_wildlife';
   const interestOptions = [...INTEREST_OPTIONS, ...[...new Set(cities.flatMap((city) => city.primaryInterests))]
     .filter((domain) => !INTEREST_OPTIONS.some((option) => option.id === domain))
-    .map((domain) => ({ id: domain, label: domain, desc: `Discover ${domain} experiences in Sri Lanka`, iconName: 'Sparkles' }))];
+    .map((domain) => ({ id: domain, label: domain, desc: `Discover ${domain} experiences in Sri Lanka`, iconName: 'Sparkles' }))]
+    .filter((option) => domains.includes(domainForInterest(option.id)));
+  const availableInterestIds = new Set(interestOptions.map((option) => option.id));
   const router = useRouter();
   const { user, token } = useAuth();
   const todayLocalDate = useLocalToday();
@@ -153,6 +159,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const hasChildAgeErrors = preferences.childrenAges.length !== preferences.children || childAgeErrors.some(Boolean);
   const planningPreferences: TourPreferences = {
     ...preferences,
+    interests: preferences.interests.filter((interest) => availableInterestIds.has(interest)),
     planningType: preferences.planningType,
     durationDays: stayDays,
     duration: stayDays ? `${stayDays} Days` : '',
@@ -167,6 +174,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   useEffect(() => {
     if (!dailyPlan.length || !preferences.startDate || !departureDate) return;
     const payload = buildGeneratedPlan(model, { ...preferences,
+      interests: preferences.interests.filter((interest) => availableInterestIds.has(interest)),
       durationDays: tripDays(preferences.startDate, departureDate) ?? 0,
       duration: "" }, departureDate, dailyPlan, isModelA ? bookedHotels : cartItems
       .filter((item) => item.category === "Hotel").map((item) => ({ id: item.id, listingId: item.listingId,
@@ -187,7 +195,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
           setPlanSaveError(cause instanceof Error ? cause.message : "Could not save the generated plan.");
         }
       });
-  }, [dailyPlan, bookedHotels, cartItems, departureDate, preferences, model, isModelA, token, saveRetry]);
+  }, [dailyPlan, bookedHotels, cartItems, departureDate, preferences, model, isModelA, token, saveRetry, domains]);
 
   // Restore saved choices and account details without setting travel dates.
   useEffect(() => {
@@ -263,7 +271,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
           preferences.departureActivities.length * 1.25 > sightseeingWindowHours(preferences.departureTime, finalCity))
           return "Choose departure activities that fit before the CMB airport transfer, or choose direct airport travel.";
       }
-      if (preferences.planningType === 'experience' && preferences.interests.length === 0) {
+      if (preferences.planningType === 'experience' && !preferences.interests.some((interest) => availableInterestIds.has(interest))) {
         return "Please select at least 1 interest to craft your itinerary.";
       }
       if (preferences.planningType === 'destination' && preferences.selectedDestinations.length === 0) {
@@ -1204,7 +1212,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                     generatedPlan={generatedPlan ?? undefined}
                     notes={`Travelers: ${preferences.adults} adults, ${preferences.children} children. Child ages: ${preferences.childrenAges.filter((age): age is number => age !== null).join(', ') || 'none'}. ${preferences.specialRequirements}`}
                     planDetails={{
-                      interests: preferences.interests,
+                      interests: planningPreferences.interests,
                       activities: [...new Set(dailyPlan.flatMap((day) => day.suggestedActivities))].slice(0, 30),
                       cities: [...new Set(dailyPlan.map((day) => day.city))],
                       days: dailyPlan.map((day) => ({ dayNumber: day.dayNumber, date: day.date, city: day.city,

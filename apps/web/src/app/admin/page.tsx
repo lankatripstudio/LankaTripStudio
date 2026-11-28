@@ -13,9 +13,6 @@ import {
   AuditLogItem,
   fetchAdminSuppliers,
   fetchAuditLogs,
-  fetchFinanceOverview,
-  FinanceOverview,
-  issueBookingRefund,
   updateSupplierVerification,
   downloadSupplierAgreementPdf,
 } from "@/lib/adminFinanceApi";
@@ -31,24 +28,12 @@ interface FeaturedPlacement {
   status: "Live sponsored" | "Needs review" | "Edits requested";
 }
 
-interface RefundCase {
-  id: string;
-  bookingRef: string;
-  traveller: string;
-  item: string;
-  requestedUsd: number;
-  policy: string;
-  sla: string;
-  status: "Open" | "Approved" | "Denied ($0)" | "Escalated";
-}
-
 export default function AdminOpsPage() {
   const { user } = useAuth();
   const [section, setSection] = useState("overview");
   const [suppliers, setSuppliers] = useState<AdminSupplierItem[]>([]);
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [bookingsQueue, setBookingsQueue] = useState<PlannerTripSummary[]>([]);
-  const [finance, setFinance] = useState<FinanceOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -60,44 +45,6 @@ export default function AdminOpsPage() {
   const [auditSearch, setAuditSearch] = useState("");
   const [commissionEdits, setCommissionEdits] = useState<Record<string, string>>(
     {}
-  );
-
-  // Screen 41: Refunds & Disputes Case Review
-  const [refundCases, setRefundCases] = useState<RefundCase[]>([
-    {
-      id: "RF-00812",
-      bookingRef: "TL-20481-A1",
-      traveller: "J. Chen",
-      item: "Mountain View Boutique stay",
-      requestedUsd: 420,
-      policy: "Free cancel until 5 Mar (submitted 8 Mar)",
-      sla: "Due 1h",
-      status: "Open",
-    },
-    {
-      id: "DS-00301",
-      bookingRef: "TL-20462-B1",
-      traveller: "K. Silva",
-      item: "Gateway charge dispute",
-      requestedUsd: 145,
-      policy: "Service delivered & voucher scanned",
-      sla: "2 days",
-      status: "Open",
-    },
-    {
-      id: "RF-00806",
-      bookingRef: "TL-20472-T1",
-      traveller: "M. Alvarez",
-      item: "Kandy → Ella reserved train seats",
-      requestedUsd: 18,
-      policy: "Non-refundable rail issuance",
-      sla: "3 days",
-      status: "Open",
-    },
-  ]);
-  const [selectedCaseId, setSelectedCaseId] = useState<string>("RF-00812");
-  const [adminDecisionNote, setAdminDecisionNote] = useState(
-    "Request is outside the disclosed cancellation window."
   );
 
   // Screen 42: Featured Listings Campaigns
@@ -128,22 +75,20 @@ export default function AdminOpsPage() {
 
   // Screen 43: Reports Tab Filter
   const [reportScope, setReportScope] = useState<
-    "Platform" | "Partners" | "Traveller experience" | "Finance"
+    "Platform" | "Partners" | "Traveller experience"
   >("Platform");
 
   const isAdmin = user?.roles.includes("Admin");
 
   const loadData = async () => {
-    const [supList, logList, queueList, finData] = await Promise.all([
+    const [supList, logList, queueList] = await Promise.all([
       fetchAdminSuppliers(),
       fetchAuditLogs(80),
       fetchPlannerTrips(),
-      fetchFinanceOverview(),
     ]);
     setSuppliers(supList);
     setLogs(logList);
     setBookingsQueue(queueList);
-    setFinance(finData);
   };
 
   useEffect(() => {
@@ -182,18 +127,6 @@ export default function AdminOpsPage() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleResolveRefundCase = (
-    caseItem: RefundCase,
-    decision: RefundCase["status"]
-  ) => {
-    setRefundCases((prev) =>
-      prev.map((c) => (c.id === caseItem.id ? { ...c, status: decision } : c))
-    );
-    setMessage(
-      `Case ${caseItem.id} (${caseItem.bookingRef}) updated to "${decision}" and recorded in audit trail.`
-    );
   };
 
   const downloadCsv = (filename: string, rows: string[][]) => {
@@ -242,7 +175,6 @@ export default function AdminOpsPage() {
   const pendingSuppliers = suppliers.filter(
     (s) => s.verificationStatus !== "Verified"
   );
-  const openRefundCount = refundCases.filter((c) => c.status === "Open").length;
 
   const filteredSuppliers = suppliers.filter(
     (s) =>
@@ -269,9 +201,6 @@ export default function AdminOpsPage() {
       (l.entityId ?? "").toLowerCase().includes(auditSearch.toLowerCase())
   );
 
-  const activeCase =
-    refundCases.find((c) => c.id === selectedCaseId) ?? refundCases[0];
-
   const navItems: SidebarNavItem[] = [
     { id: "overview", label: "Overview" },
     {
@@ -281,12 +210,6 @@ export default function AdminOpsPage() {
     },
     { id: "queue", label: "Booking queue", badge: bookingsQueue.length },
     { id: "inquiries", label: "Booking inquiries" },
-    { id: "payments", label: "Payments & payouts" },
-    {
-      id: "refunds",
-      label: "Refunds & disputes",
-      badge: openRefundCount,
-    },
     { id: "featured", label: "Featured listings" },
     { id: "destinations", label: "Destinations & Activities" },
     { id: "visibility", label: "Domains & Visibility" },
@@ -315,8 +238,6 @@ export default function AdminOpsPage() {
                 "Supplier approvals • verification queue"}
               {section === "queue" && "Booking queue • platform-wide operations"}
               {section === "inquiries" && "Booking inquiries • package preferences"}
-              {section === "payments" && "Payments & payout operations"}
-              {section === "refunds" && "Refunds & disputes • case review"}
               {section === "featured" && "Featured listings • placement review"}
               {section === "destinations" && "Destinations & Activities"}
               {section === "visibility" && "Domains & Visibility"}
@@ -332,12 +253,7 @@ export default function AdminOpsPage() {
                 downloadCsv("operations-overview.csv", [
                   ["Metric", "Value"],
                   ["Active Trips", String(bookingsQueue.length)],
-                  [
-                    "Gross Booking Value USD",
-                    (finance?.grossCollectedUsd ?? 0).toFixed(2),
-                  ],
                   ["Pending Suppliers", String(pendingSuppliers.length)],
-                  ["Open Refund Cases", String(openRefundCount)],
                 ])
               }
               className="rounded-full bg-[#0c0f12] px-5 py-2.5 text-xs font-extrabold text-[#f6ff52]"
@@ -373,21 +289,9 @@ export default function AdminOpsPage() {
                 </p>
               </div>
               <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
-                <p className="text-xs text-[#46636c]">Gross booking value</p>
-                <p className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
-                  ${(finance?.grossCollectedUsd ?? 0).toFixed(2)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
                 <p className="text-xs text-[#46636c]">Awaiting SLTDA review</p>
                 <p className="font-editorial mt-1 text-3xl font-bold text-[#123a4a]">
                   {pendingSuppliers.length}
-                </p>
-              </div>
-              <div className="rounded-2xl bg-[#0c0f12] p-5 text-white">
-                <p className="text-xs text-[#d8e3e2]/70">Refunds to review</p>
-                <p className="font-editorial mt-1 text-3xl font-bold text-[#f6ff52]">
-                  {openRefundCount}
                 </p>
               </div>
             </div>
@@ -398,35 +302,8 @@ export default function AdminOpsPage() {
                 <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">
                   Needs attention • assigned queue oldest first
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => setSection("refunds")}
-                  className="text-xs font-bold text-[#123a4a] underline"
-                >
-                  Open refunds & disputes →
-                </button>
               </div>
               <div className="mt-4 divide-y divide-[#123a4a]/10 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <div>
-                    <span className="font-mono font-bold text-[#0c0f12]">
-                      RF-00812
-                    </span>{" "}
-                    • J. Chen — Cancellation refund $420 (Finance)
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-[#f6ff52] px-2.5 py-0.5 font-extrabold text-[#0c0f12]">
-                      Due 1h
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSection("refunds")}
-                      className="font-bold text-[#123a4a] underline"
-                    >
-                      Review
-                    </button>
-                  </div>
-                </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <div>
                     <span className="font-mono font-bold text-[#0c0f12]">
@@ -535,6 +412,7 @@ export default function AdminOpsPage() {
                     • Commission:{" "}
                     <strong>{(s.commissionRate * 100).toFixed(1)}%</strong>
                   </p>
+                  {!s.hasSignedAgreement && <p className="mt-2 text-xs font-semibold text-amber-700">Supplier must sign the Partner Agreement before approval.</p>}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -556,9 +434,9 @@ export default function AdminOpsPage() {
                   />
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !s.hasSignedAgreement}
                     onClick={() => handleUpdateSupplier(s, "Verified")}
-                    className="rounded-full bg-[#f6ff52] px-4 py-2 text-xs font-extrabold text-[#0c0f12]"
+                    className="rounded-full bg-[#f6ff52] px-4 py-2 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50"
                   >
                     Approve / Verify
                   </button>
@@ -647,280 +525,6 @@ export default function AdminOpsPage() {
           </div>
         )}
 
-        {/* 4. PAYMENTS & PAYOUTS (Screen 40) */}
-        {section === "payments" && finance && (
-          <div className="mt-6 space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-              <div className="rounded-2xl bg-[#0c0f12] p-5 text-white">
-                <p className="text-xs text-[#d8e3e2]/70">Gateway collected</p>
-                <p className="font-editorial mt-1 text-3xl font-bold text-[#f6ff52]">
-                  ${finance.grossCollectedUsd.toFixed(2)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
-                <p className="text-xs text-[#46636c]">Net settled</p>
-                <p className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
-                  ${finance.netSettledUsd.toFixed(2)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
-                <p className="text-xs text-[#46636c]">Settlement pending</p>
-                <p className="font-editorial mt-1 text-3xl font-bold text-[#123a4a]">
-                  ${finance.pendingSettlementUsd.toFixed(2)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#123a4a]/10 bg-white p-5">
-                <p className="text-xs text-[#46636c]">Gateway fees</p>
-                <p className="font-editorial mt-1 text-3xl font-bold text-[#0c0f12]">
-                  ${finance.totalGatewayFeesUsd.toFixed(2)}
-                </p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-3xl border border-[#123a4a]/10 bg-white shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#123a4a]/10 px-6 py-4">
-                <h2 className="font-editorial text-xl font-bold text-[#0c0f12]">
-                  Gateway Settlement Batches & Ledger
-                </h2>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadCsv("gateway-settlements.csv", [
-                      ["Booking", "Provider", "TxnRef", "Amount", "Net", "Settled"],
-                      ...finance.ledgerEntries.map((e) => [
-                        e.bookingReference,
-                        e.gatewayProvider,
-                        e.gatewayTransactionRef,
-                        e.amount.toFixed(2),
-                        e.netAmount.toFixed(2),
-                        e.isSettled ? "Matched" : "Pending",
-                      ]),
-                    ])
-                  }
-                  className="rounded-full border border-[#0c0f12] px-4 py-1.5 text-xs font-bold text-[#0c0f12]"
-                >
-                  Export CSV
-                </button>
-              </div>
-
-              <table className="min-w-full divide-y divide-[#123a4a]/10 text-left text-xs">
-                <thead className="bg-[#0c0f12] text-[#d8e3e2]">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">Booking Ref</th>
-                    <th className="px-4 py-3 font-semibold">Provider</th>
-                    <th className="px-4 py-3 font-semibold">Txn Ref</th>
-                    <th className="px-4 py-3 font-semibold">Gross</th>
-                    <th className="px-4 py-3 font-semibold">Net</th>
-                    <th className="px-4 py-3 font-semibold">State</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#123a4a]/10">
-                  {finance.ledgerEntries.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="px-4 py-3 font-mono font-bold text-[#0c0f12]">
-                        {entry.bookingReference}
-                      </td>
-                      <td className="px-4 py-3">{entry.gatewayProvider}</td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-[#46636c]">
-                        {entry.gatewayTransactionRef}
-                      </td>
-                      <td className="px-4 py-3 font-bold">
-                        ${entry.amount.toFixed(2)}
-                      </td>
-                      <td className="px-4 py-3 text-[#123a4a]">
-                        ${entry.netAmount.toFixed(2)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                            entry.isSettled
-                              ? "bg-[#b6fce1] text-[#0c0f12]"
-                              : "bg-[#f6ff52] text-[#0c0f12]"
-                          }`}
-                        >
-                          {entry.isSettled ? "Matched" : "Pending"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* 5. REFUNDS & DISPUTES (Screen 41) */}
-        {section === "refunds" && (
-          <div className="mt-6 space-y-6">
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-              {/* Left 7 Cols: Case Queue */}
-              <div className="space-y-3 lg:col-span-7">
-                <p className="text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
-                  Open Cases ({openRefundCount}) • Resolved (
-                  {refundCases.length - openRefundCount})
-                </p>
-                {refundCases.map((c) => {
-                  const isSel = activeCase?.id === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setSelectedCaseId(c.id)}
-                      className={`w-full rounded-3xl border p-5 text-left transition ${
-                        isSel
-                          ? "border-[#0c0f12] bg-[#0c0f12] text-white"
-                          : "border-[#123a4a]/10 bg-white text-[#0c0f12]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span
-                          className={`rounded-full px-3 py-0.5 font-mono text-xs font-extrabold ${
-                            isSel
-                              ? "bg-[#f6ff52] text-[#0c0f12]"
-                              : "bg-[#b6fce1] text-[#0c0f12]"
-                          }`}
-                        >
-                          {c.id} • {c.bookingRef}
-                        </span>
-                        <span className="text-xs font-bold">{c.status}</span>
-                      </div>
-                      <p className="mt-2 text-sm font-bold">
-                        {c.traveller} — {c.item}
-                      </p>
-                      <p
-                        className={`mt-1 text-xs ${
-                          isSel ? "text-[#d8e3e2]/80" : "text-[#46636c]"
-                        }`}
-                      >
-                        Requested: <strong>${c.requestedUsd.toFixed(2)}</strong>{" "}
-                        • Policy: {c.policy} • SLA: {c.sla}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Right 5 Cols: Selected Case Policy Review */}
-              {activeCase && (
-                <div className="rounded-3xl border border-[#123a4a]/15 bg-white p-6 shadow-sm lg:col-span-5">
-                  <span className="text-[11px] font-extrabold text-[#46636c] uppercase">
-                    Selected Case {activeCase.id}
-                  </span>
-                  <h2 className="font-editorial mt-1 text-2xl font-bold text-[#0c0f12]">
-                    Review refund request
-                  </h2>
-                  <p className="mt-2 text-xs text-[#46636c]">
-                    {activeCase.item} ({activeCase.bookingRef}) • Requested:{" "}
-                    <strong>${activeCase.requestedUsd.toFixed(2)} USD</strong>
-                  </p>
-                  <div className="mt-3 rounded-2xl bg-[#d8e3e2]/45 p-3.5 text-xs text-[#0c0f12]">
-                    <strong>Disclosed Policy:</strong> {activeCase.policy}
-                  </div>
-
-                  <div className="mt-4">
-                    <label className="block text-[11px] font-extrabold text-[#46636c] uppercase">
-                      Admin Decision Note
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={adminDecisionNote}
-                      onChange={(e) => setAdminDecisionNote(e.target.value)}
-                      className="mt-1 w-full rounded-2xl border border-[#46636c]/30 p-3 text-xs text-[#0c0f12]"
-                    />
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleResolveRefundCase(activeCase, "Approved")
-                      }
-                      className="rounded-full bg-[#f6ff52] px-4 py-2 text-xs font-extrabold text-[#0c0f12]"
-                    >
-                      Approve refund
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleResolveRefundCase(activeCase, "Denied ($0)")
-                      }
-                      className="rounded-full bg-[#0c0f12] px-4 py-2 text-xs font-extrabold text-white"
-                    >
-                      Approve $0 refund
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleResolveRefundCase(activeCase, "Escalated")
-                      }
-                      className="rounded-full border border-[#123a4a]/25 px-3.5 py-2 text-xs font-bold text-[#123a4a]"
-                    >
-                      Escalate exception
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Live Gateway Ledger Refunds */}
-            {finance && finance.ledgerEntries.length > 0 && (
-              <div className="rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm">
-                <h3 className="font-editorial text-lg font-bold text-[#0c0f12]">
-                  Live Gateway Transactions Eligible for Direct Refund
-                </h3>
-                <div className="mt-3 divide-y divide-[#123a4a]/10 text-xs">
-                  {finance.ledgerEntries.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3"
-                    >
-                      <div>
-                        <span className="font-mono font-bold text-[#0c0f12]">
-                          {entry.bookingReference}
-                        </span>{" "}
-                        • {entry.gatewayProvider} ({entry.gatewayTransactionRef}
-                        ) — <strong>${entry.amount.toFixed(2)}</strong>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <StatusBadge status={entry.bookingPaymentStatus} />
-                        {entry.entryType !== "Refund" &&
-                          entry.bookingPaymentStatus !== "Refunded" && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                try {
-                                  await issueBookingRefund(
-                                    entry.bookingId,
-                                    entry.amount,
-                                    adminDecisionNote ||
-                                      "Admin policy review refund"
-                                  );
-                                  await loadData();
-                                  setMessage(
-                                    `Refunded $${entry.amount.toFixed(2)} for ${
-                                      entry.bookingReference
-                                    }.`
-                                  );
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
-                              className="rounded-full border border-red-200 bg-red-50 px-3.5 py-1 font-bold text-red-700"
-                            >
-                              Issue Gateway Refund
-                            </button>
-                          )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* 6. FEATURED LISTINGS (Screen 42) */}
         {section === "featured" && (
           <div className="mt-6 space-y-4">
@@ -996,7 +600,6 @@ export default function AdminOpsPage() {
                     "Platform",
                     "Partners",
                     "Traveller experience",
-                    "Finance",
                   ] as const
                 ).map((tab) => (
                   <button

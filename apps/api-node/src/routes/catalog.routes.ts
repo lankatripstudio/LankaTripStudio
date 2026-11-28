@@ -4,9 +4,15 @@ import { categories, csv, enumIndex, enumName, money, param, route } from "../li
 import { sriLankaImageForLocation } from "../lib/catalogImages";
 import { requireRole } from "../middleware/auth";
 import { handleUpload, saveImage } from "../middleware/upload";
+import { domainForCategory, domainForListing, domainsForPackage, isDomainKey, MAIN_DOMAINS, publicCityNames, visibleDomainKeys } from "../lib/domainVisibility";
 
 export const catalogRoutes = Router();
 export const listingRoutes = Router();
+
+catalogRoutes.get("/domains", route(async (_req, res) => {
+  const visible = await visibleDomainKeys();
+  res.json(MAIN_DOMAINS.filter((domain) => visible.has(domain.domainKey)));
+}));
 
 export function listingSummary(l: Awaited<ReturnType<typeof db.listings.findFirst>> & { Suppliers: Awaited<ReturnType<typeof db.suppliers.findFirst>> }) {
   return { id: l.Id, title: l.Title, description: l.Description, destination: l.Destination,
@@ -32,32 +38,41 @@ const matchCount = (city: CityRow, terms: string[]) => city.CityActivities.filte
   activity.Name.toLowerCase().includes(term.toLowerCase()) || activity.Category.toLowerCase().includes(term.toLowerCase()))).length;
 
 catalogRoutes.get("/cities", route(async (_req, res) => {
-  const cities = await db.cities.findMany({ where: { IsVisible: true }, include: { CityActivities: { where: { IsVisible: true } } }, orderBy: { Name: "asc" } });
-  res.json(cities.map((city) => mapCity(city)));
+  const [cities, visible] = await Promise.all([
+    db.cities.findMany({ where: { IsVisible: true }, include: { CityActivities: { where: { IsVisible: true } } }, orderBy: { Name: "asc" } }),
+    visibleDomainKeys(),
+  ]);
+  const publicNames = await publicCityNames(visible);
+  res.json(cities.filter((city) => publicNames.has(city.Name.toLowerCase()))
+    .map((city) => ({ ...city, CityActivities: city.CityActivities.filter((activity) => visible.has(activity.DomainKey && isDomainKey(activity.DomainKey) ? activity.DomainKey : domainForCategory(activity.Category, activity.Name))) }))
+    .map((city) => mapCity(city)));
 }));
 
 catalogRoutes.get("/cities/by-activities", route(async (req, res) => {
   const terms = [...new Set(csv(req.query.activities).map((term) => term.toLowerCase()))];
   if (!terms.length) { res.status(400).json({ message: "Choose at least one activity." }); return; }
-  const cities = await db.cities.findMany({ where: { IsVisible: true }, include: { CityActivities: { where: { IsVisible: true } } } });
-  res.json(cities.filter((city) => matchCount(city, terms) > 0)
+  const [cities, visible] = await Promise.all([db.cities.findMany({ where: { IsVisible: true }, include: { CityActivities: { where: { IsVisible: true } } } }), visibleDomainKeys()]);
+  const publicNames = await publicCityNames(visible);
+  res.json(cities.map((city) => ({ ...city, CityActivities: city.CityActivities.filter((activity) => visible.has(activity.DomainKey && isDomainKey(activity.DomainKey) ? activity.DomainKey : domainForCategory(activity.Category, activity.Name))) }))
+    .filter((city) => publicNames.has(city.Name.toLowerCase()) && matchCount(city, terms) > 0)
     .sort((a, b) => matchCount(b, terms) - matchCount(a, terms) || a.Name.localeCompare(b.Name)).map((city) => mapCity(city)));
 }));
 
 catalogRoutes.get("/activities", route(async (_req, res) => {
-  const activities = await db.cityActivities.findMany({ where: { IsVisible: true, Cities: { IsVisible: true } },
-    include: { Cities: true }, orderBy: { Name: "asc" } });
-  res.json(activities.map((a) => ({ id: a.Id, title: a.Name, cityId: a.CityId, city: a.Cities.Name,
+  const [activities, visible] = await Promise.all([db.cityActivities.findMany({ where: { IsVisible: true, Cities: { IsVisible: true } },
+    include: { Cities: true }, orderBy: { Name: "asc" } }), visibleDomainKeys()]);
+  const publicNames = await publicCityNames(visible);
+  res.json(activities.filter((a) => publicNames.has(a.Cities.Name.toLowerCase()) && visible.has(a.DomainKey && isDomainKey(a.DomainKey) ? a.DomainKey : domainForCategory(a.Category, a.Name))).map((a) => ({ id: a.Id, title: a.Name, cityId: a.CityId, city: a.Cities.Name,
     category: a.Category, durationHours: a.DurationHours, priceUsd: money(a.EstimatedPriceUsd),
     description: a.Description, imageUrl: a.ImageUrl.trim() || sriLankaImageForLocation(a.Cities.Name) })));
 }));
 
 catalogRoutes.get("/packages", route(async (_req, res) => {
-  const hiddenCities = await db.cities.findMany({ where: { IsVisible: false }, select: { Name: true } });
-  const hidden = new Set(hiddenCities.map((city) => city.Name.toLowerCase()));
+  const [cityNames, visible, allCities] = await Promise.all([publicCityNames(), visibleDomainKeys(), db.cities.findMany({ select: { Name: true } })]);
+  const hidden = new Set(allCities.map((city) => city.Name.toLowerCase()).filter((name) => !cityNames.has(name)));
   const packages = await db.agencyPackages.findMany({ where: { IsActive: true, IsVisible: true,
     Suppliers: { VerificationStatus: 3 } }, include: { Suppliers: true }, orderBy: { Title: "asc" } });
-  res.json(packages.filter((item) => !item.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase())))
+  res.json(packages.filter((item) => domainsForPackage(item.Title, item.HighlightsJson, item.DomainKey).every((key) => visible.has(key)) && !item.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase())))
     .map((item) => ({ id: item.Id, supplierId: item.SupplierId, supplierName: item.Suppliers.BusinessName,
       title: item.Title, durationNights: item.DurationNights, destinationsCsv: item.DestinationsCsv,
       priceFromUsd: money(item.PriceFromUsd), highlights: parseHighlights(item.HighlightsJson) })));
@@ -67,9 +82,9 @@ catalogRoutes.get("/agencies/:supplierId/packages", route(async (req, res) => {
   const supplier = await db.suppliers.findFirst({ where: { Id: param(req.params.supplierId), VerificationStatus: 3 } });
   if (!supplier) { res.sendStatus(404); return; }
   const packages = await db.agencyPackages.findMany({ where: { SupplierId: supplier.Id, IsActive: true, IsVisible: true }, orderBy: { PriceFromUsd: "asc" } });
-  const hiddenCities = await db.cities.findMany({ where: { IsVisible: false }, select: { Name: true } });
-  const hidden = new Set(hiddenCities.map((city) => city.Name.toLowerCase()));
-  res.json(packages.filter((p) => !p.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase()))).map((p) => ({ id: p.Id, supplierId: p.SupplierId, title: p.Title, durationNights: p.DurationNights,
+  const [cityNames, visible, allCities] = await Promise.all([publicCityNames(), visibleDomainKeys(), db.cities.findMany({ select: { Name: true } })]);
+  const hidden = new Set(allCities.map((city) => city.Name.toLowerCase()).filter((name) => !cityNames.has(name)));
+  res.json(packages.filter((p) => domainsForPackage(p.Title, p.HighlightsJson, p.DomainKey).every((key) => visible.has(key)) && !p.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase()))).map((p) => ({ id: p.Id, supplierId: p.SupplierId, title: p.Title, durationNights: p.DurationNights,
     destinationsCsv: p.DestinationsCsv, priceFromUsd: money(p.PriceFromUsd), highlights: parseHighlights(p.HighlightsJson) })));
 }));
 
@@ -82,8 +97,8 @@ function parseHighlights(value: string): string[] {
 }
 
 catalogRoutes.get("/agencies", route(async (_req, res) => {
-  const hiddenCities = await db.cities.findMany({ where: { IsVisible: false }, select: { Name: true } });
-  const hidden = new Set(hiddenCities.map((city) => city.Name.toLowerCase()));
+  const [cityNames, visible, allCities] = await Promise.all([publicCityNames(), visibleDomainKeys(), db.cities.findMany({ select: { Name: true } })]);
+  const hidden = new Set(allCities.map((city) => city.Name.toLowerCase()).filter((name) => !cityNames.has(name)));
   const agencyRole = await db.aspNetRoles.findFirst({ where: { NormalizedName: "AGENCY" } });
   const owners = agencyRole ? await db.aspNetUserRoles.findMany({ where: { RoleId: agencyRole.Id }, select: { UserId: true } }) : [];
   const ownerIds = owners.map((owner) => owner.UserId);
@@ -94,9 +109,9 @@ catalogRoutes.get("/agencies", route(async (_req, res) => {
   res.json(suppliers.map((s) => ({ id: s.Id, businessName: s.BusinessName, cityDistrict: s.CityDistrict,
     sltdaLicenseNumber: s.SltdaLicenseNumber, isVerified: true,
     summary: `Verified Sri Lankan travel agency based in ${s.CityDistrict}.`,
-    packages: s.AgencyPackages.filter((p) => !p.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase())))
+    packages: s.AgencyPackages.filter((p) => domainsForPackage(p.Title, p.HighlightsJson, p.DomainKey).every((key) => visible.has(key)) && !p.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase())))
       .map((p) => ({ packageId: p.Id, title: p.Title, durationNights: p.DurationNights,
-      destinationsCsv: p.DestinationsCsv, priceFromUsd: money(p.PriceFromUsd), highlights: parseHighlights(p.HighlightsJson).join(", ") })) })));
+      destinationsCsv: p.DestinationsCsv, priceFromUsd: money(p.PriceFromUsd), highlights: parseHighlights(p.HighlightsJson).join(", ") })) })).filter((agency) => agency.packages.length > 0 || visible.has("stay")));
 }));
 
 const aliases: Record<string, string> = {
@@ -116,7 +131,9 @@ export const listListings = route(async (req, res) => {
   const maxPrice = req.query.maxPriceUsd == null ? undefined : Number(req.query.maxPriceUsd);
   const deposit = req.query.allowsDeposit == null ? undefined : String(req.query.allowsDeposit).toLowerCase() === "true";
   const policy = String(req.query.cancellationPolicy ?? "");
-  const hiddenCities = await db.cities.findMany({ where: { IsVisible: false }, select: { Name: true } });
+  const [visible, allCities] = await Promise.all([visibleDomainKeys(), db.cities.findMany({ select: { Name: true } })]);
+  const publicNames = await publicCityNames(visible);
+  const hiddenCities = allCities.filter((city) => !publicNames.has(city.Name.toLowerCase()));
   const listings = await db.listings.findMany({ where: {
     IsPublished: true, IsVisible: true,
     ...(categoryIndex >= 0 ? { Category: categoryIndex } : {}),
@@ -130,15 +147,17 @@ export const listListings = route(async (req, res) => {
       { Destination: { contains: q.trim(), mode: "insensitive" as const } }] } : {}),
   }, include: { Suppliers: true }, orderBy: [{ Destination: "asc" }, { Title: "asc" }] });
   const hidden = new Set(hiddenCities.map((city) => city.Name.toLowerCase()));
-  res.json(listings.filter((listing) => !hidden.has(listing.Destination.toLowerCase())).map(listingSummary));
+  res.json(listings.filter((listing) => !hidden.has(listing.Destination.toLowerCase()) && visible.has(domainForListing(listing.Category, listing.Title, listing.DomainKey))).map(listingSummary));
 });
 listingRoutes.get("/", listListings);
 catalogRoutes.get("/listings", listListings);
 
 const listingDetail = route(async (req, res) => {
   const listing = await db.listings.findUnique({ where: { Id: param(req.params.id) }, include: { Suppliers: true } });
-  const hiddenCity = listing && await db.cities.findFirst({ where: { Name: { equals: listing.Destination, mode: "insensitive" }, IsVisible: false } });
-  if (!listing || !listing.IsPublished || !listing.IsVisible || hiddenCity) { res.sendStatus(404); return; }
+  const visible = await visibleDomainKeys();
+  const city = listing && await db.cities.findFirst({ where: { Name: { equals: listing.Destination, mode: "insensitive" } }, select: { Name: true } });
+  const publicNames = await publicCityNames(visible);
+  if (!listing || !listing.IsPublished || !listing.IsVisible || (city && !publicNames.has(city.Name.toLowerCase())) || !visible.has(domainForListing(listing.Category, listing.Title, listing.DomainKey))) { res.sendStatus(404); return; }
   res.json(listingSummary(listing));
 });
 listingRoutes.get("/:id", listingDetail);

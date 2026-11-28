@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict eUA0ObV5oPUDY7qdnS53wXAH2Qq14yfyWp4AlyubLKd8GXgju72QJ5omq4m4nYz
+\restrict MeByQ1FLRviAEYEw52kzAei9w13mOJ4wx7caeItcnuGwHBaczvot7wg0WyeqhaZ
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -38,6 +38,8 @@ ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "FK_AgencyPackages_Suppliers_SupplierId";
 DROP INDEX IF EXISTS public."trip_drafts_email_updatedAt_idx";
 DROP INDEX IF EXISTS public."generated_itineraries_userId_createdAt_idx";
+DROP INDEX IF EXISTS public."finance_payout_batches_ledgerFingerprint_key";
+DROP INDEX IF EXISTS public."finance_disputes_status_createdAt_idx";
 DROP INDEX IF EXISTS public."consultation_bookings_consultationDate_status_idx";
 DROP INDEX IF EXISTS public.consultation_bookings_active_slot_unique;
 DROP INDEX IF EXISTS public."booking_inquiries_tripId_idx";
@@ -68,6 +70,9 @@ DROP INDEX IF EXISTS public."IX_AgencyPackages_SupplierId";
 DROP INDEX IF EXISTS public."EmailIndex";
 ALTER TABLE IF EXISTS ONLY public.trip_drafts DROP CONSTRAINT IF EXISTS trip_drafts_pkey;
 ALTER TABLE IF EXISTS ONLY public.generated_itineraries DROP CONSTRAINT IF EXISTS generated_itineraries_pkey;
+ALTER TABLE IF EXISTS ONLY public.finance_payout_batches DROP CONSTRAINT IF EXISTS finance_payout_batches_pkey;
+ALTER TABLE IF EXISTS ONLY public.finance_disputes DROP CONSTRAINT IF EXISTS finance_disputes_pkey;
+ALTER TABLE IF EXISTS ONLY public.domain_visibility DROP CONSTRAINT IF EXISTS domain_visibility_pkey;
 ALTER TABLE IF EXISTS ONLY public.consultation_bookings DROP CONSTRAINT IF EXISTS consultation_bookings_pkey;
 ALTER TABLE IF EXISTS ONLY public.booking_inquiries DROP CONSTRAINT IF EXISTS booking_inquiries_pkey;
 ALTER TABLE IF EXISTS ONLY public."__EFMigrationsHistory" DROP CONSTRAINT IF EXISTS "PK___EFMigrationsHistory";
@@ -94,6 +99,9 @@ ALTER TABLE IF EXISTS ONLY public."AspNetRoleClaims" DROP CONSTRAINT IF EXISTS "
 ALTER TABLE IF EXISTS ONLY public."AgencyPackages" DROP CONSTRAINT IF EXISTS "PK_AgencyPackages";
 DROP TABLE IF EXISTS public.trip_drafts;
 DROP TABLE IF EXISTS public.generated_itineraries;
+DROP TABLE IF EXISTS public.finance_payout_batches;
+DROP TABLE IF EXISTS public.finance_disputes;
+DROP TABLE IF EXISTS public.domain_visibility;
 DROP TABLE IF EXISTS public.consultation_bookings;
 DROP TABLE IF EXISTS public.booking_inquiries;
 DROP TABLE IF EXISTS public."__EFMigrationsHistory";
@@ -149,7 +157,8 @@ CREATE TABLE public."AgencyPackages" (
     "IsActive" boolean NOT NULL,
     "CreatedAtUtc" timestamp with time zone NOT NULL,
     "UpdatedAtUtc" timestamp with time zone NOT NULL,
-    "IsVisible" boolean DEFAULT true NOT NULL
+    "IsVisible" boolean DEFAULT true NOT NULL,
+    "DomainKey" text
 );
 
 
@@ -325,7 +334,8 @@ CREATE TABLE public."Cities" (
     "ImageUrl" text NOT NULL,
     "CreatedAtUtc" timestamp with time zone NOT NULL,
     "UpdatedAtUtc" timestamp with time zone NOT NULL,
-    "IsVisible" boolean DEFAULT true NOT NULL
+    "IsVisible" boolean DEFAULT true NOT NULL,
+    "DomainKey" text
 );
 
 
@@ -344,7 +354,8 @@ CREATE TABLE public."CityActivities" (
     "CreatedAtUtc" timestamp with time zone NOT NULL,
     "UpdatedAtUtc" timestamp with time zone NOT NULL,
     "ImageUrl" text DEFAULT ''::text NOT NULL,
-    "IsVisible" boolean DEFAULT true NOT NULL
+    "IsVisible" boolean DEFAULT true NOT NULL,
+    "DomainKey" text
 );
 
 
@@ -398,7 +409,8 @@ CREATE TABLE public."Listings" (
     "DriverStatus" text DEFAULT ''::text NOT NULL,
     "VehicleCapacity" integer,
     "VehicleType" text DEFAULT ''::text NOT NULL,
-    "IsVisible" boolean DEFAULT true NOT NULL
+    "IsVisible" boolean DEFAULT true NOT NULL,
+    "DomainKey" text
 );
 
 
@@ -420,7 +432,9 @@ CREATE TABLE public."PartnerAgreements" (
     "SignatureDataUrl" text NOT NULL,
     "SignedAtUtc" timestamp with time zone NOT NULL,
     "EmailSent" boolean NOT NULL,
-    "Status" text DEFAULT 'PENDING'::text NOT NULL
+    "Status" text DEFAULT 'PENDING'::text NOT NULL,
+    "AgreementPdfData" bytea,
+    "AgreementPdfUrl" text
 );
 
 
@@ -486,7 +500,9 @@ CREATE TABLE public."Suppliers" (
     "BankAccountMasked" text,
     "CreatedAtUtc" timestamp with time zone NOT NULL,
     "UpdatedAtUtc" timestamp with time zone NOT NULL,
-    "AgreementStatus" text DEFAULT 'PENDING'::text NOT NULL
+    "AgreementStatus" text DEFAULT 'PENDING'::text NOT NULL,
+    "AgreementPdfData" bytea,
+    "AgreementPdfUrl" text
 );
 
 
@@ -615,6 +631,51 @@ CREATE TABLE public.consultation_bookings (
     "slotStartUtc" timestamp(6) with time zone NOT NULL,
     status text DEFAULT 'CONFIRMED'::text NOT NULL,
     "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: domain_visibility; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.domain_visibility (
+    "domainKey" text NOT NULL,
+    label text NOT NULL,
+    "isVisible" boolean DEFAULT true NOT NULL,
+    "updatedAt" timestamp(6) with time zone NOT NULL
+);
+
+
+--
+-- Name: finance_disputes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.finance_disputes (
+    id uuid NOT NULL,
+    "bookingReference" text NOT NULL,
+    "travelerName" text NOT NULL,
+    item text NOT NULL,
+    "requestedUsd" numeric(18,2) NOT NULL,
+    policy text NOT NULL,
+    status text DEFAULT 'OPEN'::text NOT NULL,
+    "decisionNote" text,
+    "createdAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(6) with time zone NOT NULL
+);
+
+
+--
+-- Name: finance_payout_batches; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.finance_payout_batches (
+    id uuid NOT NULL,
+    "ledgerFingerprint" text NOT NULL,
+    "ledgerIds" jsonb NOT NULL,
+    "netAmountUsd" numeric(18,2) NOT NULL,
+    status text DEFAULT 'APPROVED'::text NOT NULL,
+    "approvedByUserId" uuid NOT NULL,
+    "approvedAt" timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 
@@ -846,6 +907,30 @@ ALTER TABLE ONLY public.consultation_bookings
 
 
 --
+-- Name: domain_visibility domain_visibility_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.domain_visibility
+    ADD CONSTRAINT domain_visibility_pkey PRIMARY KEY ("domainKey");
+
+
+--
+-- Name: finance_disputes finance_disputes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.finance_disputes
+    ADD CONSTRAINT finance_disputes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: finance_payout_batches finance_payout_batches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.finance_payout_batches
+    ADD CONSTRAINT finance_payout_batches_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: generated_itineraries generated_itineraries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1058,6 +1143,20 @@ CREATE INDEX "consultation_bookings_consultationDate_status_idx" ON public.consu
 
 
 --
+-- Name: finance_disputes_status_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "finance_disputes_status_createdAt_idx" ON public.finance_disputes USING btree (status, "createdAt");
+
+
+--
+-- Name: finance_payout_batches_ledgerFingerprint_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "finance_payout_batches_ledgerFingerprint_key" ON public.finance_payout_batches USING btree ("ledgerFingerprint");
+
+
+--
 -- Name: generated_itineraries_userId_createdAt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1211,4 +1310,4 @@ ALTER TABLE ONLY public."Vouchers"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict eUA0ObV5oPUDY7qdnS53wXAH2Qq14yfyWp4AlyubLKd8GXgju72QJ5omq4m4nYz
+\unrestrict MeByQ1FLRviAEYEw52kzAei9w13mOJ4wx7caeItcnuGwHBaczvot7wg0WyeqhaZ

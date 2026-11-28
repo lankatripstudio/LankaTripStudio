@@ -31,9 +31,10 @@ export interface AdminCatalogItem {
   destination?: string;
   destinationsCsv?: string;
   supplierName?: string;
+  domainKey?: string | null;
 }
 export interface AdminCatalog {
-  domains: string[];
+  domains: { domainKey: string; label: string; isVisible: boolean }[];
   destinations: AdminCatalogItem[];
   activities: AdminCatalogItem[];
   packages: AdminCatalogItem[];
@@ -78,6 +79,26 @@ export interface FinanceOverview {
   ledgerEntries: FinanceLedgerItem[];
 }
 
+export interface FinanceDispute {
+  id: string;
+  bookingReference: string;
+  travelerName: string;
+  item: string;
+  requestedUsd: number;
+  policy: string;
+  status: "OPEN" | "APPROVED" | "DENIED" | "ESCALATED";
+  decisionNote: string | null;
+  createdAt: string;
+}
+
+export interface FinancePayoutBatch {
+  id: string;
+  ledgerIds: string[];
+  netAmountUsd: number;
+  status: string;
+  approvedAt: string;
+}
+
 function getAuthHeaders(): HeadersInit {
   const token =
     typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
@@ -98,16 +119,24 @@ async function adminJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function fetchAdminCatalog(): Promise<AdminCatalog> { return adminJson<AdminCatalog>("/catalog"); }
 export function createAdminDestination(input: { name: string; province: string; latitude: number; longitude: number;
-  description: string; imageUrl: string; isVisible: boolean }) {
+  description: string; imageUrl: string; isVisible: boolean; domainKey: string }) {
   return adminJson<{ id: string }>("/destinations", { method: "POST", body: JSON.stringify(input) });
 }
 export function createAdminActivity(input: { title: string; cityId: string; category: string; durationHours: number;
-  priceUsd: number | null; description: string; imageUrl: string; isVisible: boolean }) {
+  priceUsd: number | null; description: string; imageUrl: string; isVisible: boolean; domainKey: string }) {
   return adminJson<{ id: string }>("/activities", { method: "POST", body: JSON.stringify(input) });
 }
 export function updateAdminVisibility(type: "destinations" | "activities" | "packages" | "listings", id: string, isVisible: boolean) {
   return adminJson<{ id: string }>(`/visibility/${type}/${encodeURIComponent(id)}`,
     { method: "PATCH", body: JSON.stringify({ isVisible }) });
+}
+export function updateDomainVisibility(domainKey: string, isVisible: boolean) {
+  return adminJson<{ domainKey: string; isVisible: boolean }>(`/domains/${encodeURIComponent(domainKey)}/visibility`,
+    { method: "PATCH", body: JSON.stringify({ isVisible }) });
+}
+export function assignAdminCatalogDomain(type: "destinations" | "activities" | "packages" | "listings", id: string, domainKey: string) {
+  return adminJson<{ id: string; domainKey: string }>(`/catalog/${type}/${encodeURIComponent(id)}/domain`,
+    { method: "PATCH", body: JSON.stringify({ domainKey }) });
 }
 export async function downloadSupplierAgreementPdf(id: string): Promise<void> {
   const response = await fetch(`${API_BASE}/api/admin/suppliers/${encodeURIComponent(id)}/agreement-pdf`, { headers: getAuthHeaders() });
@@ -171,6 +200,21 @@ export async function fetchAuditLogs(take: number = 50): Promise<AuditLogItem[]>
 }
 
 // --- Finance & Settlement ---
+
+async function financeJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}/api/finance${path}`, { ...init, headers: getAuthHeaders(), cache: "no-store" });
+  if (!response.ok) { const body = await response.json().catch(() => ({}));
+    throw new Error(body.message || `Finance request failed (${response.status}).`); }
+  return response.json() as Promise<T>;
+}
+
+export const fetchFinanceDisputes = () => financeJson<FinanceDispute[]>("/disputes");
+export const createFinanceDispute = (input: Pick<FinanceDispute, "bookingReference" | "travelerName" | "item" | "requestedUsd" | "policy">) =>
+  financeJson<FinanceDispute>("/disputes", { method: "POST", body: JSON.stringify(input) });
+export const decideFinanceDispute = (id: string, status: "APPROVED" | "DENIED" | "ESCALATED", decisionNote: string) =>
+  financeJson<FinanceDispute>(`/disputes/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status, decisionNote }) });
+export const fetchPayoutBatches = () => financeJson<FinancePayoutBatch[]>("/payout-batches");
+export const approvePayoutBatch = () => financeJson<FinancePayoutBatch>("/payout-batches", { method: "POST" });
 
 export async function fetchFinanceOverview(): Promise<FinanceOverview> {
   const res = await fetch(`${API_BASE}/api/finance/overview`, {

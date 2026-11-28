@@ -333,6 +333,8 @@ export default function SupplierPortalPage() {
                 {profile.supplierCode}
               </span>
               <StatusBadge status={profile.verificationStatus} />
+              {profile.agreementStatus === "APPROVED" && <span className="rounded-full bg-[#b6fce1] px-3 py-1 font-bold text-[#0c0f12]">Agreement Approved</span>}
+              {profile.hasApprovedAgreementPdf && <a href="/partner/agreement" className="font-bold text-[#123a4a] underline">View / Download Approved Agreement PDF</a>}
             </div>
           )}
         </div>
@@ -975,6 +977,7 @@ export default function SupplierPortalPage() {
 
         {section === "agreement" && (
           <PartnerAgreementPanel
+            onAgreementChange={(status) => setProfile((current) => current ? { ...current, agreementStatus: status, hasApprovedAgreementPdf: false } : current)}
             partnerRole="Supplier"
             defaultBusinessName={businessName}
             defaultEmail={contactEmail || user?.email || ""}
