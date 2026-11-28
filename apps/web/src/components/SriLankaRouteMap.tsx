@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import type { Map as LeafletMap } from "leaflet";
+import { useEffect, useRef, useState } from "react";
+import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 export interface RouteMarker {
@@ -57,6 +57,13 @@ export function SriLankaRouteMap({
 }: SriLankaRouteMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<LeafletMap | null>(null);
+  const leafletRef = useRef<typeof import("leaflet") | null>(null);
+  const routeLayerRef = useRef<LayerGroup | null>(null);
+  const onSelectCityRef = useRef(onSelectCity);
+  const [mapReady, setMapReady] = useState(0);
+  const routeKey = JSON.stringify({ destinations, destinationsCsv, stops, activeDay });
+
+  useEffect(() => { onSelectCityRef.current = onSelectCity; }, [onSelectCity]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -65,21 +72,21 @@ export function SriLankaRouteMap({
       if (!mapContainerRef.current) return;
       const L = await import("leaflet");
 
-      if (isCancelled) return;
-
-      // Clean up previous instance
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
+      const container = mapContainerRef.current;
+      if (isCancelled || !container) return;
 
       // Initialize Leaflet map centered on Sri Lanka
-      const map = L.map(mapContainerRef.current, {
+      const map = L.map(container, {
         scrollWheelZoom: false,
         zoomControl: true,
+        zoomAnimation: false,
+        fadeAnimation: false,
+        markerZoomAnimation: false,
       }).setView([7.8731, 80.7718], 7.5);
 
       mapInstanceRef.current = map;
+      leafletRef.current = L;
+      routeLayerRef.current = L.layerGroup().addTo(map);
 
       // Add OpenStreetMap Tile Layer
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -87,6 +94,31 @@ export function SriLankaRouteMap({
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 18,
       }).addTo(map);
+
+      setMapReady((current) => current + 1);
+    }
+
+    void initMap();
+
+    return () => {
+      isCancelled = true;
+      const map = mapInstanceRef.current;
+      mapInstanceRef.current = null;
+      routeLayerRef.current = null;
+      leafletRef.current = null;
+      if (map) { map.stop(); map.remove(); }
+    };
+  }, []);
+
+  useEffect(() => {
+      const L = leafletRef.current;
+      const map = mapInstanceRef.current;
+      const routeLayer = routeLayerRef.current;
+      if (!L || !map || !routeLayer) return;
+      routeLayer.clearLayers();
+      const { destinations, destinationsCsv, stops, activeDay } = JSON.parse(routeKey) as {
+        destinations: string[]; destinationsCsv: string; stops: RouteMarker[]; activeDay?: number;
+      };
 
       // Resolve stops
       let resolvedStops: { name: string; lat: number; lng: number; day: number; places?: string[] }[] = [];
@@ -130,7 +162,7 @@ export function SriLankaRouteMap({
             weight: 4,
             opacity: 0.85,
             dashArray: "6, 8",
-          }).addTo(map);
+          }).addTo(routeLayer);
         }
 
         // Draw custom markers
@@ -166,7 +198,7 @@ export function SriLankaRouteMap({
             iconAnchor: [16, 16],
           });
 
-          const marker = L.marker([stop.lat, stop.lng], { icon: customIcon }).addTo(map);
+          const marker = L.marker([stop.lat, stop.lng], { icon: customIcon }).addTo(routeLayer);
 
           // Popup content
           const placesList = stop.places?.length
@@ -184,27 +216,15 @@ export function SriLankaRouteMap({
             </div>
           `);
 
-          if (onSelectCity) {
-            marker.on("click", () => onSelectCity(stop.name));
-          }
+          marker.on("click", () => onSelectCityRef.current?.(stop.name));
         });
 
         // Fit map bounds with padding
         const bounds = L.latLngBounds(latLngs);
-        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 10 });
+        map.stop();
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 10, animate: false });
       }
-    }
-
-    initMap();
-
-    return () => {
-      isCancelled = true;
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
-    };
-  }, [destinations, destinationsCsv, stops, activeDay, onSelectCity]);
+  }, [routeKey, mapReady]);
 
   return (
     <div>

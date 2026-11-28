@@ -1074,6 +1074,8 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
   const orderedRoute = assessRoute(selectedCities.map(toRouteCity), daysCount);
   selectedCities = orderedRoute.ordered.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.id))
     .filter((city): city is CityData => Boolean(city));
+  // The route optimizer can reorder the airport hub. Arrival day always starts in Colombo.
+  if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
 
   // 2. Distribute Days across Selected Cities
   const result: ItineraryDayPlan[] = [];
