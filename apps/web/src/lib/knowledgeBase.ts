@@ -47,6 +47,12 @@ export const INTEREST_OPTIONS = [
     desc: 'Authentic Ceylon spices, fresh seafood banquets & street food trails',
     iconName: 'Utensils',
   },
+  {
+    id: 'Gem and Jewelleries',
+    label: 'Gem and Jewelleries',
+    desc: 'Ratnapura gem mines, sapphire showrooms, and bespoke jewellery workshops',
+    iconName: 'Sparkles',
+  },
 ];
 
 export const CITIES_DATABASE: CityData[] = [
@@ -724,7 +730,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
     sltdaLicenseNumber: 'SLTDA/TA/2026/0118',
     cityDistrict: 'Colombo & Kandy',
     logo: 'https://images.unsplash.com/photo-1518837695005-2083093ee35b?q=80&w=200&auto=format&fit=crop',
-    bannerImage: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=1400&auto=format&fit=crop',
+    bannerImage: '/images/hero-sigiriya.jpg',
     description: 'For over 18 years, Lanka Vacation has curated bespoke high-end journeys through Sri Lanka\'s royal kingdoms, sacred relics, and lush Ceylon tea hills. With a fleet of luxury Mercedes and Prado vehicles and government-licensed national tourist guides, we deliver impeccable heritage travel.',
     specialties: ['Royal Heritage & UNESCO Fortresses', 'Boutique Hill Country Estates', 'Private Chauffeur Tours', 'Curated Culinary Masterclasses'],
     languages: ['English', 'German', 'French', 'Japanese'],
@@ -1010,7 +1016,7 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
 
 // --- EXPERT SYSTEM ITINERARY GENERATOR ---
 
-export function generateExpertItinerary(preferences: TourPreferences): ItineraryDayPlan[] {
+export function generateExpertItinerary(preferences: TourPreferences, catalog: CityData[] = CITIES_DATABASE): ItineraryDayPlan[] {
   const daysCount = preferences.durationDays || 7;
   const startDateObj = preferences.startDate ? new Date(preferences.startDate) : new Date(Date.now() + 14 * 86400000);
   
@@ -1020,7 +1026,7 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
   if (preferences.planningType === 'destination' && preferences.selectedDestinations.length > 0) {
     // User picked specific destinations
     const matched = preferences.selectedDestinations
-      .map(name => CITIES_DATABASE.find(c => c.name.toLowerCase() === name.toLowerCase()))
+      .map(name => catalog.find(c => c.name.toLowerCase() === name.toLowerCase()))
       .filter((c): c is CityData => Boolean(c));
 
     selectedCities = matched;
@@ -1029,7 +1035,7 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     const userInterests = preferences.interests.length > 0 ? preferences.interests : ['Cultural & Heritage', 'Nature & Scenery'];
     
     // Rank cities by how many interests and places match
-    const scoredCities = CITIES_DATABASE.map(city => {
+    const scoredCities = catalog.map(city => {
       let score = 0;
       for (const interest of userInterests) {
         if (city.primaryInterests.includes(interest)) score += 3;
@@ -1043,22 +1049,18 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     
     // Ensure Colombo is present as arrival hub if not already
     if (!topCities.some(c => c.name === 'Colombo')) {
-      const colombo = CITIES_DATABASE.find(c => c.name === 'Colombo');
+      const colombo = catalog.find(c => c.name === 'Colombo');
       if (colombo) topCities.unshift(colombo);
     }
     selectedCities = topCities;
   }
 
   if (selectedCities.length === 0) {
-    selectedCities = [
-      CITIES_DATABASE[0], // Colombo
-      CITIES_DATABASE[1], // Kandy
-      CITIES_DATABASE[2], // Sigiriya
-      CITIES_DATABASE[3], // Ella
-      CITIES_DATABASE[4], // Galle
-    ];
+    selectedCities = catalog.slice(0, 5);
   }
-  const colombo = CITIES_DATABASE.find((city) => city.name === 'Colombo');
+  if (!selectedCities.length) throw new Error('No visible destinations are available yet.');
+  const colombo = catalog.find((city) => city.name === 'Colombo');
+  if (!colombo) throw new Error('The Colombo arrival hub is currently unavailable. Please try again later.');
   if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
   const toRouteCity = (city: CityData) => ({ id: city.id, name: city.name, lat: city.lat, lng: city.lng });
   if (preferences.planningType === 'destination') {
@@ -1072,7 +1074,7 @@ export function generateExpertItinerary(preferences: TourPreferences): Itinerary
     selectedCities = practical;
   }
   const orderedRoute = assessRoute(selectedCities.map(toRouteCity), daysCount);
-  selectedCities = orderedRoute.ordered.map((stop) => CITIES_DATABASE.find((city) => city.id === stop.id))
+  selectedCities = orderedRoute.ordered.map((stop) => catalog.find((city) => city.id === stop.id))
     .filter((city): city is CityData => Boolean(city));
   // The route optimizer can reorder the airport hub. Arrival day always starts in Colombo.
   if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];

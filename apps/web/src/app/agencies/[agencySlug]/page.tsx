@@ -8,7 +8,8 @@ import {
   Calendar, DollarSign, Clock, Sparkles, Check, Phone, Mail, Award,
   Download, Send, AlertCircle, Compass, Landmark, Mountain, Palmtree, Binoculars, Utensils
 } from "lucide-react";
-import { TRAVEL_AGENCIES_DATABASE, INTEREST_OPTIONS } from "@/lib/knowledgeBase";
+import { TRAVEL_AGENCIES_DATABASE, INTEREST_OPTIONS, CITIES_DATABASE } from "@/lib/knowledgeBase";
+import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { generateExpertItinerary } from "@/lib/knowledgeBase";
 import { AgencyPackage, TourPreferences } from "@/types/travel";
@@ -34,7 +35,12 @@ function AgencyProfileContent({
   const searchParams = useSearchParams();
   const initialView = searchParams.get("view") === "custom" ? "custom" : "packages";
 
-  const agency = TRAVEL_AGENCIES_DATABASE.find((a) => a.slug === resolvedParams.agencySlug);
+  const { cities, loading: catalogLoading } = usePublicCatalog();
+  const baseAgency = TRAVEL_AGENCIES_DATABASE.find((a) => a.slug === resolvedParams.agencySlug);
+  const knownCities = new Set(CITIES_DATABASE.map((city) => city.name.toLowerCase()));
+  const visibleCities = new Set(cities.map((city) => city.name.toLowerCase()));
+  const agency = baseAgency && { ...baseAgency, packages: catalogLoading ? [] : baseAgency.packages.filter((pkg) =>
+    pkg.destinations.every((name) => !knownCities.has(name.toLowerCase()) || visibleCities.has(name.toLowerCase()))) };
 
   if (!agency) {
     notFound();
@@ -42,6 +48,9 @@ function AgencyProfileContent({
 
   const [activeTab, setActiveTab] = useState<"packages" | "custom">(initialView);
   const [selectedPackage, setSelectedPackage] = useState<AgencyPackage | null>(agency.packages[0] || null);
+  useEffect(() => {
+    setSelectedPackage((current) => agency.packages.find((item) => item.id === current?.id) ?? agency.packages[0] ?? null);
+  }, [cities, catalogLoading, agency.slug]);
 
   // Custom Interest-based state for this Agency
   const [customDuration, setCustomDuration] = useState("7-10 Days");

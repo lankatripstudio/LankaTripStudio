@@ -17,6 +17,7 @@ export interface PartnerAgreementRecord {
   signatureDataUrl: string;
   signedAtUtc: string;
   emailSent: boolean;
+  status: string;
 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
@@ -193,7 +194,7 @@ export function PartnerAgreementPanel({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#123a4a]/10 pb-5">
             <div>
               <span className="rounded-full bg-[#b6fce1] px-3 py-0.5 text-xs font-extrabold text-[#0c0f12]">
-                ✓ Signed & Active • {agreement.agreementVersion}
+                {agreement.status === "APPROVED" ? "Approved" : "Signed · Pending approval"} • {agreement.agreementVersion}
               </span>
               <h2 className="font-editorial mt-2 text-2xl font-bold text-[#0c0f12]">
                 {agreement.businessName} — {agreement.partnerRole} Agreement

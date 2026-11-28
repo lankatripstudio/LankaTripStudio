@@ -12,9 +12,32 @@ export interface AdminSupplierItem {
   sltdaLicenseNumber: string | null;
   licenseExpiryDate: string | null;
   verificationStatus: string;
+  agreementStatus: string;
+  hasSignedAgreement: boolean;
   commissionRate: number;
   listingsCount: number;
   createdAtUtc: string;
+}
+
+export interface AdminCatalogItem {
+  id: string;
+  isVisible: boolean;
+  name?: string;
+  title?: string;
+  province?: string;
+  cityId?: string;
+  cityName?: string;
+  category?: string;
+  destination?: string;
+  destinationsCsv?: string;
+  supplierName?: string;
+}
+export interface AdminCatalog {
+  domains: string[];
+  destinations: AdminCatalogItem[];
+  activities: AdminCatalogItem[];
+  packages: AdminCatalogItem[];
+  listings: AdminCatalogItem[];
 }
 
 export interface AuditLogItem {
@@ -62,6 +85,50 @@ function getAuthHeaders(): HeadersInit {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
+}
+
+async function adminJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}/api/admin${path}`, { ...init, headers: getAuthHeaders(), cache: "no-store" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.message || `Admin request failed (${response.status}).`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export function fetchAdminCatalog(): Promise<AdminCatalog> { return adminJson<AdminCatalog>("/catalog"); }
+export function createAdminDestination(input: { name: string; province: string; latitude: number; longitude: number;
+  description: string; imageUrl: string; isVisible: boolean }) {
+  return adminJson<{ id: string }>("/destinations", { method: "POST", body: JSON.stringify(input) });
+}
+export function createAdminActivity(input: { title: string; cityId: string; category: string; durationHours: number;
+  priceUsd: number | null; description: string; imageUrl: string; isVisible: boolean }) {
+  return adminJson<{ id: string }>("/activities", { method: "POST", body: JSON.stringify(input) });
+}
+export function updateAdminVisibility(type: "destinations" | "activities" | "packages" | "listings", id: string, isVisible: boolean) {
+  return adminJson<{ id: string }>(`/visibility/${type}/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify({ isVisible }) });
+}
+export async function downloadSupplierAgreementPdf(id: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/admin/suppliers/${encodeURIComponent(id)}/agreement-pdf`, { headers: getAuthHeaders() });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.message || "Could not download the Partner Agreement PDF.");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url; link.download = `LankaTripStudio-${id}-Agreement.pdf`; link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function uploadAdminCatalogImage(file: File): Promise<string> {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const body = new FormData(); body.append("file", file);
+  const response = await fetch(`${API_BASE}/api/catalog/upload-image`, { method: "POST", body,
+    headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!response.ok) throw new Error("Could not upload the image.");
+  const result = await response.json() as { imageUrl: string };
+  return result.imageUrl;
 }
 
 // --- Admin Operations ---

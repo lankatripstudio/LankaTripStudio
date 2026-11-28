@@ -468,6 +468,7 @@ export default function SupplierPortalPage() {
                   <option value="Stay">Stays</option>
                   <option value="Restaurant">Restaurants</option>
                   <option value="Activity">Activities</option>
+                  <option value="Gem and Jewelleries">Gem and Jewelleries</option>
                   <option value="ShowOrEvent">Shows</option>
                   <option value="LocalTransport">Transport</option>
                   <option value="CarRental">Vehicle rental</option>
@@ -880,6 +881,7 @@ export default function SupplierPortalPage() {
                   <option value="Stay">Stays</option>
                   <option value="Restaurant">Restaurants</option>
                   <option value="Activity">Activities</option>
+                  <option value="Gem and Jewelleries">Gem and Jewelleries</option>
                   <option value="ShowOrEvent">Shows</option>
                   <option value="LocalTransport">Transport</option>
                 </select>

@@ -25,6 +25,7 @@ model AgencyPackages {
   HighlightsJson  String
   PriceFromUsd    Decimal   @db.Decimal(18, 2)
   IsActive        Boolean
+  IsVisible       Boolean   @default(true)
   CreatedAtUtc    DateTime  @db.Timestamptz(6)
   UpdatedAtUtc    DateTime  @db.Timestamptz(6)
   Suppliers       Suppliers @relation(fields: [SupplierId], references: [Id], onUpdate: NoAction, map: "FK_AgencyPackages_Suppliers_SupplierId")
@@ -156,6 +157,7 @@ model Cities {
   Longitude        Float
   Description      String
   ImageUrl         String
+  IsVisible        Boolean            @default(true)
   CreatedAtUtc     DateTime           @db.Timestamptz(6)
   UpdatedAtUtc     DateTime           @db.Timestamptz(6)
   CityActivities   CityActivities[]
@@ -170,6 +172,8 @@ model CityActivities {
   DurationHours     Float
   EstimatedPriceUsd Decimal  @db.Decimal(18, 2)
   Description       String
+  ImageUrl          String   @default("")
+  IsVisible         Boolean  @default(true)
   CreatedAtUtc      DateTime @db.Timestamptz(6)
   UpdatedAtUtc      DateTime @db.Timestamptz(6)
   Cities            Cities   @relation(fields: [CityId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_CityActivities_Cities_CityId")
@@ -215,6 +219,7 @@ model Listings {
   CancellationPolicyText     String
   FreeCancellationDaysBefore Int?
   IsPublished                Boolean
+  IsVisible                  Boolean          @default(true)
   CreatedAtUtc               DateTime         @db.Timestamptz(6)
   UpdatedAtUtc               DateTime         @db.Timestamptz(6)
   Description                String           @default("") @db.VarChar(2000)
@@ -243,6 +248,7 @@ model PartnerAgreements {
   SignatureDataUrl   String
   SignedAtUtc        DateTime @db.Timestamptz(6)
   EmailSent          Boolean
+  Status             String   @default("PENDING")
 }
 
 model PaymentLedgers {
@@ -296,6 +302,7 @@ model Suppliers {
   SltdaLicenseNumber String?
   LicenseExpiryDate  DateTime?        @db.Date
   VerificationStatus Int
+  AgreementStatus    String           @default("PENDING")
   CommissionRate     Decimal          @db.Decimal(18, 2)
   BankAccountMasked  String?
   CreatedAtUtc       DateTime         @db.Timestamptz(6)

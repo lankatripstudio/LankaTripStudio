@@ -2,6 +2,7 @@ import { Router } from "express";
 import { db } from "../db";
 import { categories, dateOnly, enumIndex, enumName, id, money, now, param, paymentStatuses, route, tripStatuses, verificationStatuses } from "../lib/core";
 import { requireRole } from "../middleware/auth";
+import { generateAgreementPdf, generateSupplierAgreementPreviewPdf } from "../services/agreementService";
 
 export const adminRoutes = Router();
 export const financeRoutes = Router();
@@ -10,11 +11,16 @@ financeRoutes.use(requireRole("Finance", "Admin"));
 
 adminRoutes.get("/suppliers", route(async (_req, res) => {
   const suppliers = await db.suppliers.findMany({ include: { _count: { select: { Listings: true } } }, orderBy: { CreatedAtUtc: "desc" } });
+  const agreements = await db.partnerAgreements.findMany({ where: { PartnerRole: "Supplier", UserId: { in: suppliers.map((s) => s.OwnerUserId) } },
+    orderBy: { SignedAtUtc: "desc" } });
+  const agreementByOwner = new Map<string, (typeof agreements)[number]>();
+  for (const agreement of agreements) if (!agreementByOwner.has(agreement.UserId)) agreementByOwner.set(agreement.UserId, agreement);
   res.json(suppliers.map((s) => ({ id: s.Id, supplierCode: s.SupplierCode, businessName: s.BusinessName,
     primaryCategory: enumName(categories, s.PrimaryCategory), cityDistrict: s.CityDistrict,
     contactEmail: s.ContactEmail, contactPhone: s.ContactPhone, sltdaLicenseNumber: s.SltdaLicenseNumber,
     licenseExpiryDate: dateOnly(s.LicenseExpiryDate), verificationStatus: enumName(verificationStatuses, s.VerificationStatus),
-    commissionRate: money(s.CommissionRate), listingsCount: s._count.Listings, createdAtUtc: s.CreatedAtUtc })));
+    commissionRate: money(s.CommissionRate), listingsCount: s._count.Listings, createdAtUtc: s.CreatedAtUtc,
+    agreementStatus: s.AgreementStatus, hasSignedAgreement: agreementByOwner.has(s.OwnerUserId) })));
 }));
 
 adminRoutes.patch("/suppliers/:supplierId/verification", route(async (req, res) => {
@@ -24,8 +30,12 @@ adminRoutes.patch("/suppliers/:supplierId/verification", route(async (req, res) 
   if (status < 0) { res.status(400).json({ message: "Invalid verification status." }); return; }
   const rate = req.body?.commissionRate == null ? null : Number(req.body.commissionRate);
   const commission = rate != null && rate >= 0 && rate <= .5 ? rate : money(supplier.CommissionRate);
+  const agreementStatus = status === 3 ? "APPROVED" : "PENDING";
   await db.$transaction(async (tx) => {
-    await tx.suppliers.update({ where: { Id: supplier.Id }, data: { VerificationStatus: status, CommissionRate: commission, UpdatedAtUtc: now() } });
+    await tx.suppliers.update({ where: { Id: supplier.Id }, data: { VerificationStatus: status, AgreementStatus: agreementStatus,
+      CommissionRate: commission, UpdatedAtUtc: now() } });
+    await tx.partnerAgreements.updateMany({ where: { UserId: supplier.OwnerUserId, PartnerRole: "Supplier" },
+      data: { Status: agreementStatus } });
     await tx.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: req.user!.id,
       ActorRole: "Admin", Action: `SupplierVerification_${enumName(verificationStatuses, status)}`,
       EntityName: "Supplier", EntityId: supplier.Id,
@@ -34,6 +44,16 @@ adminRoutes.patch("/suppliers/:supplierId/verification", route(async (req, res) 
       Source: "Admin console" } });
   });
   res.json({ message: `Supplier ${supplier.SupplierCode} updated to ${enumName(verificationStatuses, status)}.` });
+}));
+
+adminRoutes.get("/suppliers/:supplierId/agreement-pdf", route(async (req, res) => {
+  const supplier = await db.suppliers.findUnique({ where: { Id: param(req.params.supplierId) } });
+  if (!supplier) { res.sendStatus(404); return; }
+  const agreement = await db.partnerAgreements.findFirst({ where: { UserId: supplier.OwnerUserId, PartnerRole: "Supplier" },
+    orderBy: { SignedAtUtc: "desc" } });
+  const pdf = agreement ? await generateAgreementPdf({ ...agreement, Status: supplier.AgreementStatus })
+    : await generateSupplierAgreementPreviewPdf(supplier);
+  res.type("application/pdf").attachment(`LankaTripStudio-${supplier.SupplierCode}-Agreement.pdf`).send(pdf);
 }));
 
 adminRoutes.get("/audit-logs", route(async (req, res) => {

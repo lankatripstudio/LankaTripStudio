@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SidebarNavItem, WorkspaceSidebar } from "@/components/WorkspaceSidebar";
 import { BookingInquiryList } from "@/components/BookingInquiryList";
+import { AdminCatalogManager } from "@/components/AdminCatalogManager";
 import { fetchPlannerTrips, PlannerTripSummary } from "@/lib/partnerApi";
 import {
   AdminSupplierItem,
@@ -16,6 +17,7 @@ import {
   FinanceOverview,
   issueBookingRefund,
   updateSupplierVerification,
+  downloadSupplierAgreementPdf,
 } from "@/lib/adminFinanceApi";
 
 interface FeaturedPlacement {
@@ -286,6 +288,8 @@ export default function AdminOpsPage() {
       badge: openRefundCount,
     },
     { id: "featured", label: "Featured listings" },
+    { id: "destinations", label: "Destinations & Activities" },
+    { id: "visibility", label: "Domains & Visibility" },
     { id: "reports", label: "Reports" },
     { id: "audit", label: "Audit log", badge: logs.length },
   ];
@@ -314,6 +318,8 @@ export default function AdminOpsPage() {
               {section === "payments" && "Payments & payout operations"}
               {section === "refunds" && "Refunds & disputes • case review"}
               {section === "featured" && "Featured listings • placement review"}
+              {section === "destinations" && "Destinations & Activities"}
+              {section === "visibility" && "Domains & Visibility"}
               {section === "reports" && "Operations reports"}
               {section === "audit" && "Audit log • sensitive changes"}
             </h1>
@@ -353,6 +359,8 @@ export default function AdminOpsPage() {
         )}
 
         {section === "inquiries" && <BookingInquiryList />}
+        {section === "destinations" && <AdminCatalogManager mode="create" />}
+        {section === "visibility" && <AdminCatalogManager mode="visibility" />}
 
         {/* 1. OVERVIEW (Screen 13) */}
         {section === "overview" && (
@@ -507,6 +515,9 @@ export default function AdminOpsPage() {
                       {s.supplierCode} • {s.primaryCategory}
                     </span>
                     <StatusBadge status={s.verificationStatus} />
+                    <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${s.agreementStatus === "APPROVED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                      {s.agreementStatus === "APPROVED" ? "Approved" : "Agreement Pending"}
+                    </span>
                   </div>
                   <h2 className="mt-2 text-base font-bold text-[#0c0f12]">
                     {s.businessName}
@@ -550,6 +561,11 @@ export default function AdminOpsPage() {
                     className="rounded-full bg-[#f6ff52] px-4 py-2 text-xs font-extrabold text-[#0c0f12]"
                   >
                     Approve / Verify
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => { setError(null);
+                    void downloadSupplierAgreementPdf(s.id).catch((cause) => setError(cause instanceof Error ? cause.message : "Could not open agreement PDF.")); }}
+                    className="rounded-full border border-[#123a4a]/20 bg-white px-4 py-2 text-xs font-bold text-[#123a4a] disabled:opacity-50">
+                    View Agreement PDF
                   </button>
                   <button
                     type="button"

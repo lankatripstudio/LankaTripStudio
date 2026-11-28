@@ -68,11 +68,13 @@ agencyRoutes.post("/briefs/:draftId/confirm", route(async (req, res) => {
 
 modelBRoutes.get("/recommendations", route(async (req, res) => {
   const destination = String(req.query.destination ?? "").trim();
-  const listings = await db.listings.findMany({ where: { IsPublished: true,
+  const hiddenCities = await db.cities.findMany({ where: { IsVisible: false }, select: { Name: true } });
+  const hidden = new Set(hiddenCities.map((city) => city.Name.toLowerCase()));
+  const listings = await db.listings.findMany({ where: { IsPublished: true, IsVisible: true,
     ...(destination ? { Destination: { equals: destination, mode: "insensitive" as const } } : {}),
     Suppliers: { VerificationStatus: 3 },
   }, include: { Suppliers: true }, orderBy: { BasePriceUsd: "asc" } });
-  const eligible = listings.filter((listing) => listing.Suppliers.SltdaLicenseNumber &&
+  const eligible = listings.filter((listing) => !hidden.has(listing.Destination.toLowerCase()) && listing.Suppliers.SltdaLicenseNumber &&
     listing.Suppliers.LicenseExpiryDate && listing.Suppliers.LicenseExpiryDate >= now() &&
     listing.ImageUrl && listing.Title && listing.Description && money(listing.BasePriceUsd) > 0 &&
     listing.CancellationPolicyText && listing.FreeCancellationDaysBefore != null &&

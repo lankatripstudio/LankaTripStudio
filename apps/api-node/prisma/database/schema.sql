@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict Ijy98ZrGfBPaFvUbh1qbFDQymOS71NgPlcqBbduW24cOmGu2wfef3tk6KuScaIR
+\restrict eUA0ObV5oPUDY7qdnS53wXAH2Qq14yfyWp4AlyubLKd8GXgju72QJ5omq4m4nYz
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -148,7 +148,8 @@ CREATE TABLE public."AgencyPackages" (
     "PriceFromUsd" numeric(18,2) NOT NULL,
     "IsActive" boolean NOT NULL,
     "CreatedAtUtc" timestamp with time zone NOT NULL,
-    "UpdatedAtUtc" timestamp with time zone NOT NULL
+    "UpdatedAtUtc" timestamp with time zone NOT NULL,
+    "IsVisible" boolean DEFAULT true NOT NULL
 );
 
 
@@ -323,7 +324,8 @@ CREATE TABLE public."Cities" (
     "Description" text NOT NULL,
     "ImageUrl" text NOT NULL,
     "CreatedAtUtc" timestamp with time zone NOT NULL,
-    "UpdatedAtUtc" timestamp with time zone NOT NULL
+    "UpdatedAtUtc" timestamp with time zone NOT NULL,
+    "IsVisible" boolean DEFAULT true NOT NULL
 );
 
 
@@ -340,7 +342,9 @@ CREATE TABLE public."CityActivities" (
     "EstimatedPriceUsd" numeric(18,2) NOT NULL,
     "Description" text NOT NULL,
     "CreatedAtUtc" timestamp with time zone NOT NULL,
-    "UpdatedAtUtc" timestamp with time zone NOT NULL
+    "UpdatedAtUtc" timestamp with time zone NOT NULL,
+    "ImageUrl" text DEFAULT ''::text NOT NULL,
+    "IsVisible" boolean DEFAULT true NOT NULL
 );
 
 
@@ -393,7 +397,8 @@ CREATE TABLE public."Listings" (
     "DriverName" text DEFAULT ''::text NOT NULL,
     "DriverStatus" text DEFAULT ''::text NOT NULL,
     "VehicleCapacity" integer,
-    "VehicleType" text DEFAULT ''::text NOT NULL
+    "VehicleType" text DEFAULT ''::text NOT NULL,
+    "IsVisible" boolean DEFAULT true NOT NULL
 );
 
 
@@ -414,7 +419,8 @@ CREATE TABLE public."PartnerAgreements" (
     "SignatoryTitle" text NOT NULL,
     "SignatureDataUrl" text NOT NULL,
     "SignedAtUtc" timestamp with time zone NOT NULL,
-    "EmailSent" boolean NOT NULL
+    "EmailSent" boolean NOT NULL,
+    "Status" text DEFAULT 'PENDING'::text NOT NULL
 );
 
 
@@ -479,7 +485,8 @@ CREATE TABLE public."Suppliers" (
     "CommissionRate" numeric(18,2) NOT NULL,
     "BankAccountMasked" text,
     "CreatedAtUtc" timestamp with time zone NOT NULL,
-    "UpdatedAtUtc" timestamp with time zone NOT NULL
+    "UpdatedAtUtc" timestamp with time zone NOT NULL,
+    "AgreementStatus" text DEFAULT 'PENDING'::text NOT NULL
 );
 
 
@@ -1204,4 +1211,4 @@ ALTER TABLE ONLY public."Vouchers"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict Ijy98ZrGfBPaFvUbh1qbFDQymOS71NgPlcqBbduW24cOmGu2wfef3tk6KuScaIR
+\unrestrict eUA0ObV5oPUDY7qdnS53wXAH2Qq14yfyWp4AlyubLKd8GXgju72QJ5omq4m4nYz

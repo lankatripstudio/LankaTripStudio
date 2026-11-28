@@ -12,7 +12,7 @@ function dto(item: Awaited<ReturnType<typeof db.partnerAgreements.findFirst>> & 
     contactEmail: item.ContactEmail, sltdaLicenseNumber: item.SltdaLicenseNumber,
     commissionRate: money(item.CommissionRate), agreementVersion: item.AgreementVersion,
     signatoryName: item.SignatoryName, signatoryTitle: item.SignatoryTitle,
-    signatureDataUrl: item.SignatureDataUrl, signedAtUtc: item.SignedAtUtc, emailSent: item.EmailSent };
+    signatureDataUrl: item.SignatureDataUrl, signedAtUtc: item.SignedAtUtc, emailSent: item.EmailSent, status: item.Status };
 }
 
 agreementRoutes.get("/", route(async (req, res) => {
@@ -41,6 +41,7 @@ agreementRoutes.post("/sign", route(async (req, res) => {
     CommissionRate: role === "Supplier" ? supplier?.CommissionRate ?? .12 : .15, AgreementVersion: "v2026.1",
     SignatoryName: String(input.signatoryName).trim(), SignatoryTitle: String(input.signatoryTitle ?? "").trim(),
     SignatureDataUrl: String(input.signatureDataUrl), SignedAtUtc: timestamp,
+    Status: supplier?.AgreementStatus ?? "PENDING",
   };
   let pdf: Buffer;
   try { pdf = await generateAgreementPdf(agreement); }

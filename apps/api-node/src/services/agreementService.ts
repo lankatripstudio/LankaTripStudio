@@ -5,6 +5,7 @@ export interface AgreementRecord {
   Id: string; PartnerRole: string; BusinessName: string; ContactEmail: string; SltdaLicenseNumber: string;
   CommissionRate: { toString(): string }; AgreementVersion: string; SignatoryName: string;
   SignatoryTitle: string; SignatureDataUrl: string; SignedAtUtc: Date;
+  Status?: string;
 }
 
 export async function generateAgreementPdf(agreement: AgreementRecord): Promise<Buffer> {
@@ -17,6 +18,7 @@ export async function generateAgreementPdf(agreement: AgreementRecord): Promise<
     const pct = (Number(agreement.CommissionRate) * 100).toFixed(1);
     pdf.fillColor("#123a4a").fontSize(14).text("LANKA TRIP STUDIO", { continued: false });
     pdf.fillColor("#46636c").fontSize(9).text(`Commercial ${agreement.PartnerRole} Partnership Agreement (${agreement.AgreementVersion})`);
+    if (agreement.Status === "APPROVED") pdf.fillColor("#087c50").fontSize(18).text("APPROVED", { align: "right" });
     pdf.text(`Ref: ${agreement.Id.slice(0, 8).toUpperCase()}`, { align: "right" }).moveDown(2);
     pdf.fillColor("#0c0f12").fontSize(11).text("1. Contracting Parties").moveDown(.4);
     pdf.fontSize(10).text(`This Commercial Partner Agreement is entered into between Lanka Trip Studio (Pvt) Ltd ("Platform") and ${agreement.BusinessName} ("Partner"), registered under SLTDA License No. ${agreement.SltdaLicenseNumber} and operating under the ${agreement.PartnerRole} Portal.`).moveDown();
@@ -41,6 +43,29 @@ export async function generateAgreementPdf(agreement: AgreementRecord): Promise<
       catch (error) { reject(error); pdf.destroy(); return; }
     }
     pdf.fontSize(8).fillColor("#46636c").text("Lanka Trip Studio • Digitally Signed Partner Record", 40, 790, { align: "center" });
+    pdf.end();
+  });
+}
+
+export async function generateSupplierAgreementPreviewPdf(supplier: { SupplierCode: string; BusinessName: string;
+  ContactEmail: string; SltdaLicenseNumber: string | null; CommissionRate: { toString(): string }; AgreementStatus: string }): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const pdf = new PDFDocument({ size: "A4", margin: 42 });
+    const chunks: Buffer[] = [];
+    pdf.on("data", (chunk: Buffer) => chunks.push(chunk));
+    pdf.on("end", () => resolve(Buffer.concat(chunks)));
+    pdf.on("error", reject);
+    pdf.fillColor("#123a4a").fontSize(16).text("LANKA TRIP STUDIO");
+    pdf.fontSize(12).text("Supplier Partner Agreement - record preview").moveDown();
+    pdf.fillColor("#0c0f12").fontSize(10);
+    pdf.text(`Supplier: ${supplier.BusinessName} (${supplier.SupplierCode})`);
+    pdf.text(`Contact email: ${supplier.ContactEmail}`);
+    pdf.text(`SLTDA license: ${supplier.SltdaLicenseNumber || "Not provided"}`);
+    pdf.text(`Commission rate: ${(Number(supplier.CommissionRate) * 100).toFixed(1)}%`);
+    pdf.moveDown().text("Signature metadata: No signed Partner Agreement is on file.");
+    pdf.text("This preview is not a signed agreement.");
+    pdf.moveDown().fillColor(supplier.AgreementStatus === "APPROVED" ? "#087c50" : "#9a6700")
+      .fontSize(18).text(supplier.AgreementStatus === "APPROVED" ? "APPROVED" : "PENDING", { align: "right" });
     pdf.end();
   });
 }
