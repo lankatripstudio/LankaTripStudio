@@ -8,7 +8,7 @@ import {
   ChevronRight, Sparkles
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { BUSINESS_PARTNERS_DATABASE, CITIES_DATABASE } from "@/lib/knowledgeBase";
+import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
 import { MODEL_C_SETUP_KEY, type ModelCSetup } from "@/lib/modelCPlanning";
@@ -24,8 +24,14 @@ const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: Category
   { id: "Adventure", label: "Adventures", icon: Zap, type: "Adventure" },
   { id: "Show", label: "Shows", icon: Music, type: "Show" },
   { id: "Transport", label: "Transport & Chauffeurs", icon: Car, type: "Transport" },
+  { id: "Gem and Jewelleries", label: "Gem and Jewelleries", icon: Sparkles, type: "Gem and Jewelleries" },
 ];
 export default function ExploreMarketplacePage() {
+  const { cities, listings, activities, domains, error: catalogError } = usePublicCatalog();
+  const visibleCategories = CATEGORIES.filter((cat) => cat.id === "All" || domains.includes(
+    cat.id === "Hotel" ? "stay" : cat.id === "Restaurant" || cat.id === "NightClub" || cat.id === "Pub" ? "food_dining"
+      : cat.id === "Show" ? "culture_heritage" : cat.id === "Gem and Jewelleries" ? "gem_jewelleries"
+      : cat.id === "Transport" ? (domains.includes("local_transport") ? "local_transport" : "car_rentals") : "adventure_wildlife"));
   const todayLocalDate = useLocalToday();
   const [setup, setSetup] = useState<ModelCSetup>({ fullName: "", email: "", phone: "", arrivalDate: "", departureDate: "", cities: [], bookings: [] });
   useEffect(() => {
@@ -37,6 +43,7 @@ export default function ExploreMarketplacePage() {
     } catch { /* Ignore an invalid saved basket. */ }
   }, []);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const effectiveCategory = visibleCategories.some((category) => category.id === selectedCategory) ? selectedCategory : "All";
   const [selectedDestination, setSelectedDestination] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBusiness, setSelectedBusiness] = useState<BusinessListing | null>(null);
@@ -53,8 +60,8 @@ export default function ExploreMarketplacePage() {
   };
 
   const filteredListings = useMemo(() => {
-    return BUSINESS_PARTNERS_DATABASE.filter((item) => {
-      const matchesCategory = selectedCategory === "All" || item.category === selectedCategory;
+    return [...listings, ...activities].filter((item) => {
+      const matchesCategory = effectiveCategory === "All" || item.category === effectiveCategory;
       const matchesDestination = selectedDestination === "All" || item.city.toLowerCase() === selectedDestination.toLowerCase();
       const matchesSearch = !searchQuery ||
         item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -63,7 +70,7 @@ export default function ExploreMarketplacePage() {
         item.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase()));
       return matchesCategory && matchesDestination && matchesSearch;
     });
-  }, [selectedCategory, selectedDestination, searchQuery]);
+  }, [listings, activities, effectiveCategory, selectedDestination, searchQuery]);
 
   function openBooking(business: BusinessListing) {
     setSelectedBusiness(business);
@@ -105,18 +112,19 @@ export default function ExploreMarketplacePage() {
       </section>
 
       {/* FILTER CONTROLS BAR */}
+      {catalogError && <p role="alert" className="mx-auto max-w-7xl px-4 py-4 text-sm font-semibold text-red-700">{catalogError}</p>}
       <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-md border-b border-border shadow-sm px-4 sm:px-8 py-3.5">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
 
           {/* Category Tabs */}
           <div className="flex gap-2 overflow-x-auto pb-1 max-w-full custom-scrollbar">
-            {CATEGORIES.map((cat) => (
+            {visibleCategories.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
-                  selectedCategory === cat.id
+                  effectiveCategory === cat.id
                     ? "bg-[#0c0f12] text-[#f6ff52] border-[#0c0f12] shadow-sm"
                     : "bg-muted text-muted-foreground border-border/60 hover:text-foreground"
                 }`}
@@ -137,7 +145,7 @@ export default function ExploreMarketplacePage() {
               className="p-2 rounded-xl bg-muted border border-border text-xs font-bold text-foreground outline-none focus:border-amber-500 cursor-pointer"
             >
               <option value="All">All Ceylon Destinations</option>
-              {CITIES_DATABASE.map((city) => (
+              {cities.map((city) => (
                 <option key={city.id} value={city.name}>
                   {city.name}
                 </option>

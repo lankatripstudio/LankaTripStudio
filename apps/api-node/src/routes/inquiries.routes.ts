@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client";
 import { db } from "../db";
+import { publicCityNames } from "../lib/domainVisibility";
 import { route } from "../lib/core";
 import { requireRole } from "../middleware/auth";
 import { parseDateOnly } from "../services/consultationSlots";
@@ -79,9 +80,10 @@ inquiryRoutes.post("/", route(async (req, res) => {
   if (arrivalDay.arrivalDayPreference === "visit" && !arrivalDay.arrivalColomboActivities.length) {
     res.status(400).json({ message: "Choose at least one Colombo attraction for arrival day." }); return;
   }
-  if (input.finalCity && !input.planDetails && !await db.cities.findFirst({
+  const publicNames = await publicCityNames();
+  if (input.finalCity && !input.planDetails && (!publicNames.has(input.finalCity.toLowerCase()) || !await db.cities.findFirst({
     where: { Name: { equals: input.finalCity, mode: "insensitive" } }, select: { Id: true },
-  })) { res.status(400).json({ message: "Choose a final city from the Sri Lanka catalog." }); return; }
+  }))) { res.status(400).json({ message: "Choose a final city from the Sri Lanka catalog." }); return; }
   const finalCity = input.planDetails?.days.at(-1)?.city || input.finalCity || "Colombo";
   const departureDay = parseDepartureDay(input, finalCity, true);
   if (departureDay.error) { res.status(400).json({ message: departureDay.error }); return; }
@@ -101,7 +103,8 @@ inquiryRoutes.post("/", route(async (req, res) => {
       plan.days[0]?.city.toLowerCase() !== "colombo") {
       res.status(400).json({ message: "The itinerary days must match the arrival and departure dates and start in Colombo." }); return;
     }
-    const catalog = await db.cities.findMany({ select: { Id: true, Name: true, Latitude: true, Longitude: true } });
+    const catalog = (await db.cities.findMany({ where: { IsVisible: true }, select: { Id: true, Name: true, Latitude: true, Longitude: true } }))
+      .filter((city) => publicNames.has(city.Name.toLowerCase()));
     const cities = plan.cities.map((name) => catalog.find((city) => city.Name.toLowerCase() === name.toLowerCase()));
     if (cities.some((city) => !city) || plan.days.some((day) => !plan.cities.some((name) => name.toLowerCase() === day.city.toLowerCase()))) {
       res.status(400).json({ message: "Choose itinerary cities from the Sri Lanka city catalog." }); return;

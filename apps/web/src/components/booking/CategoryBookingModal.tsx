@@ -60,7 +60,7 @@ export function CategoryBookingModal({
   const totalPrice = unitPrice * quantity;
 
   const handleConfirmBooking = () => {
-    if ((minDate && checkInDate < minDate) || (maxDate && checkInDate > maxDate) ||
+    if (!checkInDate || (minDate && checkInDate < minDate) || (maxDate && checkInDate > maxDate) ||
       (allowedDates && !allowedDates.includes(checkInDate)) ||
       (business.category === "Hotel" && (checkOutDate <= checkInDate || (maxDate && checkOutDate > maxDate)))) {
       setDateError("Choose a date when this city is on your route and keep the stay within your trip dates."); return;
@@ -207,7 +207,7 @@ export function CategoryBookingModal({
             <div className="flex items-center justify-between pb-4 border-b border-border mb-5">
               <div>
                 <span className="text-[10px] font-bold text-amber-600 uppercase tracking-widest block">
-                  Step 2 Add-On
+                  {tripStartDate ? "Step 2 Add-On" : "Direct Booking"}
                 </span>
                 <h3 className="text-lg font-bold text-foreground">
                   Configure Your {business.category} Booking
@@ -361,7 +361,7 @@ export function CategoryBookingModal({
               )}
 
               {/* 3. ADVENTURE & SHOW BOOKING FORM */}
-              {["Adventure", "Show"].includes(business.category) && (
+              {["Adventure", "Show", "Gem and Jewelleries"].includes(business.category) && (
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <div>

@@ -7,7 +7,7 @@ export const bookingPaths = ["SelfService", "InHousePlanner", "PartnerAgency"] a
 export const tripStatuses = ["Draft", "Checking", "ReadyToBook", "Confirmed", "InProgress", "Completed", "Changed", "Canceled"] as const;
 export const supplierStatuses = ["EstimateOnly", "Checking", "Confirmed", "Declined", "NeedsReplacement"] as const;
 export const paymentStatuses = ["Unpaid", "DepositPaid", "PaidInFull", "RefundPending", "PartiallyRefunded", "Refunded", "Disputed", "PartiallyPaid"] as const;
-export const categories = ["Stay", "Restaurant", "ClubOrPub", "Activity", "ShowOrEvent", "CarRental", "LocalTransport"] as const;
+export const categories = ["Stay", "Restaurant", "ClubOrPub", "Activity", "ShowOrEvent", "CarRental", "LocalTransport", "Gem and Jewelleries"] as const;
 export const verificationStatuses = ["Pending", "InReview", "MissingDocuments", "Verified", "Suspended"] as const;
 
 export type EnumValues = readonly string[];

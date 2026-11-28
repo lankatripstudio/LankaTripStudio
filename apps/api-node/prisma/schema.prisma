@@ -25,6 +25,8 @@ model AgencyPackages {
   HighlightsJson  String
   PriceFromUsd    Decimal   @db.Decimal(18, 2)
   IsActive        Boolean
+  IsVisible       Boolean   @default(true)
+  DomainKey       String?
   CreatedAtUtc    DateTime  @db.Timestamptz(6)
   UpdatedAtUtc    DateTime  @db.Timestamptz(6)
   Suppliers       Suppliers @relation(fields: [SupplierId], references: [Id], onUpdate: NoAction, map: "FK_AgencyPackages_Suppliers_SupplierId")
@@ -156,6 +158,8 @@ model Cities {
   Longitude        Float
   Description      String
   ImageUrl         String
+  IsVisible        Boolean            @default(true)
+  DomainKey        String?
   CreatedAtUtc     DateTime           @db.Timestamptz(6)
   UpdatedAtUtc     DateTime           @db.Timestamptz(6)
   CityActivities   CityActivities[]
@@ -170,6 +174,9 @@ model CityActivities {
   DurationHours     Float
   EstimatedPriceUsd Decimal  @db.Decimal(18, 2)
   Description       String
+  ImageUrl          String   @default("")
+  IsVisible         Boolean  @default(true)
+  DomainKey         String?
   CreatedAtUtc      DateTime @db.Timestamptz(6)
   UpdatedAtUtc      DateTime @db.Timestamptz(6)
   Cities            Cities   @relation(fields: [CityId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_CityActivities_Cities_CityId")
@@ -215,6 +222,8 @@ model Listings {
   CancellationPolicyText     String
   FreeCancellationDaysBefore Int?
   IsPublished                Boolean
+  IsVisible                  Boolean          @default(true)
+  DomainKey                  String?
   CreatedAtUtc               DateTime         @db.Timestamptz(6)
   UpdatedAtUtc               DateTime         @db.Timestamptz(6)
   Description                String           @default("") @db.VarChar(2000)
@@ -243,6 +252,46 @@ model PartnerAgreements {
   SignatureDataUrl   String
   SignedAtUtc        DateTime @db.Timestamptz(6)
   EmailSent          Boolean
+  Status             String   @default("PENDING")
+  AgreementPdfUrl    String?
+  AgreementPdfData   Bytes?
+}
+
+model DomainVisibility {
+  domainKey String   @id
+  label     String
+  isVisible Boolean  @default(true)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("domain_visibility")
+}
+
+model FinanceDispute {
+  id               String   @id @default(uuid()) @db.Uuid
+  bookingReference String
+  travelerName     String
+  item             String
+  requestedUsd     Decimal  @db.Decimal(18, 2)
+  policy           String
+  status           String   @default("OPEN")
+  decisionNote     String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("finance_disputes")
+}
+
+model FinancePayoutBatch {
+  id               String   @id @default(uuid()) @db.Uuid
+  ledgerFingerprint String   @unique
+  ledgerIds        Json
+  netAmountUsd     Decimal  @db.Decimal(18, 2)
+  status           String   @default("APPROVED")
+  approvedByUserId String   @db.Uuid
+  approvedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("finance_payout_batches")
 }
 
 model PaymentLedgers {
@@ -296,6 +345,9 @@ model Suppliers {
   SltdaLicenseNumber String?
   LicenseExpiryDate  DateTime?        @db.Date
   VerificationStatus Int
+  AgreementStatus    String           @default("PENDING")
+  AgreementPdfUrl    String?
+  AgreementPdfData   Bytes?
   CommissionRate     Decimal          @db.Decimal(18, 2)
   BankAccountMasked  String?
   CreatedAtUtc       DateTime         @db.Timestamptz(6)

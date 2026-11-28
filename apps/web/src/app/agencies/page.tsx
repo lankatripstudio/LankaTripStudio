@@ -1,20 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ShieldCheck, Star, Users, MapPin, Award, CheckCircle2,
   ArrowRight, Compass, Sparkles, Phone, Mail, Globe2, Car
 } from "lucide-react";
-import { TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
+import { CITIES_DATABASE, TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
+import { usePublicCatalog } from "@/lib/usePublicCatalog";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+interface CatalogAgency { id: string; businessName: string; cityDistrict: string; sltdaLicenseNumber: string | null;
+  summary: string; packages: { packageId: string; title: string }[] }
 import { handleImageError } from "@/lib/imageFallback";
 
 export default function AgenciesDirectoryPage() {
+  const { cities, domains, loading: catalogLoading } = usePublicCatalog();
+  const knownCities = new Set(CITIES_DATABASE.map((city) => city.name.toLowerCase()));
+  const visibleCities = new Set(cities.map((city) => city.name.toLowerCase()));
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>("All");
+  const specialtyTabs = ["All", ...(domains.includes("culture_heritage") ? ["Heritage"] : []),
+    ...(domains.includes("adventure_wildlife") ? ["Adventure"] : []), "Family", "Halal"];
+  const effectiveSpecialty = specialtyTabs.includes(selectedSpecialty) ? selectedSpecialty : "All";
+  const [catalogAgencies, setCatalogAgencies] = useState<CatalogAgency[]>([]);
+  useEffect(() => {
+    let active = true;
+    void fetch(`${API_BASE}/api/catalog/agencies`, { cache: "no-store" })
+      .then((response) => response.ok ? response.json() as Promise<CatalogAgency[]> : [])
+      .then((items) => { if (active) setCatalogAgencies(items.filter((item) =>
+        !TRAVEL_AGENCIES_DATABASE.some((curated) => curated.id === item.id))); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
-  const filteredAgencies = selectedSpecialty === "All"
+  const filteredAgencies = (effectiveSpecialty === "All"
     ? TRAVEL_AGENCIES_DATABASE
-    : TRAVEL_AGENCIES_DATABASE.filter(a => a.specialties.some(s => s.toLowerCase().includes(selectedSpecialty.toLowerCase())));
+    : TRAVEL_AGENCIES_DATABASE.filter(a => a.specialties.some(s => s.toLowerCase().includes(effectiveSpecialty.toLowerCase()))))
+    .map((agency) => ({ ...agency, packages: catalogLoading ? [] : agency.packages.filter((pkg) => {
+      const text = `${pkg.title} ${pkg.highlights.join(" ")}`.toLowerCase();
+      const associated = [
+        /gem|jewel|sapphire/.test(text) && "gem_jewelleries",
+        /beach|water|surf|coast/.test(text) && "beaches_water",
+        /heritage|culture|temple|history/.test(text) && "culture_heritage",
+        /wildlife|adventure|safari|nature|hiking/.test(text) && "adventure_wildlife",
+        /food|dining|culinary/.test(text) && "food_dining",
+      ].filter((key): key is string => typeof key === "string");
+      if (associated.length === 0) associated.push("stay");
+      return associated.every((key) => domains.includes(key)) && pkg.destinations.every((name) =>
+        !knownCities.has(name.toLowerCase()) || visibleCities.has(name.toLowerCase()));
+    }) }));
 
   return (
     <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
@@ -53,13 +87,13 @@ export default function AgenciesDirectoryPage() {
             Explore 3 Official Agencies:
           </span>
           <div className="flex flex-wrap gap-2">
-            {["All", "Heritage", "Adventure", "Family", "Halal"].map((tab) => (
+            {specialtyTabs.map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setSelectedSpecialty(tab)}
                 className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  selectedSpecialty === tab
+                  effectiveSpecialty === tab
                     ? "bg-[#0c0f12] text-[#f6ff52]"
                     : "bg-muted text-muted-foreground hover:text-foreground"
                 }`}
@@ -174,6 +208,22 @@ export default function AgenciesDirectoryPage() {
               </div>
             </div>
           ))}
+          {selectedSpecialty === "All" && catalogAgencies.map((agency) => <article key={agency.id}
+            className="rounded-3xl border border-[#123a4a]/15 bg-white p-6 shadow-sm sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div><span className="rounded-full bg-[#b6fce1] px-3 py-1 text-xs font-bold">SLTDA Verified</span>
+                <h2 className="font-serif mt-3 text-2xl font-bold">{agency.businessName}</h2>
+                <p className="mt-1 text-sm text-[#46636c]">{agency.cityDistrict} · License {agency.sltdaLicenseNumber || "On file"}</p>
+                <p className="mt-3 text-sm">{agency.summary}</p></div>
+              <p className="text-xs font-semibold text-[#46636c]">{agency.packages.length} visible packages</p>
+            </div>
+            <div className="mt-6 flex flex-col gap-3 border-t pt-5 sm:flex-row">
+              <Link href={`/agencies/${encodeURIComponent(agency.id)}/packages?agencyName=${encodeURIComponent(agency.businessName)}`}
+                className="flex-1 rounded-full border px-5 py-3 text-center text-xs font-bold uppercase">View Existing Packages</Link>
+              <Link href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}&agencyName=${encodeURIComponent(agency.businessName)}`}
+                className="flex-1 rounded-full bg-[#0c0f12] px-5 py-3 text-center text-xs font-bold uppercase text-[#f6ff52]">Design Based on Your Interest</Link>
+            </div>
+          </article>)}
         </div>
       </main>
 

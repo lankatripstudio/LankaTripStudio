@@ -13,6 +13,8 @@ export interface SupplierProfile {
   sltdaLicenseNumber: string | null;
   licenseExpiryDate: string | null;
   verificationStatus: string;
+  agreementStatus: string;
+  hasApprovedAgreementPdf: boolean;
   commissionRate: number;
   bankAccountMasked: string | null;
 }

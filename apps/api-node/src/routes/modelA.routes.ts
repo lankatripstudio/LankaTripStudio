@@ -8,6 +8,7 @@ import { sendInquiry, smtpConfigured } from "../services/mailService";
 import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
 import { assessRoute } from "../utils/routeFeasibility";
 import { parseDepartureDay } from "../services/departureDay";
+import { domainForCategory, isDomainKey, publicCityNames, visibleDomainKeys } from "../lib/domainVisibility";
 
 export const modelARoutes = Router();
 
@@ -43,7 +44,12 @@ modelARoutes.post("/optimize-route", route(async (req, res) => {
   if (await db.bookings.findFirst({ where: { TripDraftId: draft.Id } })) { res.status(409).json({ message: "A paid trip route cannot be changed." }); return; }
   const agency = await verifiedAgency(String(input.agencySupplierId ?? ""));
   if (!agency) { res.status(400).json({ message: "Choose a verified travel agency." }); return; }
-  const cities = await db.cities.findMany({ where: { Id: { in: destinations.map((stop) => stop.cityId) } }, include: { CityActivities: true } });
+  const [cityRows, publicNames, visible] = await Promise.all([
+    db.cities.findMany({ where: { Id: { in: destinations.map((stop) => stop.cityId) }, IsVisible: true }, include: { CityActivities: { where: { IsVisible: true } } } }),
+    publicCityNames(), visibleDomainKeys(),
+  ]);
+  const cities = cityRows.filter((city) => publicNames.has(city.Name.toLowerCase()))
+    .map((city) => ({ ...city, CityActivities: city.CityActivities.filter((activity) => visible.has(activity.DomainKey && isDomainKey(activity.DomainKey) ? activity.DomainKey : domainForCategory(activity.Category, activity.Name))) }));
   if (cities.length !== destinations.length) { res.status(400).json({ message: "One or more selected cities do not exist." }); return; }
   const totalDays = destinations.reduce((sum, stop) => sum + stop.stayNights, 0) + 1;
   if (totalDays > 3 && destinations.some((stop) => stop.stayNights < 2)) {

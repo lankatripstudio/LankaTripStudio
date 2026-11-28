@@ -32,10 +32,9 @@ import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 import { useLocalToday } from "@/lib/useLocalToday";
 import { downloadItineraryPdf } from "@/lib/itineraryPdf";
 import { handleImageError } from "@/lib/imageFallback";
+import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import {
-  CITIES_DATABASE,
   INTEREST_OPTIONS,
-  BUSINESS_PARTNERS_DATABASE,
   TRAVEL_AGENCIES_DATABASE,
   generateExpertItinerary
 } from "@/lib/knowledgeBase";
@@ -88,6 +87,16 @@ const INITIAL_PREFERENCES: PlanningInputs = {
 };
 
 function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
+  const { cities, listings, domains, error: catalogError } = usePublicCatalog();
+  const domainForInterest = (name: string) => /gem|jewel/i.test(name) ? 'gem_jewelleries'
+    : /beach|water/i.test(name) ? 'beaches_water'
+    : /food|culinary/i.test(name) ? 'food_dining'
+    : /heritage|cultur/i.test(name) ? 'culture_heritage' : 'adventure_wildlife';
+  const interestOptions = [...INTEREST_OPTIONS, ...[...new Set(cities.flatMap((city) => city.primaryInterests))]
+    .filter((domain) => !INTEREST_OPTIONS.some((option) => option.id === domain))
+    .map((domain) => ({ id: domain, label: domain, desc: `Discover ${domain} experiences in Sri Lanka`, iconName: 'Sparkles' }))]
+    .filter((option) => domains.includes(domainForInterest(option.id)));
+  const availableInterestIds = new Set(interestOptions.map((option) => option.id));
   const router = useRouter();
   const { user, token } = useAuth();
   const todayLocalDate = useLocalToday();
@@ -150,6 +159,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const hasChildAgeErrors = preferences.childrenAges.length !== preferences.children || childAgeErrors.some(Boolean);
   const planningPreferences: TourPreferences = {
     ...preferences,
+    interests: preferences.interests.filter((interest) => availableInterestIds.has(interest)),
     planningType: preferences.planningType,
     durationDays: stayDays,
     duration: stayDays ? `${stayDays} Days` : '',
@@ -164,6 +174,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   useEffect(() => {
     if (!dailyPlan.length || !preferences.startDate || !departureDate) return;
     const payload = buildGeneratedPlan(model, { ...preferences,
+      interests: preferences.interests.filter((interest) => availableInterestIds.has(interest)),
       durationDays: tripDays(preferences.startDate, departureDate) ?? 0,
       duration: "" }, departureDate, dailyPlan, isModelA ? bookedHotels : cartItems
       .filter((item) => item.category === "Hotel").map((item) => ({ id: item.id, listingId: item.listingId,
@@ -184,7 +195,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
           setPlanSaveError(cause instanceof Error ? cause.message : "Could not save the generated plan.");
         }
       });
-  }, [dailyPlan, bookedHotels, cartItems, departureDate, preferences, model, isModelA, token, saveRetry]);
+  }, [dailyPlan, bookedHotels, cartItems, departureDate, preferences, model, isModelA, token, saveRetry, domains]);
 
   // Restore saved choices and account details without setting travel dates.
   useEffect(() => {
@@ -254,20 +265,22 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     if (stepNumber === 3) {
       if (preferences.departureDayPreference === 'visit') {
         let finalCity = 'Colombo';
-        try { finalCity = generateExpertItinerary({ ...planningPreferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
+        try { finalCity = generateExpertItinerary({ ...planningPreferences, departureDayPreference: 'decide_later' }, cities).at(-1)?.city ?? 'Colombo'; }
         catch (cause) { return cause instanceof Error ? cause.message : 'Choose a feasible route first.'; }
         if (!preferences.departureTime || !preferences.departureActivities.length ||
           preferences.departureActivities.length * 1.25 > sightseeingWindowHours(preferences.departureTime, finalCity))
           return "Choose departure activities that fit before the CMB airport transfer, or choose direct airport travel.";
       }
-      if (preferences.planningType === 'experience' && preferences.interests.length === 0) {
+      if (preferences.planningType === 'experience' && !preferences.interests.some((interest) => availableInterestIds.has(interest))) {
         return "Please select at least 1 interest to craft your itinerary.";
       }
       if (preferences.planningType === 'destination' && preferences.selectedDestinations.length === 0) {
         return "Please select at least 1 city destination.";
       }
       if (preferences.planningType === 'destination') {
-        const assessment = assessNamedRoute(preferences.selectedDestinations, stayDays);
+        if (preferences.selectedDestinations.some((name) => !cities.some((city) => city.name === name)))
+          return "Remove destinations that are no longer available.";
+        const assessment = assessNamedRoute(preferences.selectedDestinations, stayDays, cities);
         if (assessment.errors.length) return assessment.errors.join(" ");
       }
       return null;
@@ -300,7 +313,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     setIsGenerating(true);
     setTimeout(() => {
       try {
-        const plan = generateExpertItinerary(planningPreferences);
+        const plan = generateExpertItinerary(planningPreferences, cities);
         setDailyPlan(plan);
         setWizardStep(4); // Move to Itinerary Review
       } catch (cause) { setValidationError(cause instanceof Error ? cause.message : "This route is not feasible for the trip length."); }
@@ -383,7 +396,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     if (error) { setValidationError(error); setPhase(1); return; }
     let plan = dailyPlan;
     if (!plan.length) {
-      try { plan = generateExpertItinerary(planningPreferences); setDailyPlan(plan); }
+      try { plan = generateExpertItinerary(planningPreferences, cities); setDailyPlan(plan); }
       catch (cause) { setValidationError(cause instanceof Error ? cause.message : 'This route is not feasible.'); return; }
     }
     if (!draftId) { setAdvanceAfterSave(true); setDraftFormOpen(true); return; }
@@ -413,16 +426,17 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     date: preferences.startDate || '2026-12-01'
   };
 
-  const filteredBusinesses = BUSINESS_PARTNERS_DATABASE.filter(
+  const filteredBusinesses = listings.filter(
     b => b.city.toLowerCase() === currentActiveDay.city.toLowerCase() && b.category === activeCategory
   );
   const interestRouteCities = preferences.planningType === 'experience' ? (() => {
-    try { return [...new Set(generateExpertItinerary(planningPreferences).map((day) => day.city))]; }
+    try { return [...new Set(generateExpertItinerary(planningPreferences, cities).map((day) => day.city))]; }
     catch { return []; }
   })() : [];
 
   return (
     <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
+      {catalogError && <p role="alert" className="mx-auto max-w-7xl px-4 py-3 text-sm font-semibold text-red-700">{catalogError}</p>}
 
       {/* --- PIPELINE GLOBAL PROGRESS HEADER --- */}
       <nav className="sticky top-16 z-30 bg-white/95 backdrop-blur-md border-b border-border/60 shadow-sm px-4 sm:px-8 py-3">
@@ -588,7 +602,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 <ArrivalDaySelector value={preferences} onChange={(choice) => {
                   const next = { ...preferences, ...choice };
                   setPreferences(next);
-                  if (dailyPlan.length) setDailyPlan(generateExpertItinerary({ ...next, durationDays: stayDays, duration: `${stayDays} Days` }));
+                  if (dailyPlan.length) setDailyPlan(generateExpertItinerary({ ...next, durationDays: stayDays, duration: `${stayDays} Days` }, cities));
                   saveArrivalDayChoice(choice);
                   void updateSavedTripArrival(choice).catch(() => setValidationError("Your arrival choice is saved on this device, but could not sync to the saved trip."));
                   setValidationError(null);
@@ -837,7 +851,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
               {/* INTERACTION: EXPERIENCE MODE */}
               {preferences.planningType === 'experience' && (
                 <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-                  {INTEREST_OPTIONS.map((item) => {
+                  {interestOptions.map((item) => {
                     const isSelected = preferences.interests.includes(item.id);
                     return (
                       <button
@@ -879,17 +893,19 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   {/* Integrated OpenStreetMap showing selected stops */}
                   <SriLankaRouteMap
                     destinations={preferences.selectedDestinations}
+                    stops={cities.filter((city) => preferences.selectedDestinations.includes(city.name))
+                      .map((city) => ({ city: city.name, lat: city.lat, lng: city.lng }))}
                     height="320px"
                     className="border border-border/80"
                   />
-                  <DestinationFeasibility cities={preferences.selectedDestinations} totalDays={stayDays} />
+                  <DestinationFeasibility cities={preferences.selectedDestinations} totalDays={stayDays} catalog={cities} />
 
                   <div>
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block mb-2">
                       Available Ceylon Destinations
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                      {CITIES_DATABASE.map((city) => {
+                      {cities.map((city) => {
                         const isSelected = preferences.selectedDestinations.includes(city.name);
                         return (
                           <button
@@ -899,7 +915,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                               const updated = isSelected
                                 ? preferences.selectedDestinations.filter(c => c !== city.name)
                                 : [...preferences.selectedDestinations, city.name];
-                              const assessment = assessNamedRoute(updated, stayDays);
+                              const assessment = assessNamedRoute(updated, stayDays, cities);
                               if (!isSelected && assessment.errors.length) { setValidationError(assessment.errors.join(" ")); return; }
                               updatePreference('selectedDestinations', updated);
                             }}
@@ -927,13 +943,13 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 <DestinationFeasibility cities={interestRouteCities} totalDays={stayDays} />}
 
               <DepartureDaySelector value={preferences} finalCity={(() => {
-                try { return generateExpertItinerary({ ...planningPreferences, departureDayPreference: 'decide_later' }).at(-1)?.city ?? 'Colombo'; }
+                try { return generateExpertItinerary({ ...planningPreferences, departureDayPreference: 'decide_later' }, cities).at(-1)?.city ?? 'Colombo'; }
                 catch { return 'Colombo'; }
               })()} onChange={(choice) => {
                 const next = { ...preferences, ...choice };
                 setPreferences(next);
                 if (dailyPlan.length) {
-                  try { setDailyPlan(generateExpertItinerary({ ...next, durationDays: stayDays, duration: `${stayDays} Days` })); }
+                  try { setDailyPlan(generateExpertItinerary({ ...next, durationDays: stayDays, duration: `${stayDays} Days` }, cities)); }
                   catch (cause) { setValidationError(cause instanceof Error ? cause.message : "Choose a feasible route first."); }
                 }
                 saveDepartureDayChoice(choice);
@@ -1196,7 +1212,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                     generatedPlan={generatedPlan ?? undefined}
                     notes={`Travelers: ${preferences.adults} adults, ${preferences.children} children. Child ages: ${preferences.childrenAges.filter((age): age is number => age !== null).join(', ') || 'none'}. ${preferences.specialRequirements}`}
                     planDetails={{
-                      interests: preferences.interests,
+                      interests: planningPreferences.interests,
                       activities: [...new Set(dailyPlan.flatMap((day) => day.suggestedActivities))].slice(0, 30),
                       cities: [...new Set(dailyPlan.map((day) => day.city))],
                       days: dailyPlan.map((day) => ({ dayNumber: day.dayNumber, date: day.date, city: day.city,
@@ -1393,6 +1409,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 { id: "Adventure" as CategoryType, label: "Adventures", icon: Zap },
                 { id: "Show" as CategoryType, label: "Shows", icon: Music },
                 { id: "Transport" as CategoryType, label: "Transport & Chauffeurs", icon: Car },
+                { id: "Gem and Jewelleries" as CategoryType, label: "Gem and Jewelleries", icon: Sparkles },
               ].map((cat) => (
                 <button
                   key={cat.id}

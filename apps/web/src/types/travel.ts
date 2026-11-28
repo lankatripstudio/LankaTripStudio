@@ -5,7 +5,8 @@ export type CategoryType =
   | 'Pub' 
   | 'Adventure' 
   | 'Show' 
-  | 'Transport';
+  | 'Transport'
+  | 'Gem and Jewelleries';
 
 export type PaceType = 'Relaxed' | 'Moderate' | 'Fast';
 export type MealPlanType = 'Room Only' | 'Bed & Breakfast' | 'Half Board' | 'Full Board' | 'All Inclusive';
