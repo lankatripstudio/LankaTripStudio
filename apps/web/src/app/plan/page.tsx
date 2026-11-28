@@ -31,10 +31,12 @@ import { updateSavedTripDeparture } from "@/lib/planningApi";
 import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 import { useLocalToday } from "@/lib/useLocalToday";
 import { downloadItineraryPdf } from "@/lib/itineraryPdf";
+import { handleImageError } from "@/lib/imageFallback";
 import {
   CITIES_DATABASE,
   INTEREST_OPTIONS,
   BUSINESS_PARTNERS_DATABASE,
+  TRAVEL_AGENCIES_DATABASE,
   generateExpertItinerary
 } from "@/lib/knowledgeBase";
 import {
@@ -91,6 +93,8 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const todayLocalDate = useLocalToday();
   const searchParams = useSearchParams();
   const isModelA = model === 'A';
+  const requestedAgencyId = searchParams.get('agencyId');
+  const selectedAgency = TRAVEL_AGENCIES_DATABASE.find((agency) => agency.id === requestedAgencyId);
 
   // 3-Phase Pipeline state: 1: Plan Itinerary, 2: Add-Ons, 3: Checkout
   const [phase, setPhase] = useState<1 | 2 | 3>(1);
@@ -1030,6 +1034,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                         <img
                           src={day.imageUrl}
                           alt={day.city}
+                          onError={handleImageError}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                         <div className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-md text-[#f6ff52] text-xs font-bold px-2.5 py-1 rounded-full">
@@ -1178,7 +1183,8 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   {isModelA ? <BookingInquiryForm
                     label="Inquiry"
                     showContactPreference
-                    agencyId={searchParams.get('agencyId') || undefined}
+                    agencyId={selectedAgency?.id || requestedAgencyId || undefined}
+                    agencyName={selectedAgency?.name || searchParams.get('agencyName') || undefined}
                     initialArrivalDate={preferences.startDate}
                     initialDepartureDate={departureDate}
                     initialFullName={preferences.user.name || user?.fullName || undefined}
@@ -1258,7 +1264,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                         className="bg-white/10 border border-white/15 px-3.5 py-2 rounded-xl flex items-center gap-3 shrink-0 relative group hover:bg-white/15 transition-colors"
                       >
                         <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0">
-                          <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+                          <img src={item.image} alt={item.title} onError={handleImageError} className="w-full h-full object-cover" />
                         </div>
                         <div>
                           <span className="text-[10px] font-bold text-[#f6ff52] uppercase block leading-none">
@@ -1439,6 +1445,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                       <img
                         src={b.image}
                         alt={b.name}
+                        onError={handleImageError}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">

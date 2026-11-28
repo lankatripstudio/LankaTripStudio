@@ -23,6 +23,7 @@ import { dateAfter, todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 import { useLocalToday } from "@/lib/useLocalToday";
 import { DestinationFeasibility } from "@/components/DestinationFeasibility";
 import { sightseeingWindowHours } from "@/lib/departureDay";
+import { handleImageError } from "@/lib/imageFallback";
 
 function AgencyProfileContent({
   params,
@@ -125,7 +126,7 @@ function AgencyProfileContent({
       {/* AGENCY HERO HEADER */}
       <section className="relative bg-[#0c0f12] text-white overflow-hidden border-b border-white/10">
         <div className="absolute inset-0 opacity-25">
-          <img src={agency.bannerImage} alt={agency.name} className="w-full h-full object-cover" />
+          <img src={agency.bannerImage} alt={agency.name} onError={handleImageError} className="w-full h-full object-cover" />
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-[#0c0f12] via-[#0c0f12]/80 to-transparent" />
 
@@ -183,7 +184,7 @@ function AgencyProfileContent({
             </button>
 
             <Link
-              href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}`}
+              href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}&agencyName=${encodeURIComponent(agency.name)}`}
               className={`px-7 py-3.5 rounded-full font-bold text-xs tracking-wider uppercase transition-all flex items-center gap-2 ${
                 activeTab === "custom"
                   ? "bg-[#f6ff52] text-[#0c0f12] shadow-md"
@@ -224,7 +225,7 @@ function AgencyProfileContent({
                   }`}
                 >
                   <div className="h-32 rounded-2xl overflow-hidden mb-3 relative">
-                    <img src={pkg.coverImage} alt={pkg.title} className="w-full h-full object-cover" />
+                    <img src={pkg.coverImage} alt={pkg.title} onError={handleImageError} className="w-full h-full object-cover" />
                     <span className="absolute bottom-2 left-2 bg-black/70 backdrop-blur text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
                       {pkg.durationNights} Nights / {pkg.durationNights + 1} Days
                     </span>
@@ -298,7 +299,7 @@ function AgencyProfileContent({
                         className="flex flex-col sm:flex-row gap-5 p-4 rounded-2xl border border-border bg-muted/20"
                       >
                         <div className="w-full sm:w-36 h-32 rounded-xl overflow-hidden shrink-0 relative">
-                          <img src={day.image} alt={day.title} className="w-full h-full object-cover" />
+                          <img src={day.image} alt={day.title} onError={handleImageError} className="w-full h-full object-cover" />
                           <span className="absolute top-2 left-2 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                             Day {day.day}
                           </span>
@@ -350,14 +351,16 @@ function AgencyProfileContent({
 
                 {/* Package Inquiry Submission Form */}
                 <div className="pt-6 border-t border-border">
-                  <div className="rounded-3xl border border-border bg-muted/60 p-6 space-y-4">
-                    <h4 className="font-serif text-xl font-bold text-foreground">Inquire about {selectedPackage.title}</h4>
-                    <p className="text-xs text-muted-foreground">Share your travel dates and package preference with {agency.name}.</p>
-                    <BookingInquiryForm key={selectedPackage.id} label="Send inquiry to agency" agencyId={agency.id} agencyName={agency.name}
-                      finalCity={selectedPackage.destinations.at(-1) ?? "Colombo"}
-                      notes={`Package: ${selectedPackage.title}. Destinations: ${selectedPackage.destinations.join(", ")}.`}
-                      className="rounded-full bg-[#0d2b2a] px-6 py-3 text-xs font-extrabold uppercase text-[#b6fce1] hover:bg-[#16403e]" />
-                  </div>
+                  <BookingInquiryForm
+                    key={selectedPackage.id}
+                    label="Find your Sri Lanka package"
+                    inline
+                    showContactPreference
+                    agencyId={agency.id}
+                    agencyName={agency.name}
+                    finalCity={selectedPackage.destinations.at(-1) ?? "Colombo"}
+                    notes={`Package: ${selectedPackage.title}. Destinations: ${selectedPackage.destinations.join(", ")}.`}
+                  />
                 </div>
 
               </div>

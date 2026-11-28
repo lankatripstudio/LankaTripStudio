@@ -2,6 +2,7 @@ import { Router } from "express";
 import { db } from "../db";
 import type { Suppliers, Listings } from "../generated/prisma/client";
 import { categories, dateOnly, enumIndex, enumName, hasEnum, id, money, now, param, parseDate, route, supplierStatuses, tripStatuses, bookingPaths, verificationStatuses } from "../lib/core";
+import { sriLankaImageForLocation } from "../lib/catalogImages";
 import { requireRole } from "../middleware/auth";
 
 export const supplierRoutes = Router();
@@ -21,7 +22,9 @@ function listingDto(l: Listings) { return {
   destination: l.Destination, starRating: l.StarRating, basePriceUsd: money(l.BasePriceUsd), pricingUnit: l.PricingUnit,
   requiresManualCheck: l.RequiresManualCheck, allowsDeposit: l.AllowsDeposit,
   cancellationPolicyText: l.CancellationPolicyText, freeCancellationDaysBefore: l.FreeCancellationDaysBefore,
-  isPublished: l.IsPublished, imageUrl: l.ImageUrl, vehicleType: l.VehicleType,
+  isPublished: l.IsPublished,
+  imageUrl: l.ImageUrl.trim() || sriLankaImageForLocation(l.Destination || l.Title),
+  vehicleType: l.VehicleType,
   vehicleCapacity: l.VehicleCapacity, driverName: l.DriverName, driverStatus: l.DriverStatus,
 }; }
 function imageUrlValid(value: unknown): boolean {

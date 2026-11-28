@@ -4,6 +4,7 @@ import type { MouseEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { handleImageError } from "@/lib/imageFallback";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -54,6 +55,7 @@ export function Navbar() {
           <img
             src="/images/logo.jpeg"
             alt="Lanka Trip Studio"
+            onError={handleImageError}
             className="h-9 w-9 rounded-lg object-contain"
           />
           <div className="leading-none">

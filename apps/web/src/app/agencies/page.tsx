@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
+import { handleImageError } from "@/lib/imageFallback";
 
 export default function AgenciesDirectoryPage() {
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>("All");
@@ -87,6 +88,7 @@ export default function AgenciesDirectoryPage() {
                 <img
                   src={agency.bannerImage}
                   alt={agency.name}
+                  onError={handleImageError}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
@@ -165,18 +167,12 @@ export default function AgenciesDirectoryPage() {
 
                   {/* Button 2: Design Based on Your Interest */}
                   <Link
-                    href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}`}
+                    href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}&agencyName=${encodeURIComponent(agency.name)}`}
                     className="flex-1 px-6 py-3.5 rounded-full bg-[#0c0f12] text-[#f6ff52] hover:bg-black font-extrabold text-xs tracking-wider uppercase text-center transition-all shadow-md flex items-center justify-center gap-2"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-[#f6ff52]" />
                     <span>Design Based on Your Interest</span>
                   </Link>
-                  <BookingInquiryForm
-                    label="Inquire about a package"
-                    agencyId={agency.id}
-                    agencyName={agency.name}
-                    className="flex-1 rounded-full border border-[#0d2b2a] px-5 py-3 text-center text-xs font-extrabold uppercase text-[#0d2b2a] hover:bg-[#b6fce1]"
-                  />
                 </div>
 
               </div>

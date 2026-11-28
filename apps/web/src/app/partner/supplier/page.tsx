@@ -19,6 +19,7 @@ import {
 } from "@/lib/partnerApi";
 import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
 import { PartnerAgreementPanel } from "@/components/PartnerAgreementPanel";
+import { handleImageError } from "@/lib/imageFallback";
 
 const CALENDAR_DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 
@@ -635,6 +636,7 @@ export default function SupplierPortalPage() {
                   <img
                     src={resolveListingImageUrl(imageUrl)}
                     alt={`Preview for ${destination || "new destination"}`}
+                    onError={handleImageError}
                     className="mt-3 h-40 w-full rounded-xl object-cover"
                     loading="lazy"
                   />

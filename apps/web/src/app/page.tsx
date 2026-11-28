@@ -1,8 +1,8 @@
 import Link from "next/link";
-import Image from "next/image";
 import type { Metadata } from "next";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { FreeCallBookingModal } from "@/components/FreeCallBookingModal";
+import { FallbackImage } from "@/components/FallbackImage";
 import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
 
 const HOME_DESCRIPTION =
@@ -216,7 +216,7 @@ export default function HomePage() {
         <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Choose how you wish to travel</h2>
         <div className="mt-6 grid gap-5 md:grid-cols-3">
           {[
-            { title: "Model A — Travel Agency", description: "Build an interest-based route, review every day, then send it to a Sri Lankan travel agency.", href: "/plan?model=A", action: "Plan with an agency" },
+            { title: "Model A — Travel Agency", description: "Browse verified Sri Lankan travel agencies, then ask your chosen partner to design a route around your interests.", href: "/agencies", action: "Find an agency" },
             { title: "Model B — Plan with Lanka Trip Studio", description: "Build your own complete day-by-day Sri Lankan itinerary under the guidance of Lanka Trip Studio and book every stop.", href: "/plan?model=B", action: "Build my itinerary" },
             { title: "Model C — Book Specific Locations Only", description: "Browse and book individual places directly—hotels, restaurants, night clubs, pubs, adventures, and transport.", href: "/explore?model=C", action: "Browse locations" },
           ].map((model) => (
@@ -274,7 +274,7 @@ export default function HomePage() {
               className="group overflow-hidden rounded-3xl border border-[#123a4a]/10 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md"
             >
               <div className="relative h-40 w-full overflow-hidden bg-[#123a4a]">
-                <Image
+                <FallbackImage
                   src={dest.imageUrl}
                   alt={`${dest.name}, Sri Lanka`}
                   fill

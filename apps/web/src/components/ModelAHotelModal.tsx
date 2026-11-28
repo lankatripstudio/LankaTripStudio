@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { PlannedHotel } from "@/lib/generatedItinerary";
+import { resolveListingImageUrl } from "@/lib/partnerApi";
+import { handleImageError } from "@/lib/imageFallback";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 type CatalogHotel = { id: string; title: string; destination: string; description: string;
@@ -75,7 +77,7 @@ export function ModelAHotelModal({ stops, bookedHotels, onAdd }: {
           {visible.map((hotel) => {
             const added = bookedHotels.some((item) => item.listingId === hotel.id && item.stopIndex === stopIndex);
             return <article key={hotel.id} className="overflow-hidden rounded-2xl border border-[#0d2b2a]/15 bg-white">
-              {hotel.imageUrl && <img src={hotel.imageUrl.startsWith("/") ? `${API_BASE}${hotel.imageUrl}` : hotel.imageUrl} alt="" className="h-36 w-full object-cover" />}
+              {hotel.imageUrl && <img src={resolveListingImageUrl(hotel.imageUrl)} alt="" onError={handleImageError} className="h-36 w-full object-cover" />}
               <div className="space-y-2 p-4">
                 <h3 className="text-sm font-bold text-[#0d2b2a]">{hotel.title}</h3>
                 <p className="line-clamp-2 text-xs text-[#46636c]">{hotel.description}</p>

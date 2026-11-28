@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { handleImageError } from "@/lib/imageFallback";
 
 const SLIDES = [
   {
@@ -121,6 +122,7 @@ export function HeroSlideshow({ children }: { children: ReactNode }) {
             <Image
               src={slide.image}
               alt={slide.alt}
+              onError={handleImageError}
               fill
               sizes="100vw"
               loading={index === 0 ? "eager" : "lazy"}
