@@ -1,34 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import type { MouseEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 export function Navbar() {
-  const [copied, setCopied] = useState<"email" | "phone" | null>(null);
-  const [copyError, setCopyError] = useState(false);
-  const copySupport = async (value: string, kind: "email" | "phone") => {
-    try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
-      else {
-        const input = document.createElement("textarea");
-        input.value = value;
-        input.style.position = "fixed";
-        input.style.opacity = "0";
-        document.body.appendChild(input);
-        input.select();
-        const success = document.execCommand("copy");
-        input.remove();
-        if (!success) throw new Error("Copy unavailable");
-      }
-      setCopied(kind); setCopyError(false);
-    } catch { setCopied(null); setCopyError(true); }
-  };
   const pathname = usePathname();
   const planningHref = pathname === "/" ? "#planning-models" : "/#planning-models";
   const { user, logout } = useAuth();
+  const scrollToHomeSection = (event: MouseEvent<HTMLAnchorElement>, id: "about-us" | "contact-us") => {
+    if (pathname !== "/") return;
+    const section = document.getElementById(id);
+    if (!section) return;
+    event.preventDefault();
+    window.history.pushState(null, "", `/#${id}`);
+    section.scrollIntoView({ behavior: "smooth" });
+  };
 
   // Hide top traveler bar on dark-rail workspace routes
   const isWorkspaceRoute =
@@ -92,6 +80,12 @@ export function Navbar() {
           <Link href="/#how-it-works" className={navLinkClass("/#how-it-works")}>
             Help
           </Link>
+          <Link href="/#about-us" onClick={(event) => scrollToHomeSection(event, "about-us")} className={navLinkClass("/#about-us")}>
+            About Us
+          </Link>
+          <Link href="/#contact-us" onClick={(event) => scrollToHomeSection(event, "contact-us")} className={navLinkClass("/#contact-us")}>
+            Contact Us
+          </Link>
 
           {primaryWorkspace && (
             <Link
@@ -109,33 +103,6 @@ export function Navbar() {
 
         {/* Right Actions */}
         <div className="flex items-center gap-3">
-          <Dialog onOpenChange={(open) => { if (!open) { setCopied(null); setCopyError(false); } }}>
-            <DialogTrigger className="rounded-lg border border-[#b6fce1]/50 px-3 py-1.5 text-xs font-bold text-[#b6fce1] hover:bg-[#b6fce1]/10">Contact Us</DialogTrigger>
-            <DialogContent className="max-w-md border border-[#0d2b2a]/15 bg-[#f7fbf9] p-0 text-[#0d2b2a]">
-              <DialogHeader className="rounded-t-xl bg-[#0d2b2a] px-6 py-5 text-white">
-                <DialogTitle className="text-xl font-bold">Contact Lanka Trip Studio</DialogTitle>
-                <DialogDescription className="text-sm text-[#d8e3e2]">Need help with an itinerary or booking? Reach our support team directly.</DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4 px-6 pb-6">
-                <div className="rounded-xl border border-[#0d2b2a]/15 bg-white p-4">
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#46636c]">Support email</p>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <a className="text-sm font-semibold underline underline-offset-2" href="mailto:support@lankatripstudio.com">support@lankatripstudio.com</a>
-                    <button type="button" aria-label="Copy support email" onClick={() => void copySupport("support@lankatripstudio.com", "email")} className="rounded-full bg-[#b6fce1] px-3 py-1.5 text-xs font-bold">{copied === "email" ? "Copied" : "Copy"}</button>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[#0d2b2a]/15 bg-white p-4">
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#46636c]">Phone and WhatsApp</p>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <a className="text-sm font-semibold underline underline-offset-2" href="tel:+94112345678">+94 11 234 5678</a>
-                    <button type="button" aria-label="Copy support phone number" onClick={() => void copySupport("+94 11 234 5678", "phone")} className="rounded-full bg-[#b6fce1] px-3 py-1.5 text-xs font-bold">{copied === "phone" ? "Copied" : "Copy"}</button>
-                  </div>
-                </div>
-                {copyError && <p role="alert" className="text-xs text-red-700">Copy is unavailable in this browser. Select the contact detail above to copy it.</p>}
-                <DialogClose className="w-full rounded-full bg-[#0d2b2a] px-4 py-2.5 text-sm font-bold text-white">Close</DialogClose>
-              </div>
-            </DialogContent>
-          </Dialog>
           <Link
             href="/history"
             className="rounded-full bg-[#f6ff52] px-4 py-1.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95"

@@ -334,6 +334,25 @@ export default function HomePage() {
             </div>
           </div>
 
+          <div className="mt-10 grid gap-5 border-t border-white/10 pt-8 md:grid-cols-2">
+            <section id="about-us" aria-labelledby="about-us-title" className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#14191f] p-6">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b6fce1]">The team behind your trip</p>
+              <h2 id="about-us-title" className="font-editorial mt-2 text-2xl font-bold text-white">About Us</h2>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#d8e3e2]">
+                Lanka Trip Studio helps travellers build Sri Lanka itineraries around the places and experiences they enjoy. Explore a route, review each day, and connect with local travel partners when you are ready for help with arrangements.
+              </p>
+            </section>
+            <section id="contact-us" aria-labelledby="contact-us-title" className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#14191f] p-6">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b6fce1]">Here when you need us</p>
+              <h2 id="contact-us-title" className="font-editorial mt-2 text-2xl font-bold text-white">Contact Us</h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#d8e3e2]">Questions about an itinerary or booking? Reach our support team directly.</p>
+              <div className="mt-4 flex flex-col gap-2 text-sm">
+                <a href="mailto:support@lankatripstudio.com?subject=Lanka%20Trip%20Studio%20Inquiry" className="w-fit font-semibold text-[#b6fce1] underline decoration-[#b6fce1]/50 underline-offset-4 hover:text-white">support@lankatripstudio.com</a>
+                <a href="tel:+94112345678" className="w-fit font-semibold text-[#b6fce1] underline decoration-[#b6fce1]/50 underline-offset-4 hover:text-white">+94 11 234 5678</a>
+              </div>
+            </section>
+          </div>
+
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5 text-[11px] text-[#d8e3e2]/60">
             <span>Lanka Trip Studio • Your island, your way</span>
             <div className="flex gap-4">

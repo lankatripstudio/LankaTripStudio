@@ -60,6 +60,7 @@ const MEAL_PLAN_OPTIONS: MealPlanType[] = [
   'Full Board',
   'All Inclusive'
 ];
+const CHILD_AGE_ERROR = "Child age must be 12 or smaller";
 
 type PlanningInputs = Omit<TourPreferences, 'duration' | 'durationDays'>;
 
@@ -106,6 +107,8 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     },
   });
   const [departureDate, setDepartureDate] = useState("");
+  const [childAgeInputs, setChildAgeInputs] = useState<string[]>([]);
+  const [childAgeTouched, setChildAgeTouched] = useState<boolean[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [draftFormOpen, setDraftFormOpen] = useState(false);
@@ -136,6 +139,11 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
 
   const stayDays = tripDays(preferences.startDate, departureDate) ?? 0;
+  const childAgeValues = Array.from({ length: preferences.children }, (_, index) =>
+    childAgeInputs[index] ?? (preferences.childrenAges[index] == null ? "" : String(preferences.childrenAges[index])));
+  const childAgeErrors = childAgeValues.map((value) => /^\d+$/.test(value) && Number(value) <= 12 ? null : CHILD_AGE_ERROR);
+  const showChildAgeError = childAgeErrors.map((error, index) => Boolean(error && (childAgeTouched[index] || childAgeValues[index] !== "")));
+  const hasChildAgeErrors = preferences.childrenAges.length !== preferences.children || childAgeErrors.some(Boolean);
   const planningPreferences: TourPreferences = {
     ...preferences,
     planningType: preferences.planningType,
@@ -207,6 +215,8 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
       setPreferences({ ...INITIAL_PREFERENCES, ...savedInputs,
         childrenAges: draft.tripData.preferences.childrenAges ?? [], tier: draft.tripData.preferences.tier ?? 'Medium',
         user: { ...INITIAL_PREFERENCES.user, ...draft.tripData.preferences.user, name: draft.fullName, email: draft.email, country: draft.country } });
+      setChildAgeInputs((draft.tripData.preferences.childrenAges ?? []).map((age) => age == null ? "" : String(age)));
+      setChildAgeTouched([]);
       setDepartureDate(draft.tripData.departureDate || '');
       setDailyPlan(draft.tripData.dailyPlan || []);
       setCartItems(draft.tripData.cartItems || []);
@@ -614,6 +624,9 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                             onChange={(e) => {
                               const count = Math.min(10, Math.max(0, parseInt(e.target.value) || 0));
                               setPreferences((current) => ({ ...current, children: count, childrenAges: Array.from({ length: count }, (_, index) => current.childrenAges[index] ?? null) }));
+                              setChildAgeInputs((current) => Array.from({ length: count }, (_, index) => current[index] ??
+                                (preferences.childrenAges[index] == null ? "" : String(preferences.childrenAges[index]))));
+                              setChildAgeTouched((current) => Array.from({ length: count }, (_, index) => current[index] ?? false));
                               setValidationError(null);
                             }}
                           />
@@ -621,12 +634,22 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                       </div>
                     </div>
                     {preferences.children > 0 && <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                      {preferences.childrenAges.map((age, index) => <label key={index} className="text-xs font-bold">Child {index + 1} Age
-                        <input type="number" required min={0} max={12} step={1} value={age ?? ''}
-                          onChange={(e) => { const next = [...preferences.childrenAges]; next[index] = e.target.value === '' ? null : Number(e.target.value); updatePreference('childrenAges', next); }}
-                          className="mt-1 block w-full rounded-xl border border-border bg-background p-3 text-sm" />
-                      </label>)}
-                      <p className="sm:col-span-2 text-xs text-muted-foreground">Each child must be 12 or younger.</p>
+                      {childAgeValues.map((_, index) => <div key={index}>
+                        <label htmlFor={`child-age-${index}`} className="text-xs font-bold">Child {index + 1} Age</label>
+                        <input id={`child-age-${index}`} type="text" inputMode="numeric" required value={childAgeValues[index]}
+                          aria-invalid={showChildAgeError[index]}
+                          aria-describedby={showChildAgeError[index] ? `child-age-error-${index}` : undefined}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setChildAgeInputs((current) => { const next = [...current]; next[index] = value; return next; });
+                            setChildAgeTouched((current) => { const next = [...current]; next[index] = true; return next; });
+                            const nextAges = [...preferences.childrenAges];
+                            nextAges[index] = /^\d+$/.test(value) && Number(value) <= 12 ? Number(value) : null;
+                            updatePreference('childrenAges', nextAges);
+                          }}
+                          className={`mt-1 block w-full rounded-xl border bg-background p-3 text-sm ${showChildAgeError[index] ? 'border-red-600 ring-1 ring-red-600 focus:border-red-600 focus:outline-red-600' : 'border-border'}`} />
+                        {showChildAgeError[index] && <p id={`child-age-error-${index}`} role="alert" className="mt-1 text-xs font-semibold text-red-600">{CHILD_AGE_ERROR}</p>}
+                      </div>)}
                     </div>}
                   </div>
 
@@ -926,7 +949,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 <button
                   type="button"
                   onClick={handleGenerateItinerary}
-                  disabled={isGenerating}
+                  disabled={isGenerating || hasChildAgeErrors}
                   className="bg-[#0c0f12] text-[#f6ff52] px-9 py-3.5 rounded-full font-bold text-sm hover:bg-black transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
                 >
                   {isGenerating ? (
