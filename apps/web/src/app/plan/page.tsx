@@ -38,6 +38,7 @@ import {
   TRAVEL_AGENCIES_DATABASE,
   generateExpertItinerary
 } from "@/lib/knowledgeBase";
+import { paceLabel, planDestinations, tooManyPinned } from "@/lib/expertEngine";
 import {
   TourPreferences,
   ItineraryDayPlan,
@@ -49,9 +50,9 @@ import {
 } from "@/types/travel";
 
 const PACE_OPTIONS = [
-  { id: 'Relaxed' as PaceType, icon: Coffee, title: 'Relaxed', desc: 'Leisurely start, 1-2 major sights per day, plenty of downtime.' },
-  { id: 'Moderate' as PaceType, icon: Activity, title: 'Moderate', desc: 'Balanced rhythm, scenic transfers, good mix of exploration and rest.' },
-  { id: 'Fast' as PaceType, icon: Zap, title: 'Fast', desc: 'Active & packed, early starts, maximize sights across multiple regions.' },
+  { id: 'Relaxed' as PaceType, icon: Coffee, title: 'Relaxed', desc: 'Fewer cities. Stay each place its full recommended days (e.g. 2 in Galle), 2 sights a day.' },
+  { id: 'Moderate' as PaceType, icon: Activity, title: 'Moderate', desc: 'Balanced rhythm. Recommended days per city, 3 sights a day.' },
+  { id: 'Fast' as PaceType, icon: Zap, title: 'Packed', desc: 'More cities, shortest worthwhile stays, early starts, up to 4 sights a day.' },
 ];
 
 const MEAL_PLAN_OPTIONS: MealPlanType[] = [
@@ -280,8 +281,12 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
       if (preferences.planningType === 'destination') {
         if (preferences.selectedDestinations.some((name) => !cities.some((city) => city.name === name)))
           return "Remove destinations that are no longer available.";
-        const assessment = assessNamedRoute(preferences.selectedDestinations, stayDays, cities);
-        if (assessment.errors.length) return assessment.errors.join(" ");
+        // Too many cities is the user's to fix; far-apart picks are fixed by the expert system adding stops.
+        if (tooManyPinned(preferences.selectedDestinations, stayDays, cities))
+          return assessNamedRoute(preferences.selectedDestinations, stayDays, cities).errors.join(" ");
+        const expertRoute = planDestinations({ totalDays: stayDays, pace: preferences.pace, interests: planningPreferences.interests,
+          pinned: preferences.selectedDestinations, mode: 'destination' }, cities);
+        if (expertRoute.errors.length) return expertRoute.errors.join(" ");
       }
       return null;
     }
@@ -429,6 +434,10 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const filteredBusinesses = listings.filter(
     b => b.city.toLowerCase() === currentActiveDay.city.toLowerCase() && b.category === activeCategory
   );
+  const destinationExpert = preferences.planningType === 'destination' && stayDays >= 3 && cities.length > 0
+    && !tooManyPinned(preferences.selectedDestinations, stayDays, cities)
+    ? planDestinations({ totalDays: stayDays, pace: preferences.pace, interests: planningPreferences.interests,
+      pinned: preferences.selectedDestinations, mode: 'destination' }, cities) : null;
   const interestRouteCities = preferences.planningType === 'experience' ? (() => {
     try { return [...new Set(generateExpertItinerary(planningPreferences, cities).map((day) => day.city))]; }
     catch { return []; }
@@ -892,13 +901,34 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 <div className="space-y-6 mb-8">
                   {/* Integrated OpenStreetMap showing selected stops */}
                   <SriLankaRouteMap
-                    destinations={preferences.selectedDestinations}
-                    stops={cities.filter((city) => preferences.selectedDestinations.includes(city.name))
-                      .map((city) => ({ city: city.name, lat: city.lat, lng: city.lng }))}
+                    destinations={destinationExpert ? ['Colombo', ...destinationExpert.stops.map((stop) => stop.city.name)] : preferences.selectedDestinations}
+                    stops={destinationExpert
+                      ? [...cities.filter((city) => city.name === 'Colombo'), ...destinationExpert.stops.map((stop) => stop.city)]
+                        .map((city) => ({ city: city.name, lat: city.lat, lng: city.lng }))
+                      : cities.filter((city) => preferences.selectedDestinations.includes(city.name))
+                        .map((city) => ({ city: city.name, lat: city.lat, lng: city.lng }))}
                     height="320px"
                     className="border border-border/80"
                   />
-                  <DestinationFeasibility cities={preferences.selectedDestinations} totalDays={stayDays} catalog={cities} />
+                  <DestinationFeasibility cities={destinationExpert ? destinationExpert.stops.map((stop) => stop.city.name)
+                    : preferences.selectedDestinations} totalDays={stayDays} catalog={cities} />
+                  {stayDays >= 3 && cities.length > 0 && (() => {
+                    const expert = destinationExpert;
+                    if (!expert || !expert.autoAdded.length) return null;
+                    return (
+                      <section className="rounded-2xl border border-[#0d2b2a]/15 bg-white p-4 text-[#0d2b2a]">
+                        <p className="text-sm font-extrabold">
+                          You picked {expert.stops.length - expert.autoAdded.length} — this {stayDays}-day {paceLabel(preferences.pace).toLowerCase()} trip works best with {expert.stops.length}. The expert system will add:
+                        </p>
+                        <ul className="mt-2 grid gap-1 text-xs text-[#46636c]">
+                          {expert.stops.filter((stop) => !stop.pinned).map((stop) => (
+                            <li key={stop.city.id}><span className="font-bold text-[#0d2b2a]">{stop.city.name}</span> · {stop.nights} day{stop.nights > 1 ? 's' : ''} · {stop.reason}</li>
+                          ))}
+                        </ul>
+                        <p className="mt-2 text-[11px] text-[#46636c]">Chosen by your interests, distance from your cities and each place&apos;s ideal stay. Pick a city yourself to replace a suggestion.</p>
+                      </section>
+                    );
+                  })()}
 
                   <div>
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block mb-2">
@@ -915,8 +945,8 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                               const updated = isSelected
                                 ? preferences.selectedDestinations.filter(c => c !== city.name)
                                 : [...preferences.selectedDestinations, city.name];
-                              const assessment = assessNamedRoute(updated, stayDays, cities);
-                              if (!isSelected && assessment.errors.length) { setValidationError(assessment.errors.join(" ")); return; }
+                              if (!isSelected && tooManyPinned(updated, stayDays, cities)) {
+                                setValidationError(assessNamedRoute(updated, stayDays, cities).errors.join(" ")); return; }
                               updatePreference('selectedDestinations', updated);
                             }}
                             className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
@@ -1001,7 +1031,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   Sri Lanka Explorer • {dailyPlan.length} Days
                 </h1>
                 <p className="text-sm text-muted-foreground max-w-xl mx-auto mb-6">
-                  Expertly sequenced based on your {preferences.pace} pace and selected interests.
+                  Expertly sequenced based on your {paceLabel(preferences.pace)} pace and selected interests.
                   {isModelA ? ' Review your route and send an inquiry to a travel agency.' : ' Review your route, download your PDF, or proceed to add accommodation & dining.'}
                 </p>
 

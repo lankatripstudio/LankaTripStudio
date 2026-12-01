@@ -7,7 +7,8 @@ import {
   CategoryType
 } from '@/types/travel';
 import { arrivalDayNote, arrivalDayTitle } from '@/lib/arrivalDay';
-import { assessRoute, maxDestinations } from '@/lib/routeFeasibility';
+import { assessRoute } from '@/lib/routeFeasibility';
+import { dayTripFrom, paceLabel, placesForStay, planDestinations, tooManyPinned, transferHours } from '@/lib/expertEngine';
 import { departureDayNote, departureDayTitle } from '@/lib/departureDay';
 
 export const INTEREST_OPTIONS = [
@@ -1019,113 +1020,112 @@ export const TRAVEL_AGENCIES_DATABASE: TravelAgency[] = [
 export function generateExpertItinerary(preferences: TourPreferences, catalog: CityData[] = CITIES_DATABASE): ItineraryDayPlan[] {
   const daysCount = preferences.durationDays || 7;
   const startDateObj = preferences.startDate ? new Date(preferences.startDate) : new Date(Date.now() + 14 * 86400000);
-  
-  // 1. Determine Sequence of Cities
-  let selectedCities: CityData[] = [];
-
-  if (preferences.planningType === 'destination' && preferences.selectedDestinations.length > 0) {
-    // User picked specific destinations
-    const matched = preferences.selectedDestinations
-      .map(name => catalog.find(c => c.name.toLowerCase() === name.toLowerCase()))
-      .filter((c): c is CityData => Boolean(c));
-
-    selectedCities = matched;
-  } else {
-    // Experience Mode: Pick cities matching user's selected interests
-    const userInterests = preferences.interests.length > 0 ? preferences.interests : ['Cultural & Heritage', 'Nature & Scenery'];
-    
-    // Rank cities by how many interests and places match
-    const scoredCities = catalog.map(city => {
-      let score = 0;
-      for (const interest of userInterests) {
-        if (city.primaryInterests.includes(interest)) score += 3;
-        score += city.places.filter(p => p.category.toLowerCase().includes(interest.toLowerCase().split(' ')[0])).length;
-      }
-      return { city, score };
-    });
-
-    scoredCities.sort((a, b) => b.score - a.score);
-    const topCities = scoredCities.slice(0, Math.min(maxDestinations(daysCount) + 1, Math.ceil(daysCount / 2))).map(s => s.city);
-    
-    // Ensure Colombo is present as arrival hub if not already
-    if (!topCities.some(c => c.name === 'Colombo')) {
-      const colombo = catalog.find(c => c.name === 'Colombo');
-      if (colombo) topCities.unshift(colombo);
-    }
-    selectedCities = topCities;
-  }
-
-  if (selectedCities.length === 0) {
-    selectedCities = catalog.slice(0, 5);
-  }
-  if (!selectedCities.length) throw new Error('No visible destinations are available yet.');
+  if (!catalog.length) throw new Error('No visible destinations are available yet.');
   const colombo = catalog.find((city) => city.name === 'Colombo');
   if (!colombo) throw new Error('The Colombo arrival hub is currently unavailable. Please try again later.');
-  if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
-  const toRouteCity = (city: CityData) => ({ id: city.id, name: city.name, lat: city.lat, lng: city.lng });
-  if (preferences.planningType === 'destination') {
-    const assessment = assessRoute(selectedCities.map(toRouteCity), daysCount);
-    if (assessment.errors.length) throw new Error(assessment.errors.join(' '));
-  } else {
-    const practical: CityData[] = colombo ? [colombo] : [];
-    for (const city of selectedCities.filter((item) => item.id !== colombo?.id)) {
-      if (assessRoute([...practical, city].map(toRouteCity), daysCount).errors.length === 0) practical.push(city);
-    }
-    selectedCities = practical;
-  }
-  const orderedRoute = assessRoute(selectedCities.map(toRouteCity), daysCount);
-  selectedCities = orderedRoute.ordered.map((stop) => catalog.find((city) => city.id === stop.id))
-    .filter((city): city is CityData => Boolean(city));
-  // The route optimizer can reorder the airport hub. Arrival day always starts in Colombo.
-  if (colombo) selectedCities = [colombo, ...selectedCities.filter((city) => city.id !== colombo.id)];
 
-  // 2. Distribute Days across Selected Cities
+  // 1. Expert system decides the destinations (interests + Haversine + priority queue + pace).
+  const isDestinationMode = preferences.planningType === 'destination';
+  // Only "too many cities" stops the user up front. If their picks are far apart, the expert system
+  // adds a stop in between, and the final route is checked below.
+  if (isDestinationMode && tooManyPinned(preferences.selectedDestinations, daysCount, catalog)) {
+    const picked = preferences.selectedDestinations
+      .map((name) => catalog.find((city) => city.name.toLowerCase() === name.toLowerCase()))
+      .filter((city): city is CityData => Boolean(city));
+    throw new Error(assessRoute(picked.map((city) => ({ id: city.id, name: city.name, lat: city.lat, lng: city.lng })), daysCount).errors.join(' '));
+  }
+  const interests = isDestinationMode ? preferences.interests
+    : (preferences.interests.length > 0 ? preferences.interests : ['Cultural & Heritage', 'Nature & Scenery']);
+  const destinationPlan = planDestinations({
+    totalDays: daysCount, pace: preferences.pace, interests,
+    pinned: isDestinationMode ? preferences.selectedDestinations : [],
+    mode: isDestinationMode ? 'destination' : 'experience',
+  }, catalog);
+  if (destinationPlan.errors.length) throw new Error(destinationPlan.errors.join(' '));
+
+  // 2. Build the day schedule: Day 1 Colombo, then each stop for its allocated days, last day = departure.
+  type Slot = { city: CityData; reason: string; stayDay: number; stayLength: number; places: CityData['places']; driveHours: number;
+    dayTrip?: { city: CityData; km: number } };
+  const schedule: Slot[] = [];
+  const arrivalPlaces = new Set(preferences.arrivalDayPreference === 'visit'
+    ? preferences.arrivalColomboActivities.map((name) => name.toLowerCase()) : []);
+  let previous: CityData = colombo;
+  for (const stop of destinationPlan.stops) {
+    const drive = transferHours(previous, stop.city);
+    const placesByDay = placesForStay(stop.city, interests, stop.nights, preferences.pace, drive);
+    for (let day = 0; day < stop.nights; day++)
+      schedule.push({ city: stop.city, reason: stop.reason, stayDay: day, stayLength: stop.nights, places: placesByDay[day] ?? [], driveHours: day === 0 ? drive : 0 });
+    previous = stop.city;
+  }
+  if (!schedule.length) {
+    // No destination fits (e.g. very short trip): stay around Colombo.
+    const colomboDays = Math.max(0, daysCount - 2);
+    const colomboPlaces = placesForStay(colombo, interests, Math.max(1, colomboDays), preferences.pace, 0, arrivalPlaces);
+    for (let day = 0; day < colomboDays; day++)
+      schedule.push({ city: colombo, reason: 'Short trip: stay close to the airport', stayDay: day + 1, stayLength: daysCount - 1, places: colomboPlaces[day] ?? [], driveHours: 0 });
+  }
+  // A city with no sights left for a day gets a Haversine-based day trip to a nearby destination
+  // that is not on the route, so no sightseeing day is left empty when there is something close by.
+  const routeIds = new Set([colombo.id, ...destinationPlan.stops.map((stop) => stop.city.id)]);
+  const usedPlaceIds = new Set(schedule.flatMap((slot) => slot.places.map((place) => place.id)));
+  for (const slot of schedule.slice(0, -1)) {
+    if (slot.places.length || slot.driveHours > 0) continue;
+    const trip = dayTripFrom(slot.city, catalog, routeIds, usedPlaceIds, interests, preferences.pace);
+    if (!trip) continue;
+    slot.places = trip.places;
+    slot.dayTrip = { city: trip.city, km: trip.km };
+    trip.places.forEach((place) => usedPlaceIds.add(place.id));
+  }
+  const lastCity = schedule.at(-1)?.city ?? colombo;
+
   const result: ItineraryDayPlan[] = [];
   const flightHour = parseInt(preferences.flightArrivalTime?.split(':')[0] || '10', 10);
-
   for (let i = 0; i < daysCount; i++) {
     const dayNumber = i + 1;
-    const currentDate = new Date(startDateObj.getTime() + i * 86400000);
-    const dateFormatted = currentDate.toISOString().split('T')[0];
-
-    // Pick city for this day: spread evenly
-    const cityAtDay = (index: number) => index === 0 ? 0 : Math.min(
-      Math.floor(index * selectedCities.length / Math.max(1, daysCount - 1)), selectedCities.length - 1);
-    const cityIndex = cityAtDay(i);
-    const city = selectedCities[cityIndex];
-    const prevCity = i > 0 ? selectedCities[cityAtDay(i - 1)] : null;
-    const isTransferDay = i > 0 && prevCity?.name !== city.name;
-
-    // Day 1 special logic based on flight arrival
-    let dayTitle = `Exploring ${city.name}`;
-    let dayDesc = `Immerse in the highlights and cultural atmosphere of ${city.name}.`;
-    let transparencyReason = `Selected for your interest in ${preferences.interests[0] || 'Ceylon Discovery'}`;
-
+    const dateFormatted = new Date(startDateObj.getTime() + i * 86400000).toISOString().split('T')[0];
     if (dayNumber === 1) {
-      dayTitle = arrivalDayTitle(preferences.arrivalDayPreference);
-      dayDesc = arrivalDayNote(preferences);
-      transparencyReason = flightHour >= 15 ? 'Arrival in Colombo after 15:00; confirm timing for selected activities.' : 'Arrival day follows your selected preference.';
-    } else if (isTransferDay) {
-      dayTitle = `Journey from ${prevCity?.name} to ${city.name}`;
-      dayDesc = `Scenic transfer across Sri Lanka's picturesque countryside with stops at key viewpoints and local plantations.`;
-      transparencyReason = `Smooth connection between ${prevCity?.name} and ${city.name} to minimize travel fatigue.`;
+      result.push({
+        dayNumber, city: colombo.name, date: dateFormatted,
+        title: arrivalDayTitle(preferences.arrivalDayPreference),
+        description: arrivalDayNote(preferences), imageUrl: colombo.imageUrl,
+        transparencyReason: flightHour >= 15 ? 'Arrival in Colombo after 15:00; confirm timing for selected activities.' : 'Arrival day follows your selected preference.',
+        personalizationNote: `Tailored for ${paceLabel(preferences.pace)} pace`, isTransferDay: false, driveTimeHours: 0,
+        places: preferences.arrivalDayPreference === 'visit' ? colombo.places.filter((place) => preferences.arrivalColomboActivities.includes(place.name)) : [],
+        suggestedActivities: preferences.arrivalDayPreference === 'visit' ? preferences.arrivalColomboActivities : [],
+      });
+      continue;
     }
-
+    const slot = schedule[i - 1];
+    if (!slot) {
+      // Departure day (or a 2-day trip): stay in the last city.
+      result.push({ dayNumber, city: lastCity.name, date: dateFormatted, title: `Exploring ${lastCity.name}`,
+        description: `Final morning in ${lastCity.name}.`, imageUrl: lastCity.imageUrl,
+        transparencyReason: 'Departure day', personalizationNote: `Tailored for ${paceLabel(preferences.pace)} pace`,
+        isTransferDay: false, driveTimeHours: 0, places: [], suggestedActivities: [] });
+      continue;
+    }
+    const prevCity = result[i - 1]?.city;
+    const isTransferDay = prevCity !== slot.city.name;
+    const placeNames = slot.places.map((place) => place.name);
+    const dayLabel = slot.stayLength > 1 ? ` (day ${slot.stayDay + 1} of ${slot.stayLength})` : '';
+    const pace = paceLabel(preferences.pace).toLowerCase();
     result.push({
-      dayNumber,
-      city: city.name,
-      date: dateFormatted,
-      title: dayTitle,
-      description: dayDesc,
-      imageUrl: city.imageUrl,
-      transparencyReason,
-      personalizationNote: `Tailored for ${preferences.pace} pace`,
-      isTransferDay,
-      driveTimeHours: isTransferDay ? 2.5 : 0,
-      places: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'
-        ? city.places.filter((place) => preferences.arrivalColomboActivities.includes(place.name)) : []) : city.places,
-      suggestedActivities: dayNumber === 1 ? (preferences.arrivalDayPreference === 'visit'
-        ? preferences.arrivalColomboActivities : []) : city.places.map(p => p.name),
+      dayNumber, city: slot.city.name, date: dateFormatted,
+      title: isTransferDay ? `Journey from ${prevCity} to ${slot.city.name}`
+        : slot.dayTrip ? `Day trip to ${slot.dayTrip.city.name} from ${slot.city.name}` : `Exploring ${slot.city.name}${dayLabel}`,
+      description: isTransferDay
+        ? `About ${slot.driveHours} hours by road from ${prevCity}, then ${placeNames.length ? `visit ${placeNames.join(', ')}` : `settle in and explore ${slot.city.name}`}.`
+        : slot.dayTrip ? `About ${slot.dayTrip.km} km from ${slot.city.name}: ${placeNames.join(', ')}. Return to ${slot.city.name} in the evening.`
+        : placeNames.length ? `${placeNames.join(', ')}.`
+        : `Free day in ${slot.city.name}: relax, revisit a favourite spot or add an experience in the next step.`,
+      imageUrl: slot.dayTrip ? slot.dayTrip.city.imageUrl : slot.city.imageUrl,
+      transparencyReason: isTransferDay
+        ? `${slot.reason}. ${slot.stayLength} day${slot.stayLength > 1 ? 's' : ''} here for a ${pace} pace.`
+        : slot.dayTrip ? `You have seen ${slot.city.name}'s main sights, so this day visits nearby ${slot.dayTrip.city.name} without changing hotel.`
+        : `Extra day in ${slot.city.name} so the ${pace} pace is kept.`,
+      personalizationNote: `Tailored for ${paceLabel(preferences.pace)} pace`,
+      isTransferDay, driveTimeHours: isTransferDay ? slot.driveHours : 0,
+      places: slot.places, suggestedActivities: placeNames,
     });
   }
 
