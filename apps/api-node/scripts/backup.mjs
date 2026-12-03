@@ -17,7 +17,10 @@ const schemaOnly = process.argv.includes("--schema-only");
 const output = schemaOnly
   ? path.resolve("prisma", "database", "schema.sql")
   : path.resolve("prisma", "triplanka_full_dump.sql");
-if (!schemaOnly && existsSync(output)) throw new Error(`Backup already exists: ${output}`);
+const replace = process.argv.includes("--replace");
+if (!schemaOnly && existsSync(output) && !replace) {
+  throw new Error(`Backup already exists: ${output}. Pass --replace to refresh it.`);
+}
 const temporary = `${output}.tmp-${randomUUID()}`;
 const environment = {
   ...process.env,
@@ -29,14 +32,19 @@ const environment = {
 
 try {
   const result = spawnSync(executable, [
-    "--no-password", "--clean", "--if-exists", "--file", temporary,
-    ...(schemaOnly ? ["--schema-only", "--no-owner", "--no-privileges"] : []),
+    "--no-password", "--clean", "--if-exists", "--no-owner", "--no-acl", "--file", temporary,
+    ...(schemaOnly ? ["--schema-only"] : []),
     decodeURIComponent(url.pathname.slice(1)),
   ], { env: environment, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`pg_dump failed with exit code ${result.status}`);
+  const dump = readFileSync(temporary, "utf8");
+  if (!dump.includes("-- PostgreSQL database dump complete") ||
+      /^(?:ALTER .* OWNER TO |SET SESSION AUTHORIZATION |GRANT |REVOKE )/m.test(dump)) {
+    throw new Error("Generated dump is incomplete or contains ownership/privilege statements");
+  }
   if (schemaOnly) {
-    writeFileSync(output, `${readFileSync(temporary, "utf8").trimEnd()}\n`);
+    writeFileSync(output, `${dump.trimEnd()}\n`);
     rmSync(temporary);
   } else {
     renameSync(temporary, output);

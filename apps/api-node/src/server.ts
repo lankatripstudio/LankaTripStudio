@@ -21,7 +21,24 @@ import swaggerUi from "swagger-ui-express";
 import swaggerDocument from "./swagger-output.json";
 
 const app = express();
-app.use(cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:3000" }));
+const configuredOrigins = [process.env.CORS_ORIGIN, process.env.FRONTEND_URL, process.env.WEB_ORIGIN]
+  .filter((value): value is string => Boolean(value))
+  .flatMap((value) => value.split(","))
+  .map((value) => value.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+const allowedOrigins = configuredOrigins.length ? configuredOrigins : ["http://localhost:3000"];
+function isAllowedOrigin(origin: string): boolean {
+  try {
+    if (new URL(origin).origin !== origin) return false;
+  } catch { return false; }
+  return allowedOrigins.some((pattern) => {
+    if (pattern === origin) return true;
+    if (!pattern.startsWith("https://") || !pattern.includes("*")) return false;
+    const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\*/g, "[a-z0-9-]+");
+    return new RegExp(`^${escaped}$`, "i").test(origin);
+  });
+}
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || isAllowedOrigin(origin)) }));
 app.use(express.json({ limit: "7mb" }));
 app.use(optionalAuth);
 app.use("/uploads", express.static(path.resolve(process.cwd(), "public/uploads")));
@@ -69,9 +86,9 @@ const handleError: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
 };
 app.use(handleError);
 
-const port = Number(process.env.PORT ?? 5158);
+const port = Number(process.env.PORT || 5262);
 void db.$connect()
-  .then(() => app.listen(port, () => console.log(`Lanka Trip Studio API listening on http://localhost:${port}`)))
+  .then(() => app.listen(port, "0.0.0.0", () => console.log(`Lanka Trip Studio API listening on port ${port}`)))
   .catch((err: unknown) => { console.error("Database connection failed:", err); process.exitCode = 1; });
 
 export { app };
