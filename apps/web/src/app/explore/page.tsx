@@ -12,7 +12,7 @@ import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
 import { MODEL_C_SETUP_KEY, type ModelCSetup } from "@/lib/modelCPlanning";
-import { handleImageError } from "@/lib/imageFallback";
+import { businessImageCategory, handleImageError } from "@/lib/imageFallback";
 import { useLocalToday } from "@/lib/useLocalToday";
 
 const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: CategoryType }[] = [
@@ -196,7 +196,7 @@ export default function ExploreMarketplacePage() {
                   <img
                     src={b.image}
                     alt={b.name}
-                    onError={handleImageError}
+                    onError={(event) => handleImageError(event, businessImageCategory(b.category, b.tags))}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">

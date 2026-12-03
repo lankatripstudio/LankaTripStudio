@@ -31,7 +31,7 @@ import { updateSavedTripDeparture } from "@/lib/planningApi";
 import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 import { useLocalToday } from "@/lib/useLocalToday";
 import { downloadItineraryPdf } from "@/lib/itineraryPdf";
-import { handleImageError } from "@/lib/imageFallback";
+import { businessImageCategory, handleImageError } from "@/lib/imageFallback";
 import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import {
   INTEREST_OPTIONS,
@@ -1280,7 +1280,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                         className="bg-white/10 border border-white/15 px-3.5 py-2 rounded-xl flex items-center gap-3 shrink-0 relative group hover:bg-white/15 transition-colors"
                       >
                         <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0">
-                          <img src={item.image} alt={item.title} onError={handleImageError} className="w-full h-full object-cover" />
+                          <img src={item.image} alt={item.title} onError={(event) => handleImageError(event, item.category)} className="w-full h-full object-cover" />
                         </div>
                         <div>
                           <span className="text-[10px] font-bold text-[#f6ff52] uppercase block leading-none">
@@ -1462,7 +1462,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                       <img
                         src={b.image}
                         alt={b.name}
-                        onError={handleImageError}
+                        onError={(event) => handleImageError(event, businessImageCategory(b.category, b.tags))}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">

@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { BusinessListing, CartAddOnItem, CategoryType } from "@/types/travel";
 import { tripDays } from "@/lib/tripDates";
-import { handleImageError } from "@/lib/imageFallback";
+import { businessImageCategory, handleImageError } from "@/lib/imageFallback";
 
 interface CategoryBookingModalProps {
   business: BusinessListing;
@@ -131,7 +131,7 @@ export function CategoryBookingModal({
             <img
               src={business.image}
               alt={business.name}
-              onError={handleImageError}
+              onError={(event) => handleImageError(event, businessImageCategory(business.category, business.tags))}
               className="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
             />
             <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { BusinessListing, CategoryType, CityData } from "@/types/travel";
+import { categoryFallbackImage } from "@/lib/imageFallback";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 interface ApiCity { id: string; name: string; province: string; latitude: number; longitude: number;
@@ -13,10 +14,11 @@ interface ApiActivity { id: string; title: string; city: string; category: strin
   priceUsd: number; description: string; imageUrl: string }
 
 function imageUrl(value: string): string { return value.startsWith("/uploads/") ? `${API_BASE}${value}` : value; }
-function category(value: string): CategoryType {
+function category(value: string, title = "", description = ""): CategoryType {
   if (value === "Stay") return "Hotel";
   if (value === "Restaurant") return "Restaurant";
-  if (value === "ClubOrPub") return "Pub";
+  if (value === "ClubOrPub") return /^Sample night club listing/i.test(description)
+    || /night.?club|dance|\bdj\b|music club|music lounge/i.test(title) ? "NightClub" : "Pub";
   if (value === "ShowOrEvent") return "Show";
   if (value === "CarRental" || value === "LocalTransport") return "Transport";
   if (value === "Gem and Jewelleries") return "Gem and Jewelleries";
@@ -29,14 +31,16 @@ function interestCategory(value: string): string {
   return normalized[value] ?? value;
 }
 function toBusiness(item: ApiListing): BusinessListing {
-  return { id: item.id, category: category(item.category), name: item.title, city: item.destination,
-    image: imageUrl(item.imageUrl), rating: item.starRating ?? 0, reviewsCount: 0,
+  const type = category(item.category, item.title, item.description);
+  return { id: item.id, category: type, name: item.title, city: item.destination,
+    image: imageUrl(item.imageUrl) || categoryFallbackImage(type), rating: item.starRating ?? 0, reviewsCount: 0,
     basePrice: item.basePriceUsd, pricingUnit: item.pricingUnit, description: item.description,
     tags: [item.category], googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.destination)}` };
 }
 function toActivity(item: ApiActivity): BusinessListing {
-  return { id: item.id, category: category(item.category), name: item.title, city: item.city,
-    image: imageUrl(item.imageUrl), rating: 0, reviewsCount: 0, basePrice: item.priceUsd,
+  const type = category(item.category, item.title, item.description);
+  return { id: item.id, category: type, name: item.title, city: item.city,
+    image: imageUrl(item.imageUrl) || categoryFallbackImage(item.category), rating: 0, reviewsCount: 0, basePrice: item.priceUsd,
     pricingUnit: "person", description: item.description, tags: [item.category],
     googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.city)}` };
 }
