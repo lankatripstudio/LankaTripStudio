@@ -4,6 +4,8 @@ import { db } from "../src/db";
 import { sriLankaImageForLocation } from "../src/lib/catalogImages";
 import { id, now } from "../src/lib/core";
 import { MAIN_DOMAINS } from "../src/lib/domainVisibility";
+import { seedVenues } from "./seed-venues";
+import { activityPhoto, correctedCityPhoto, listingPhoto } from "./venue-photo-pools";
 
 const WEB_PUBLIC_DIRECTORY = resolve(process.cwd(), "../web/public");
 const UPLOAD_DIRECTORIES = [
@@ -16,7 +18,7 @@ function existsBelow(root: string, relativePath: string): boolean {
   return absolutePath.startsWith(`${root}${sep}`) && existsSync(absolutePath);
 }
 
-async function imageExists(imageUrl: string): Promise<boolean> {
+function imageExists(imageUrl: string): boolean {
   if (imageUrl.startsWith("/images/")) {
     return existsBelow(WEB_PUBLIC_DIRECTORY, imageUrl.slice("/".length));
   }
@@ -24,34 +26,40 @@ async function imageExists(imageUrl: string): Promise<boolean> {
     const relativePath = imageUrl.slice("/uploads/".length);
     return UPLOAD_DIRECTORIES.some((directory) => existsBelow(directory, relativePath));
   }
-  if (!/^https:\/\/.+/i.test(imageUrl)) return false;
-
-  try {
-    const response = await fetch(imageUrl, { method: "HEAD", signal: AbortSignal.timeout(10000) });
-    return response.ok && (response.headers.get("content-type") ?? "").startsWith("image/");
-  } catch {
-    return false;
-  }
+  // Remote stock URLs are checked separately by verify-venue-photos.cjs.
+  // A transient network failure during seeding must not replace a valid photo.
+  return /^https:\/\/.+/i.test(imageUrl);
 }
 
 async function seedCatalogImages() {
   const cities = await db.cities.findMany({ select: { Id: true, Name: true, ImageUrl: true } });
   for (const city of cities) {
-    if (city.ImageUrl.trim() && await imageExists(city.ImageUrl)) continue;
-    const imageUrl = sriLankaImageForLocation(city.Name);
+    const inaccurate = (city.Name === "Ratnapura" && city.ImageUrl === "/images/coast.jpg")
+      || (city.Name === "Kitulgala" && city.ImageUrl === "/images/hero-ella.jpg");
+    if (!inaccurate && city.ImageUrl.trim() && imageExists(city.ImageUrl)) continue;
+    const imageUrl = correctedCityPhoto(city.Name) ?? sriLankaImageForLocation(city.Name);
     await db.cities.update({ where: { Id: city.Id }, data: { ImageUrl: imageUrl } });
   }
 
+  const activities = await db.cityActivities.findMany({
+    select: { Id: true, Name: true, Category: true, ImageUrl: true, Cities: { select: { Name: true } } },
+  });
+  for (const activity of activities) {
+    if (activity.ImageUrl.trim() && !activity.ImageUrl.startsWith("/images/")) continue;
+    await db.cityActivities.update({ where: { Id: activity.Id },
+      data: { ImageUrl: activityPhoto(activity.Name, activity.Category, activity.Cities.Name) } });
+  }
+
   const listings = await db.listings.findMany({
-    select: { Id: true, Title: true, Destination: true, ImageUrl: true },
+    select: { Id: true, Title: true, Destination: true, Category: true, ImageUrl: true },
   });
   for (const listing of listings) {
     const currentImage = listing.ImageUrl.trim();
-    if (currentImage && await imageExists(currentImage)) continue;
+    if (currentImage && !currentImage.startsWith("/images/")) continue;
 
     await db.listings.update({
       where: { Id: listing.Id },
-      data: { ImageUrl: sriLankaImageForLocation(listing.Destination || listing.Title) },
+      data: { ImageUrl: listingPhoto(listing.Category, listing.Title, listing.Destination) },
     });
   }
 }
@@ -90,7 +98,7 @@ async function seedDomains() {
     create: { domainKey: domain.domainKey, label: domain.label }, update: { label: domain.label } });
 }
 
-seedDomains().then(seedGemCatalog).then(seedCatalogImages)
+seedDomains().then(seedGemCatalog).then(seedVenues).then(seedCatalogImages)
   .catch((error: unknown) => {
     console.error("Could not seed catalog image paths.", error);
     process.exitCode = 1;

@@ -77,7 +77,7 @@ export function ModelAHotelModal({ stops, bookedHotels, onAdd }: {
           {visible.map((hotel) => {
             const added = bookedHotels.some((item) => item.listingId === hotel.id && item.stopIndex === stopIndex);
             return <article key={hotel.id} className="overflow-hidden rounded-2xl border border-[#0d2b2a]/15 bg-white">
-              {hotel.imageUrl && <img src={resolveListingImageUrl(hotel.imageUrl)} alt="" onError={handleImageError} className="h-36 w-full object-cover" />}
+              <img src={resolveListingImageUrl(hotel.imageUrl) || "/images/venue-fallback-hotel.jpg"} alt="" onError={(event) => handleImageError(event, "Hotel")} className="h-36 w-full object-cover" />
               <div className="space-y-2 p-4">
                 <h3 className="text-sm font-bold text-[#0d2b2a]">{hotel.title}</h3>
                 <p className="line-clamp-2 text-xs text-[#46636c]">{hotel.description}</p>
