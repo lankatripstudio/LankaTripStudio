@@ -30,7 +30,10 @@ export interface StayProfile {
   popularity: number;
 }
 
-/** Keyed by lower-case city name. Cities not listed get a profile derived from their activities. */
+/**
+ * Fallback only (used by the tests and for destinations saved before day priority existed).
+ * Live destinations carry their own day priority from the admin console (see `city.stay`).
+ */
 export const CITY_STAY_PROFILES: Record<string, StayProfile> = {
   kandy: { minNights: 1, idealNights: 2, maxNights: 3, popularity: 5 },
   sigiriya: { minNights: 1, idealNights: 2, maxNights: 3, popularity: 5 },
@@ -62,6 +65,8 @@ export const CITY_STAY_PROFILES: Record<string, StayProfile> = {
 };
 
 export function stayProfile(city: CityData): StayProfile {
+  // Day priority set by the admin for this destination always wins.
+  if (city.stay) return city.stay;
   const known = CITY_STAY_PROFILES[city.name.trim().toLowerCase()];
   if (known) return known;
   // New destination added by admin without a profile: estimate from how much there is to do.
@@ -106,19 +111,19 @@ export const PACE_RULES: Record<PaceType, PaceRule> = {
   Relaxed: {
     label: "Relaxed", destinationShare: 0.6, placesPerDay: 2, fullDaySights: 1, detourScaleKm: 100, comfortableDriveHours: 3.5,
     stay: (p, interest) => clampStay(p, p.idealNights + (strong(interest) ? 1 : 0)),
-    weights: { interest: 0.42, coverage: 0.08, proximity: 0.3, priority: 0.1, longStay: 0.1 },
+    weights: { interest: 0.36, coverage: 0.08, proximity: 0.22, priority: 0.26, longStay: 0.08 },
   },
   // Moderate: the city's day priority, one day less where the city barely matches the interests.
   Moderate: {
     label: "Moderate", destinationShare: 0.8, placesPerDay: 3, fullDaySights: 2, detourScaleKm: 140, comfortableDriveHours: 4.5,
     stay: (p, interest) => clampStay(p, p.idealNights - (weak(interest) ? 1 : 0)),
-    weights: { interest: 0.45, coverage: 0.12, proximity: 0.28, priority: 0.15, longStay: 0 },
+    weights: { interest: 0.4, coverage: 0.12, proximity: 0.22, priority: 0.26, longStay: 0 },
   },
   // Packed: the shortest worthwhile stay so more cities fit; a city the traveller loves still keeps 2 days.
   Fast: {
     label: "Packed", destinationShare: 1, placesPerDay: 4, fullDaySights: 2, detourScaleKm: 200, comfortableDriveHours: 5.5,
     stay: (p, interest) => clampStay(p, strong(interest) && p.idealNights > p.minNights ? p.minNights + 1 : p.minNights),
-    weights: { interest: 0.42, coverage: 0.16, proximity: 0.2, priority: 0.22, longStay: 0 },
+    weights: { interest: 0.38, coverage: 0.16, proximity: 0.18, priority: 0.28, longStay: 0 },
   },
 };
 
@@ -153,6 +158,12 @@ const INTEREST_TERMS: Record<string, string[]> = {
   "Adventure & Sports": ["adventure", "sport", "hike", "rafting", "climb", "surf", "trek", "zip"],
   "Food & Culinary": ["food", "culinary", "dining", "cooking", "spice", "seafood", "tea"],
   "Gem and Jewelleries": ["gem", "jewel", "sapphire", "mine"],
+  // Interest names used by the destinations guide (December 2026)
+  "History & Culture": ["histor", "cultur", "heritage", "temple", "fort", "ancient", "museum", "palace", "ruins"],
+  "Beach & Relaxation": ["beach", "coast", "relax", "bay", "sunset", "nightlife"],
+  "Wildlife": ["wildlife", "safari", "elephant", "leopard", "bird", "turtle", "national park"],
+  "Adventure": ["adventure", "hike", "rafting", "climb", "surf", "trek", "zip", "mining"],
+  "Food": ["food", "market", "bazaar", "spice", "culinary"],
 };
 
 function termsFor(interest: string): string[] {
@@ -164,11 +175,20 @@ export function placeMatchesInterest(place: CityPlace, interest: string): boolea
   return place.category === interest || termsFor(interest).some((term) => text.includes(term));
 }
 
-/** 0..1 — how strongly a city serves ONE interest. */
+/**
+ * 0..1 — how strongly a city serves ONE interest.
+ * The destination's own interest list counts most (the first one listed is its main draw), then the
+ * share of its activities that match. Using a share, not a count, keeps places with long activity
+ * lists from outranking must-see places that have one big sight (Sigiriya's rock, for example).
+ */
 function cityInterestStrength(city: CityData, interest: string): number {
-  const primary = city.primaryInterests.includes(interest) ? 0.6 : 0;
-  const places = city.places.filter((place) => placeMatchesInterest(place, interest)).length;
-  return Math.min(1, primary + places * 0.2);
+  const position = city.primaryInterests.indexOf(interest);
+  const primary = position < 0 ? 0 : [0.7, 0.55, 0.45][position] ?? 0.4;
+  const total = city.places.length;
+  const matching = city.places.filter((place) => placeMatchesInterest(place, interest)).length;
+  const share = total ? matching / total : 0;
+  // A city not listed for the interest can still qualify through its activities (e.g. one safari).
+  return Math.min(1, primary + (primary ? 0.3 : 0.6) * share + (matching > 0 && !primary ? 0.15 : 0));
 }
 
 /** Weighted interests. In "I know cities" mode we also learn from the cities the user picked. */
@@ -253,8 +273,10 @@ function scoreCandidate(city: CityData, selected: CityData[], chain: RouteCity[]
   const longStay = Math.min(1, (profile.maxNights - 1) / 3);
   const driveHours = Math.round(near.km * 1.35 / 42 * 10) / 10;
   const drivePenalty = driveHours > rule.comfortableDriveHours ? 0.15 : 0;
+  // A famous place only gets its full importance bonus when it also matches what the traveller loves.
+  const relevance = hasInterests ? 0.3 + 0.7 * interest : 1;
   const score = (hasInterests ? W.interest * interest + W.coverage * coverage : 0)
-    + W.proximity * proximity + W.priority * priority + W.longStay * longStay - drivePenalty;
+    + W.proximity * proximity + W.priority * priority * relevance + W.longStay * longStay - drivePenalty;
   const matched = [...weights.keys()].filter((key) => cityInterestStrength(city, key) >= 0.4);
   const reasons: string[] = [];
   if (matched.length) reasons.push(`Picked for ${matched.slice(0, 2).join(" and ")}`);

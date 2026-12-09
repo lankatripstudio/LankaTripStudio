@@ -1035,7 +1035,7 @@ export function generateExpertItinerary(preferences: TourPreferences, catalog: C
     throw new Error(assessRoute(picked.map((city) => ({ id: city.id, name: city.name, lat: city.lat, lng: city.lng })), daysCount).errors.join(' '));
   }
   const interests = isDestinationMode ? preferences.interests
-    : (preferences.interests.length > 0 ? preferences.interests : ['Cultural & Heritage', 'Nature & Scenery']);
+    : (preferences.interests.length > 0 ? preferences.interests : commonInterests(catalog, 2));
   const destinationPlan = planDestinations({
     totalDays: daysCount, pace: preferences.pace, interests,
     pinned: isDestinationMode ? preferences.selectedDestinations : [],
@@ -1143,6 +1143,13 @@ export function generateExpertItinerary(preferences: TourPreferences, catalog: C
     }
   }
   return result;
+}
+
+/** The interests most destinations offer, used when a traveller did not pick any. */
+function commonInterests(catalog: CityData[], count: number): string[] {
+  const tally = new Map<string, number>();
+  for (const city of catalog) for (const interest of city.primaryInterests) tally.set(interest, (tally.get(interest) ?? 0) + 1);
+  return [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, count).map(([name]) => name);
 }
 
 // Helper: sorts cities logically starting from Western/Colombo -> Cultural Triangle/Kandy -> Highlands -> Coast

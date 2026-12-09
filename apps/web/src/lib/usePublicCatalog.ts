@@ -1,18 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { BusinessListing, CategoryType, CityData } from "@/types/travel";
+import { useEffect, useSyncExternalStore } from "react";
+import type { BusinessListing, CategoryType, CityData, InterestData, PartnerData } from "@/types/travel";
+import { API_BASE } from "@/lib/site";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
-interface ApiCity { id: string; name: string; province: string; latitude: number; longitude: number;
-  description: string; imageUrl: string; activities: { id: string; name: string; category: string;
-    durationHours: number; estimatedPriceUsd: number; description: string; imageUrl?: string }[] }
+const FRESH_MS = 5 * 60 * 1000; // re-check the catalog at most every 5 minutes
+
+interface ApiActivity {
+  id: string; name: string; category: string; durationHours: number; estimatedPriceUsd: number; description: string; imageUrl?: string;
+  latitude?: number | null; longitude?: number | null; locationVerified?: boolean; tags?: string[]; provider?: string;
+  partnerUrl?: string; whyChosen?: string; rank?: number;
+}
+interface ApiCity {
+  id: string; name: string; province: string; latitude: number; longitude: number; description: string; imageUrl: string;
+  interests?: string[]; minNights?: number; idealNights?: number; maxNights?: number; popularity?: number;
+  isFeatured?: boolean; sortOrder?: number; activities: ApiActivity[];
+}
 interface ApiListing { id: string; title: string; description: string; destination: string; category: string;
   starRating: number | null; basePriceUsd: number; pricingUnit: string; imageUrl: string }
-interface ApiActivity { id: string; title: string; city: string; category: string; durationHours: number;
+interface ApiFlatActivity { id: string; title: string; city: string; category: string; durationHours: number;
   priceUsd: number; description: string; imageUrl: string }
 
-function imageUrl(value: string): string { return value.startsWith("/uploads/") ? `${API_BASE}${value}` : value; }
+/** Uploaded files live on the API server; everything else (https links, /images/…) is used as it is. */
+export function mediaUrl(value?: string | null): string {
+  if (!value) return "";
+  return value.startsWith("/uploads/") ? `${API_BASE}${value}` : value;
+}
 function category(value: string): CategoryType {
   if (value === "Stay") return "Hotel";
   if (value === "Restaurant") return "Restaurant";
@@ -22,63 +35,113 @@ function category(value: string): CategoryType {
   if (value === "Gem and Jewelleries") return "Gem and Jewelleries";
   return "Adventure";
 }
-function interestCategory(value: string): string {
-  const normalized: Record<string, string> = { Heritage: "Cultural & Heritage", Wildlife: "Wildlife & Safari",
-    Beaches: "Beaches & Relaxation", Adventure: "Adventure & Sports", Culinary: "Food & Culinary",
-    Nature: "Nature & Scenery" };
-  return normalized[value] ?? value;
-}
 function toBusiness(item: ApiListing): BusinessListing {
   return { id: item.id, category: category(item.category), name: item.title, city: item.destination,
-    image: imageUrl(item.imageUrl), rating: item.starRating ?? 0, reviewsCount: 0,
+    image: mediaUrl(item.imageUrl), rating: item.starRating ?? 0, reviewsCount: 0,
     basePrice: item.basePriceUsd, pricingUnit: item.pricingUnit, description: item.description,
     tags: [item.category], googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.destination)}` };
 }
-function toActivity(item: ApiActivity): BusinessListing {
+function toActivity(item: ApiFlatActivity): BusinessListing {
   return { id: item.id, category: category(item.category), name: item.title, city: item.city,
-    image: imageUrl(item.imageUrl), rating: 0, reviewsCount: 0, basePrice: item.priceUsd,
+    image: mediaUrl(item.imageUrl), rating: 0, reviewsCount: 0, basePrice: item.priceUsd,
     pricingUnit: "person", description: item.description, tags: [item.category],
     googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.city)}` };
 }
+function toCity(city: ApiCity): CityData {
+  const cityImage = mediaUrl(city.imageUrl);
+  const activityInterests = city.activities.map((activity) => activity.category);
+  return {
+    id: city.id, name: city.name, region: city.province, lat: city.latitude, lng: city.longitude,
+    description: city.description, imageUrl: cityImage,
+    // Interests set on the destination come first, then any extra ones its activities cover.
+    primaryInterests: [...new Set([...(city.interests ?? []), ...activityInterests])],
+    places: city.activities.map((activity) => ({ id: activity.id, name: activity.name, category: activity.category,
+      description: activity.description, durationHours: activity.durationHours, imageUrl: mediaUrl(activity.imageUrl),
+      lat: activity.latitude ?? null, lng: activity.longitude ?? null, locationVerified: activity.locationVerified ?? true,
+      tags: activity.tags ?? [], provider: activity.provider ?? "", partnerUrl: activity.partnerUrl ?? "",
+      whyChosen: activity.whyChosen ?? "", rank: activity.rank ?? 0 })),
+    stay: city.idealNights ? { minNights: city.minNights ?? 1, idealNights: city.idealNights, maxNights: city.maxNights ?? city.idealNights + 1,
+      popularity: city.popularity ?? 3 } : undefined,
+    featured: Boolean(city.isFeatured), sortOrder: city.sortOrder ?? 0,
+  };
+}
+
+interface CatalogState {
+  cities: CityData[]; listings: BusinessListing[]; activities: BusinessListing[]; domains: string[];
+  interests: InterestData[]; partners: PartnerData[];
+  loading: boolean; error: string | null;
+}
+
+/*
+ * One shared catalog for the whole app. Every component reads the same data,
+ * the API is called once (not once per component), and a refresh never blanks the page.
+ */
+const EMPTY: CatalogState = { cities: [], listings: [], activities: [], domains: [], interests: [], partners: [], loading: true, error: null };
+let state: CatalogState = EMPTY;
+let loadedAt = 0;
+let inflight: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((listener) => listener());
+
+async function getJson<T>(path: string, fallback?: T): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, { cache: "no-store" });
+  if (!response.ok) {
+    if (fallback !== undefined) return fallback;
+    throw new Error("Catalog unavailable");
+  }
+  return response.json() as Promise<T>;
+}
+
+async function load() {
+  if (inflight) return inflight;
+  inflight = (async () => {
+    try {
+      const [apiCities, apiListings, apiActivities, apiDomains, interests, partners] = await Promise.all([
+        getJson<ApiCity[]>("/api/catalog/cities"),
+        getJson<ApiListing[]>("/api/catalog/listings", []),
+        getJson<ApiFlatActivity[]>("/api/catalog/activities", []),
+        getJson<{ domainKey: string }[]>("/api/catalog/domains", []),
+        getJson<InterestData[]>("/api/catalog/interests", []),
+        getJson<PartnerData[]>("/api/catalog/partners", [])]);
+      state = {
+        cities: apiCities.map(toCity),
+        listings: apiListings.map(toBusiness),
+        activities: apiActivities.map(toActivity),
+        domains: apiDomains.map((domain) => domain.domainKey),
+        interests: interests.map((item) => ({ ...item, imageUrl: mediaUrl(item.imageUrl) })),
+        partners,
+        loading: false, error: null,
+      };
+      loadedAt = Date.now();
+    } catch {
+      // Keep any data we already have; only show the error when there is nothing to show.
+      state = { ...state, loading: false, error: state.cities.length ? null : "The live catalog is unavailable. Please try again shortly." };
+    } finally {
+      inflight = null;
+      emit();
+    }
+  })();
+  return inflight;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 export function usePublicCatalog() {
-  const [cities, setCities] = useState<CityData[]>([]);
-  const [listings, setListings] = useState<BusinessListing[]>([]);
-  const [activities, setActivities] = useState<BusinessListing[]>([]);
-  const [domains, setDomains] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const snapshot = useSyncExternalStore(subscribe, () => state, () => EMPTY);
   useEffect(() => {
-    let active = true;
-    let request = 0;
-    const refresh = () => {
-      const version = ++request;
-      setCities([]); setListings([]); setActivities([]); setDomains([]); setLoading(true);
-      void Promise.all([fetch(`${API_BASE}/api/catalog/cities`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/catalog/listings`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/catalog/activities`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/catalog/domains`, { cache: "no-store" })]).then(async ([cityResponse, listingResponse, activityResponse, domainResponse]) => {
-      if (!cityResponse.ok || !listingResponse.ok || !activityResponse.ok || !domainResponse.ok) throw new Error("Catalog unavailable");
-      const [apiCities, apiListings, apiActivities, apiDomains] = await Promise.all([
-        cityResponse.json() as Promise<ApiCity[]>, listingResponse.json() as Promise<ApiListing[]>,
-        activityResponse.json() as Promise<ApiActivity[]>, domainResponse.json() as Promise<{ domainKey: string }[]>]);
-      if (!active || version !== request) return;
-      setCities(apiCities.map((city) => ({ id: city.id, name: city.name, region: city.province,
-        lat: city.latitude, lng: city.longitude, description: city.description, imageUrl: imageUrl(city.imageUrl),
-        primaryInterests: [...new Set(city.activities.map((activity) => interestCategory(activity.category)))],
-        places: city.activities.map((activity) => ({ id: activity.id, name: activity.name,
-          category: interestCategory(activity.category), description: activity.description, durationHours: activity.durationHours,
-          imageUrl: imageUrl(activity.imageUrl || city.imageUrl) })) })));
-      setListings(apiListings.map(toBusiness));
-      setActivities(apiActivities.map(toActivity));
-      setDomains(apiDomains.map((domain) => domain.domainKey));
-      setError(null);
-      setLoading(false);
-    }).catch(() => { if (active && version === request) { setError("The live catalog is unavailable. Please try again shortly."); setLoading(false); } });
-    };
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => { active = false; window.removeEventListener("focus", refresh); };
+    if (Date.now() - loadedAt > FRESH_MS) void load();
+    const onFocus = () => { if (Date.now() - loadedAt > FRESH_MS) void load(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, []);
-  return { cities, listings, activities, domains, loading, error };
+  return snapshot;
+}
+
+/** Interest names to offer: from the catalog's interests list, else whatever the destinations use. */
+export function interestNames(catalog: Pick<CatalogState, "interests" | "cities">): string[] {
+  if (catalog.interests.length) return catalog.interests.map((item) => item.name);
+  return [...new Set(catalog.cities.flatMap((city) => city.primaryInterests))];
 }

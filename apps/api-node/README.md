@@ -17,6 +17,27 @@ To create a SQL backup of the existing database on Windows, run `npm run db:dump
 
 Run `npm run db:schema` to refresh the tracked structure-only `prisma/database/schema.sql` snapshot. Run `npm run swagger` to refresh the API document served at `/api-docs`.
 
+## Catalog setup (destinations, activities, interests, partners)
+
+Run this once after pulling the catalog changes:
+
+```powershell
+npm install
+npm run prisma:generate   # the Prisma schema has new fields
+npm run catalog:setup     # adds the new columns/tables and imports the destinations guide
+```
+
+`catalog:setup` is safe to run again: the SQL only adds what is missing, and the guide is imported only the first time
+(use `npm run catalog:setup -- --force` to import it again). It never deletes anything; destinations and activities
+that are not in the guide are hidden and can be shown again in the admin console.
+
+After that, everything is managed in the admin console (`/admin`): destinations (with day priority for the planner),
+activities (with map position, partner link and tracking link), interests and booking partners. Each page has
+add / edit / delete, show/hide switches and CSV import/export. Images can be uploaded (saved in `public/uploads`)
+or pasted as a link (Google Images, Google Drive, Unsplash, Dropbox and Imgur page links are converted to the direct image).
+
+New public routes: `GET /api/catalog/interests`, `GET /api/catalog/partners`. Activity tracking links are never returned by the public API.
+
 ## API routes
 
 | Module | Routes |
@@ -42,3 +63,22 @@ The server also exposes `/api/health`, `/WeatherForecast`, and `/uploads`. Exist
 Run `npm run typecheck`, `npm run build`, then start the server and run `npm run smoke` in another terminal. The smoke script reads catalog data and checks health, authentication rejection, role enforcement, agreement lookup, and CORS. It does not create bookings or charge payments.
 
 The existing ASP.NET API remains available for comparison. The web app's API URL has not been switched; do that only after checking the workflows you use in a staging copy of the database, including registration, agreement signing and email, supplier updates, quote generation, checkout and refunds. The checkout implementation records payment ledger entries in the same way as the current API; it does not call a live payment gateway.
+
+## Hotels, activities and commission links
+
+`npm run catalog:setup` also loads `prisma/data/catalog-v2.json` once: destination stories and visit order,
+78 GetYourGuide activities and 665 hotels (Booking.com / Agoda). Hotels whose partner link did not match the
+hotel name, or that the source list marked "needs verification", are kept hidden with a note — find them in
+admin → Hotels → "Needs checking".
+
+How booking buttons earn commission:
+
+1. Partner links are stored as the plain partner page (query strings are removed, so nobody else's tracking survives).
+2. Buttons on the website point to `/go/{hotel|activity}/{slug}/{partner}` — pages never contain the PID or AID.
+3. The web server asks the API (`/api/go/...`), which builds
+   `https://www.anrdoezrs.net/click-{PID}-{AID}?url={partner page}&sid={item}` from the values saved in
+   admin → Affiliate links, logs the click (no personal data) and redirects the visitor.
+4. Until a partner's AID is saved, visitors go to the plain partner page (no commission) — the admin shows "Not earning yet".
+
+Web settings (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (public API address) and optionally
+`API_INTERNAL_URL` (private address the web server uses to reach the API).

@@ -1,166 +1,146 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "leaflet/dist/leaflet.css";
 
-@custom-variant dark (&:is(.dark *));
+/*
+ * Lanka Trip Studio — design tokens (cheerful & calm travel style)
+ * Deep teal (forest/sea) · sunny golden · fresh leaf green · soft cream on a clean, warm white.
+ * Token names are shared by every page, so the whole site follows this palette.
+ */
+@theme {
+  /* Surfaces */
+  --color-mist: #f6f7f2;        /* page background — warm off-white */
+  --color-shell: #ffffff;       /* cards */
+  --color-sand: #fff1d4;        /* warm golden-cream sections */
+  --color-sand-soft: #fffaf0;
+  --color-line: #e2e7e1;
 
-@theme inline {
-  /* Lanka Trip Studio Brand Palette */
-  --color-night: #0c0f12;
-  --color-island-mist: #d8e3e2;
-  --color-mint: #b6fce1;
-  --color-volt: #f6ff52;
-  --color-island-ink: #123a4a;
-  --color-coastal-slate: #46636c;
+  /* Text */
+  --color-ink: #163a38;
+  --color-ink-soft: #4b6461;
+  --color-ink-faint: #879895;
 
-  /* Semantic & Shadcn/UI Tokens */
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Brand */
+  --color-lagoon: #135955;      /* deep teal — primary */
+  --color-lagoon-deep: #0d4441;
+  --color-lagoon-soft: #dcefea;
+  --color-palm: #6aa534;        /* leaf green — fresh accents, ticks */
+  --color-palm-soft: #e8f4da;
+  --color-clay: #f2a71b;        /* sunny golden — highlights, bands */
+  --color-clay-soft: #fff0cc;
+  --color-dusk: #0f4f4b;        /* footer & dark bands */
+  --color-sun: #f5ae22;
+  --color-sun-deep: #d98b06;
+  --color-leaf: #8cc63f;
+
+  /* Status */
+  --color-ok: #3f8a4f;
+  --color-ok-soft: #dff0e1;
+  --color-warn: #b57a12;
+  --color-warn-soft: #fbeccc;
+  --color-bad: #b2483d;
+  --color-bad-soft: #f6dcd8;
+
+  /* Type: Poppins everywhere (matches the logo lettering), Kaushan Script for hand-written accents */
+  --font-display: "Poppins", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-sans: "Poppins", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-script: "Kaushan Script", "Brush Script MT", cursive;
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+
+  /* Shape */
+  --radius-card: 1.25rem;
+  --shadow-soft: 0 1px 2px rgb(22 58 56 / 0.04), 0 10px 28px -14px rgb(22 58 56 / 0.22);
+  --shadow-lift: 0 2px 6px rgb(22 58 56 / 0.06), 0 22px 44px -20px rgb(22 58 56 / 0.36);
+
+  --animate-fade-up: fade-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+
+  @keyframes fade-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
 }
 
-:root {
-  --background: #d8e3e2;          /* Island Mist */
-  --foreground: #123a4a;          /* Island Ink */
-  --card: #ffffff;
-  --card-foreground: #0c0f12;     /* Night */
-  --popover: #ffffff;
-  --popover-foreground: #0c0f12;
-  --primary: #0c0f12;             /* Night */
-  --primary-foreground: #f6ff52;  /* Volt */
-  --secondary: #b6fce1;           /* Mint */
-  --secondary-foreground: #0c0f12;
-  --muted: #cbd8d7;
-  --muted-foreground: #46636c;    /* Coastal Slate */
-  --accent: #b6fce1;              /* Mint */
-  --accent-foreground: #0c0f12;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: rgba(18, 58, 74, 0.15);
-  --input: rgba(70, 99, 108, 0.3);
-  --ring: #123a4a;
-  --chart-1: #0c0f12;
-  --chart-2: #123a4a;
-  --chart-3: #46636c;
-  --chart-4: #b6fce1;
-  --chart-5: #f6ff52;
-  --radius: 0.625rem;
-  --sidebar: #0c0f12;
-  --sidebar-foreground: #d8e3e2;
-  --sidebar-primary: #f6ff52;
-  --sidebar-primary-foreground: #0c0f12;
-  --sidebar-accent: #123a4a;
-  --sidebar-accent-foreground: #b6fce1;
-  --sidebar-border: rgba(216, 227, 226, 0.15);
-  --sidebar-ring: #b6fce1;
-}
-
-.dark {
-  --background: #0c0f12;
-  --foreground: #d8e3e2;
-  --card: #14191f;
-  --card-foreground: #d8e3e2;
-  --popover: #14191f;
-  --popover-foreground: #d8e3e2;
-  --primary: #f6ff52;
-  --primary-foreground: #0c0f12;
-  --secondary: #123a4a;
-  --secondary-foreground: #b6fce1;
-  --muted: #1b222a;
-  --muted-foreground: #94adb5;
-  --accent: #123a4a;
-  --accent-foreground: #b6fce1;
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: rgba(216, 227, 226, 0.12);
-  --input: rgba(216, 227, 226, 0.18);
-  --ring: #b6fce1;
-  --chart-1: #b6fce1;
-  --chart-2: #f6ff52;
-  --chart-3: #d8e3e2;
-  --chart-4: #46636c;
-  --chart-5: #123a4a;
-  --sidebar: #0c0f12;
-  --sidebar-foreground: #d8e3e2;
-  --sidebar-primary: #f6ff52;
-  --sidebar-primary-foreground: #0c0f12;
-  --sidebar-accent: #123a4a;
-  --sidebar-accent-foreground: #b6fce1;
-  --sidebar-border: rgba(216, 227, 226, 0.12);
-  --sidebar-ring: #b6fce1;
-}
+/* Self-hosted fonts (OFL licence). Latin + Devanagari subsets so Hindi renders in the same family. */
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/poppins-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/poppins-latin-500-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 600; font-display: swap; src: url(/fonts/poppins-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/poppins-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 800; font-display: swap; src: url(/fonts/poppins-latin-800-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/poppins-devanagari-400-normal.woff2) format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B09; }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 600; font-display: swap; src: url(/fonts/poppins-devanagari-600-normal.woff2) format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B09; }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/poppins-devanagari-700-normal.woff2) format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B09; }
+@font-face { font-family: "Fraunces"; font-style: normal; font-weight: 300 900; font-display: swap; src: url(/fonts/fraunces-latin-wght-normal.woff2) format("woff2-variations"); }
+@font-face { font-family: "Fraunces"; font-style: italic; font-weight: 300 900; font-display: swap; src: url(/fonts/fraunces-latin-wght-italic.woff2) format("woff2-variations"); }
+@font-face { font-family: "Kaushan Script"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/kaushan-script-latin-400-normal.woff2) format("woff2"); }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    @apply bg-background text-foreground;
+    background: var(--color-mist);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 0.97rem;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
-  html {
-    @apply font-sans;
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -0.015em;
+    color: var(--color-ink);
+    text-wrap: balance;
   }
+  p { text-wrap: pretty; }
+  a { color: inherit; text-decoration: none; }
+  ::selection { background: var(--color-clay-soft); color: var(--color-ink); }
+  :focus-visible { outline: 2px solid var(--color-sun); outline-offset: 3px; border-radius: 6px; }
+  input, select, textarea, button { font: inherit; }
 }
 
-@layer utilities {
-  .font-editorial {
-    font-family: var(--font-editorial), Georgia, serif;
-  }
+@layer components {
+  .container-page { width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: 1.25rem; }
+  @media (min-width: 768px) { .container-page { padding-inline: 2rem; } }
+  .eyebrow { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--color-sun-deep); }
+  /* Hand-written accent words, as in the reference design */
+  .script { font-family: var(--font-script); font-weight: 400; letter-spacing: 0; color: var(--color-sun); }
+  h1 .script, h2 .script, h3 .script { margin-inline: 0.08em 0.22em; }
+  .card { background: var(--color-shell); border: 1px solid var(--color-line); border-radius: var(--radius-card); box-shadow: var(--shadow-soft); }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  /* Dotted "flight path" line */
+  .flight-path { background-image: radial-gradient(circle, currentColor 1.4px, transparent 1.6px); background-size: 10px 10px; background-repeat: repeat-x; background-position: center; }
 }
 
-body {
-  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
-}
-
-html { scroll-behavior: smooth; }
-
-@keyframes hero-ken-burns {
-  from { transform: scale(1.02); }
-  to { transform: scale(1.09); }
-}
-
-.hero-ken-burns {
-  animation: hero-ken-burns 7s ease-out both;
-}
+/*
+ * Scroll reveal. Elements start hidden only when JavaScript has marked the page ready,
+ * so content is never lost if scripts fail. Only opacity/transform animate (GPU friendly).
+ */
+.js-reveal [data-reveal] { opacity: 0; transform: translate3d(0, 28px, 0); transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--reveal-delay, 0ms); }
+.js-reveal [data-reveal="left"] { transform: translate3d(-36px, 0, 0); }
+.js-reveal [data-reveal="right"] { transform: translate3d(36px, 0, 0); }
+.js-reveal [data-reveal="zoom"] { transform: scale(0.94); }
+.js-reveal [data-reveal].is-visible { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .hero-ken-burns { animation: none; }
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+  .js-reveal [data-reveal] { opacity: 1 !important; transform: none !important; }
+}
+
+/* ---------- Travel pages: documentary look ---------- */
+@keyframes kenburns { from { transform: scale(1.08) translate3d(0, 0, 0); } to { transform: scale(1.18) translate3d(-2%, -1.5%, 0); } }
+@keyframes grain { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-2%, 1%); } 50% { transform: translate(1%, -2%); } 75% { transform: translate(2%, 2%); } }
+@keyframes rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes line-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@layer components {
+  .doc-grain::after {
+    content: ""; position: absolute; inset: -10%; pointer-events: none; opacity: .08; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain 1.2s steps(3) infinite;
+  }
+  .doc-rise { animation: rise .9s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0ms); }
+  .doc-line { transform-origin: left; animation: line-grow 1.2s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0ms); }
+  .rank-outline { color: transparent; -webkit-text-stroke: 1.5px currentColor; }
+  .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-kenburns, .doc-grain::after, .doc-rise, .doc-line { animation: none !important; }
 }

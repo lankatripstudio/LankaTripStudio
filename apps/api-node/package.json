@@ -9,12 +9,15 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",
     "prisma:pull": "prisma db pull",
-    "prisma:generate": "prisma generate",
+    "prisma:generate": "prisma generate --no-hints",
     "db:seed": "tsx prisma/seed.ts",
     "db:dump": "node scripts/backup.mjs",
     "db:schema": "node scripts/backup.mjs --schema-only",
     "swagger": "node scripts/swagger.mjs",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
+    "catalog:setup": "tsx scripts/catalog-setup.ts",
+    "admin:setup": "tsx scripts/admin-setup.ts"
   },
   "keywords": [],
   "author": "",

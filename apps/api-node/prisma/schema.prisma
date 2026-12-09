@@ -162,7 +162,30 @@ model Cities {
   DomainKey        String?
   CreatedAtUtc     DateTime           @db.Timestamptz(6)
   UpdatedAtUtc     DateTime           @db.Timestamptz(6)
+  /// Comma-separated interest names (see the interests table), e.g. "History & Culture, Nature & Scenery".
+  Interests        String             @default("")
+  /// Day priority used by the expert system: fewest, usual and most nights for this place.
+  MinNights        Int                @default(1)
+  IdealNights      Int                @default(2)
+  MaxNights        Int                @default(3)
+  /// 1–5: how important this place is for a first trip (used to rank suggestions).
+  Popularity       Int                @default(3)
+  IsFeatured       Boolean            @default(false)
+  SortOrder        Int                @default(0)
+  /// Address used in page links, e.g. "nuwara-eliya".
+  Slug             String?            @unique(map: "IX_Cities_Slug")
+  Region           String             @default("")
+  Tagline          String             @default("")
+  /// Long text for the destination page. Paragraphs are separated by a blank line.
+  Story            String             @default("")
+  BestTime         String             @default("")
+  /// Extra photo links shown in the destination gallery.
+  Gallery          String[]           @default([])
+  /// Order on the Destinations page: 1 = most visited.
+  VisitRank        Int                @default(999)
   CityActivities   CityActivities[]
+  TourDestinations TourDestination[]
+  HotelDestinations HotelDestination[]
   TripDestinations TripDestinations[]
 }
 
@@ -179,6 +202,18 @@ model CityActivities {
   DomainKey         String?
   CreatedAtUtc      DateTime @db.Timestamptz(6)
   UpdatedAtUtc      DateTime @db.Timestamptz(6)
+  Latitude          Float?
+  Longitude         Float?
+  /// False when the map position is approximate and still needs checking.
+  LocationVerified  Boolean  @default(true)
+  Tags              String   @default("")
+  Provider          String   @default("")
+  PartnerUrl        String   @default("")
+  /// Affiliate tracking link. Admin only; never sent to the public API.
+  TrackingLink      String   @default("")
+  WhyChosen         String   @default("")
+  Rank              Int      @default(0)
+  LastCheckedAt     DateTime? @db.Timestamptz(6)
   Cities            Cities   @relation(fields: [CityId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_CityActivities_Cities_CityId")
 
   @@unique([CityId, Name], map: "IX_CityActivities_CityId_Name")
@@ -264,6 +299,38 @@ model DomainVisibility {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@map("domain_visibility")
+}
+
+/// Traveller interests shown in the planner and used to tag activities. Managed in the admin console.
+model Interest {
+  id          String   @id @db.Uuid
+  name        String   @unique
+  description String   @default("")
+  imageUrl    String   @default("")
+  /// Which main domain (see domain_visibility) activities with this interest belong to.
+  domainKey   String   @default("adventure_wildlife")
+  sortOrder   Int      @default(0)
+  isVisible   Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("interests")
+}
+
+/// Booking partners shown on the website (logo, role, link). Managed in the admin console.
+model Partner {
+  id          String   @id @db.Uuid
+  name        String   @unique
+  role        String   @default("")
+  website     String   @default("")
+  logoUrl     String   @default("")
+  description String   @default("")
+  sortOrder   Int      @default(0)
+  isVisible   Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("partners")
 }
 
 model FinanceDispute {
@@ -505,4 +572,133 @@ model BookingInquiry {
   @@index([agencyId, createdAt])
   @@index([tripId])
   @@map("booking_inquiries")
+}
+
+/// Bookable experiences (GetYourGuide tours). Shown on the Activities pages.
+model Tour {
+  id            String    @id @db.Uuid
+  slug          String    @unique
+  title         String
+  summary       String    @default("")
+  description   String    @default("")
+  whySelected   String    @default("")
+  important     String    @default("")
+  interest      String    @default("")
+  tags          String[]  @default([])
+  duration      String    @default("")
+  rating        Float?
+  reviewCount   Int?
+  priceFromUsd  Decimal?  @db.Decimal(10, 2)
+  partnerKey    String    @default("getyourguide")
+  /// The plain partner page. The commission link is built from it when a visitor clicks (see /go).
+  partnerUrl    String    @default("")
+  images        String[]  @default([])
+  latitude      Float?
+  longitude     Float?
+  rank          Int       @default(0)
+  isVisible     Boolean   @default(true)
+  reviewNote    String    @default("")
+  source        String    @default("")
+  lastCheckedAt DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(6)
+  destinations  TourDestination[]
+
+  @@map("tours")
+}
+
+model TourDestination {
+  tourId   String @db.Uuid
+  cityId   String @db.Uuid
+  position Int    @default(0)
+  tour     Tour   @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  city     Cities @relation(fields: [cityId], references: [Id], onDelete: Cascade)
+
+  @@id([tourId, cityId])
+  @@index([cityId], map: "IX_tour_destinations_city")
+  @@map("tour_destinations")
+}
+
+model Hotel {
+  id             String    @id @db.Uuid
+  slug           String    @unique
+  name           String
+  area           String    @default("")
+  description    String    @default("")
+  whySelected    String    @default("")
+  stars          Int?
+  tier           String    @default("")
+  bookingScore   Float?
+  bookingReviews Int?
+  agodaScore     Float?
+  agodaReviews   Int?
+  bookingUrl     String    @default("")
+  agodaUrl       String    @default("")
+  /// Official website, for places not sold on Booking.com or Agoda. Not a commission link.
+  websiteUrl     String    @default("")
+  images         String[]  @default([])
+  /// Google Places match used for hotel photos: place ID, Google's name for it, and "matched" | "check" | "none".
+  googlePlaceId  String    @default("")
+  googleName     String    @default("")
+  googleStatus   String    @default("")
+  latitude       Float?
+  longitude      Float?
+  rank           Int       @default(0)
+  isVisible      Boolean   @default(true)
+  reviewNote     String    @default("")
+  source         String    @default("")
+  lastCheckedAt  DateTime? @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+  destinations   HotelDestination[]
+
+  @@map("hotels")
+}
+
+model HotelDestination {
+  hotelId  String @db.Uuid
+  cityId   String @db.Uuid
+  position Int    @default(0)
+  hotel    Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  city     Cities @relation(fields: [cityId], references: [Id], onDelete: Cascade)
+
+  @@id([hotelId, cityId])
+  @@index([cityId], map: "IX_hotel_destinations_city")
+  @@map("hotel_destinations")
+}
+
+/// CJ affiliate settings per partner. Admin only.
+model AffiliateProgram {
+  partnerKey   String   @id
+  name         String
+  advertiserId String   @default("")
+  aid          String   @default("")
+  enabled      Boolean  @default(true)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("affiliate_programs")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String   @default("")
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("app_settings")
+}
+
+/// One row per booking-button click. No personal data.
+model OutboundClick {
+  id         String   @id @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  itemType   String
+  itemId     String   @db.Uuid
+  itemName   String   @default("")
+  partnerKey String
+  tracked    Boolean  @default(false)
+  sid        String   @default("")
+  fromPage   String   @default("")
+
+  @@index([createdAt], map: "IX_outbound_clicks_created")
+  @@map("outbound_clicks")
 }

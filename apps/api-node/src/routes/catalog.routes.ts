@@ -25,13 +25,24 @@ export function listingSummary(l: Awaited<ReturnType<typeof db.listings.findFirs
     driverName: l.DriverName, driverStatus: l.DriverStatus };
 }
 
+const splitList = (value: string) => value.split(/[;,|]/).map((item) => item.trim()).filter(Boolean);
+
 function mapCity(city: Awaited<ReturnType<typeof db.cities.findFirst>> & { CityActivities: Awaited<ReturnType<typeof db.cityActivities.findMany>> }) {
   return { id: city.Id, name: city.Name, province: city.Province, latitude: city.Latitude, longitude: city.Longitude,
-    description: city.Description, imageUrl: city.ImageUrl.trim() || sriLankaImageForLocation(city.Name),
-    activities: [...city.CityActivities].filter((activity) => activity.IsVisible).sort((a, b) => a.Name.localeCompare(b.Name)).map((activity) => ({
-      id: activity.Id, name: activity.Name, category: activity.Category, durationHours: activity.DurationHours,
-      estimatedPriceUsd: money(activity.EstimatedPriceUsd), description: activity.Description, imageUrl: activity.ImageUrl,
-    })) };
+    description: city.Description, imageUrl: city.ImageUrl.trim(),
+    interests: splitList(city.Interests), minNights: city.MinNights, idealNights: city.IdealNights, maxNights: city.MaxNights,
+    popularity: city.Popularity, isFeatured: city.IsFeatured, sortOrder: city.SortOrder,
+    activities: [...city.CityActivities].filter((activity) => activity.IsVisible)
+      .sort((a, b) => a.Rank - b.Rank || a.Name.localeCompare(b.Name)).map(publicActivity) };
+}
+
+/** Public view of an activity. The affiliate tracking link is never included. */
+function publicActivity(activity: Awaited<ReturnType<typeof db.cityActivities.findFirstOrThrow>>) {
+  return { id: activity.Id, name: activity.Name, category: activity.Category, durationHours: activity.DurationHours,
+    estimatedPriceUsd: money(activity.EstimatedPriceUsd), description: activity.Description, imageUrl: activity.ImageUrl,
+    latitude: activity.Latitude, longitude: activity.Longitude, locationVerified: activity.LocationVerified,
+    tags: splitList(activity.Tags), provider: activity.Provider, partnerUrl: activity.PartnerUrl,
+    whyChosen: activity.WhyChosen, rank: activity.Rank };
 }
 type CityRow = NonNullable<Awaited<ReturnType<typeof db.cities.findFirst>>> & { CityActivities: Awaited<ReturnType<typeof db.cityActivities.findMany>> };
 const matchCount = (city: CityRow, terms: string[]) => city.CityActivities.filter((activity) => terms.some((term) =>
@@ -39,7 +50,7 @@ const matchCount = (city: CityRow, terms: string[]) => city.CityActivities.filte
 
 catalogRoutes.get("/cities", route(async (_req, res) => {
   const [cities, visible] = await Promise.all([
-    db.cities.findMany({ where: { IsVisible: true }, include: { CityActivities: { where: { IsVisible: true } } }, orderBy: { Name: "asc" } }),
+    db.cities.findMany({ where: { IsVisible: true }, include: { CityActivities: { where: { IsVisible: true } } }, orderBy: [{ SortOrder: "asc" }, { Name: "asc" }] }),
     visibleDomainKeys(),
   ]);
   const publicNames = await publicCityNames(visible);
@@ -60,11 +71,33 @@ catalogRoutes.get("/cities/by-activities", route(async (req, res) => {
 
 catalogRoutes.get("/activities", route(async (_req, res) => {
   const [activities, visible] = await Promise.all([db.cityActivities.findMany({ where: { IsVisible: true, Cities: { IsVisible: true } },
-    include: { Cities: true }, orderBy: { Name: "asc" } }), visibleDomainKeys()]);
+    include: { Cities: true }, orderBy: [{ Rank: "asc" }, { Name: "asc" }] }), visibleDomainKeys()]);
   const publicNames = await publicCityNames(visible);
-  res.json(activities.filter((a) => publicNames.has(a.Cities.Name.toLowerCase()) && visible.has(a.DomainKey && isDomainKey(a.DomainKey) ? a.DomainKey : domainForCategory(a.Category, a.Name))).map((a) => ({ id: a.Id, title: a.Name, cityId: a.CityId, city: a.Cities.Name,
-    category: a.Category, durationHours: a.DurationHours, priceUsd: money(a.EstimatedPriceUsd),
-    description: a.Description, imageUrl: a.ImageUrl.trim() || sriLankaImageForLocation(a.Cities.Name) })));
+  res.json(activities.filter((a) => publicNames.has(a.Cities.Name.toLowerCase()) && visible.has(a.DomainKey && isDomainKey(a.DomainKey) ? a.DomainKey : domainForCategory(a.Category, a.Name)))
+    .map((a) => ({ ...publicActivity(a), title: a.Name, cityId: a.CityId, city: a.Cities.Name, priceUsd: money(a.EstimatedPriceUsd),
+      imageUrl: a.ImageUrl.trim() || a.Cities.ImageUrl.trim() })));
+}));
+
+/** Interests for the planner and filters: visible ones that at least one public activity uses. */
+catalogRoutes.get("/interests", route(async (_req, res) => {
+  const [interests, activities, visible] = await Promise.all([
+    db.interest.findMany({ where: { isVisible: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.cityActivities.findMany({ where: { IsVisible: true, Cities: { IsVisible: true } }, select: { Category: true, DomainKey: true, Name: true } }),
+    visibleDomainKeys(),
+  ]);
+  const used = new Map<string, number>();
+  for (const activity of activities) {
+    const domain = activity.DomainKey && isDomainKey(activity.DomainKey) ? activity.DomainKey : domainForCategory(activity.Category, activity.Name);
+    if (visible.has(domain)) used.set(activity.Category.toLowerCase(), (used.get(activity.Category.toLowerCase()) ?? 0) + 1);
+  }
+  res.json(interests.filter((item) => used.has(item.name.toLowerCase())).map((item) => ({ id: item.id, name: item.name,
+    description: item.description, imageUrl: item.imageUrl, activityCount: used.get(item.name.toLowerCase()) ?? 0 })));
+}));
+
+catalogRoutes.get("/partners", route(async (_req, res) => {
+  const partners = await db.partner.findMany({ where: { isVisible: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  res.json(partners.map((item) => ({ id: item.id, name: item.name, role: item.role, website: item.website,
+    logoUrl: item.logoUrl, description: item.description })));
 }));
 
 catalogRoutes.get("/packages", route(async (_req, res) => {

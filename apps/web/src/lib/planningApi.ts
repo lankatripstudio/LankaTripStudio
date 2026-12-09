@@ -1,7 +1,7 @@
 import { readArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 import { readDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 export const GUEST_DRAFT_KEY = "lts_guest_trip_draft_id";
 const TOKEN_KEY = "lts_jwt_token";
 

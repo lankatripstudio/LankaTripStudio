@@ -9,6 +9,11 @@ export const authRoutes = Router();
 const credentials = z.object({ email: z.email(), password: z.string().min(1), guestTripDraftId: z.uuid().optional().nullable(),
   fullName: z.string().trim().min(2).max(120).optional() });
 const selfRoles = ["Traveler", "Planner", "Agency", "Supplier"];
+/** Sign-in accepts an email address or a username (the admin account signs in with a username). */
+const loginInput = z.object({ email: z.string().trim().min(1).max(256), password: z.string().min(1), guestTripDraftId: z.uuid().optional().nullable() });
+const usernameRule = z.string().trim().min(3, "Usernames need at least 3 characters.").max(50, "Usernames can have at most 50 characters.")
+  .regex(/^[A-Za-z0-9._@-]+$/, "Use only letters, numbers, dots, dashes, underscores or @.");
+const passwordRule = z.string().min(8, "Passwords need at least 8 characters.").max(128).regex(/\d/, "Passwords need at least one number.");
 
 async function claimGuestDraft(draftId: string | null | undefined, userId: string): Promise<void> {
   if (!draftId || !z.uuid().safeParse(draftId).success) return;
@@ -57,22 +62,49 @@ authRoutes.post("/register", route(async (req, res) => {
 }));
 
 authRoutes.post("/login", route(async (req, res) => {
-  const input = credentials.safeParse(req.body);
-  if (!input.success) { res.status(401).json({ message: "Invalid email or password." }); return; }
-  const user = await db.aspNetUsers.findFirst({ where: { NormalizedEmail: input.data.email.toUpperCase() } });
+  const input = loginInput.safeParse(req.body);
+  if (!input.success) { res.status(401).json({ message: "Invalid username/email or password." }); return; }
+  const key = input.data.email.toUpperCase();
+  const user = await db.aspNetUsers.findFirst({ where: { OR: [{ NormalizedEmail: key }, { NormalizedUserName: key }] } });
   if (!user || !await verifyPassword(input.data.password, user.PasswordHash)) {
-    res.status(401).json({ message: "Invalid email or password." }); return;
+    res.status(401).json({ message: "Invalid username/email or password." }); return;
   }
   await claimGuestDraft(input.data.guestTripDraftId ?? guestKey(req), user.Id);
   const roles = await getRoles(user.Id);
-  res.json({ token: signToken({ id: user.Id, email: user.Email ?? "", roles }), userId: user.Id, email: user.Email,
+  const email = user.Email ?? "";
+  res.json({ token: signToken({ id: user.Id, email, roles }), userId: user.Id, email, username: user.UserName ?? email,
     fullName: await knownTravelerName(user.Id), roles });
 }));
 
 authRoutes.get("/me", requireAuth, route(async (req, res) => {
   const user = await db.aspNetUsers.findUnique({ where: { Id: req.user!.id } });
   if (!user) { res.sendStatus(404); return; }
-  res.json({ id: user.Id, email: user.Email, fullName: await knownTravelerName(user.Id), roles: await getRoles(user.Id) });
+  res.json({ id: user.Id, email: user.Email, username: user.UserName, fullName: await knownTravelerName(user.Id), roles: await getRoles(user.Id) });
+}));
+
+/** Change your own username and/or password. The current password is always required. */
+authRoutes.put("/me/credentials", requireAuth, route(async (req, res) => {
+  const input = z.object({ currentPassword: z.string().min(1, "Enter your current password."),
+    username: usernameRule.optional(), newPassword: passwordRule.optional() }).safeParse(req.body);
+  if (!input.success) { res.status(400).json({ message: input.error.issues[0]?.message ?? "Check the form." }); return; }
+  const { currentPassword, username, newPassword } = input.data;
+  if (!username && !newPassword) { res.status(400).json({ message: "Enter a new username or a new password." }); return; }
+  const user = await db.aspNetUsers.findUnique({ where: { Id: req.user!.id } });
+  if (!user) { res.sendStatus(404); return; }
+  if (!await verifyPassword(currentPassword, user.PasswordHash)) { res.status(400).json({ message: "Your current password is not correct." }); return; }
+  const data: Record<string, unknown> = { SecurityStamp: id(), ConcurrencyStamp: id() };
+  if (username && username !== user.UserName) {
+    const key = username.toUpperCase();
+    const taken = await db.aspNetUsers.findFirst({ where: { Id: { not: user.Id }, OR: [{ NormalizedUserName: key }, { NormalizedEmail: key }] } });
+    if (taken) { res.status(409).json({ message: "That username is already taken." }); return; }
+    data.UserName = username; data.NormalizedUserName = key;
+  }
+  if (newPassword) data.PasswordHash = await bcrypt.hash(newPassword, 12);
+  const updated = await db.aspNetUsers.update({ where: { Id: user.Id }, data });
+  await db.auditLogs.create({ data: { Id: id(), TimestampUtc: new Date(), ActorUserId: user.Id, ActorRole: (await getRoles(user.Id)).join(","),
+    Action: "CredentialsChanged", EntityName: "User", EntityId: user.Id,
+    AfterJson: JSON.stringify({ usernameChanged: Boolean(data.UserName), passwordChanged: Boolean(newPassword) }), Source: "Account settings" } });
+  res.json({ id: updated.Id, username: updated.UserName, email: updated.Email });
 }));
 
 // Administrative role assignment is additive; registration remains restricted to self-assignable roles.

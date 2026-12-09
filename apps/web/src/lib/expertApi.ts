@@ -1,7 +1,7 @@
 import type { ArrivalDayChoice } from "@/lib/arrivalDay";
 import type { DepartureDayChoice } from "@/lib/departureDay";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 
 export interface CityActivity {
   id: string;

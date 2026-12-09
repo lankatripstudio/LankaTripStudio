@@ -19,6 +19,16 @@ export interface CityPlace {
   durationHours: number;
   highlightTag?: string;
   imageUrl?: string;
+  /** Map position (null when the admin has not added one yet). */
+  lat?: number | null;
+  lng?: number | null;
+  /** False when the map position is only approximate. */
+  locationVerified?: boolean;
+  tags?: string[];
+  provider?: string;
+  partnerUrl?: string;
+  whyChosen?: string;
+  rank?: number;
 }
 
 export interface CityData {
@@ -31,7 +41,14 @@ export interface CityData {
   imageUrl: string;
   primaryInterests: string[];
   places: CityPlace[];
+  /** Day priority set in the admin console (fewest / usual / most nights and importance 1–5). */
+  stay?: { minNights: number; idealNights: number; maxNights: number; popularity: number };
+  featured?: boolean;
+  sortOrder?: number;
 }
+
+export interface InterestData { id: string; name: string; description: string; imageUrl: string; activityCount: number }
+export interface PartnerData { id: string; name: string; role: string; website: string; logoUrl: string; description: string }
 
 export interface BusinessListing {
   id: string;
