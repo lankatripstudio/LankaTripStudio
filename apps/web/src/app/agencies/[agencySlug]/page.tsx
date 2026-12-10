@@ -12,7 +12,7 @@ import { TRAVEL_AGENCIES_DATABASE, INTEREST_OPTIONS, CITIES_DATABASE } from "@/l
 import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import { SriLankaRouteMap } from "@/components/SriLankaRouteMap";
 import { generateExpertItinerary } from "@/lib/knowledgeBase";
-import { AgencyPackage, TourPreferences } from "@/types/travel";
+import { TourPreferences } from "@/types/travel";
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { DEFAULT_ARRIVAL_DAY, readArrivalDayChoice, saveArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
@@ -47,10 +47,8 @@ function AgencyProfileContent({
   }
 
   const [activeTab, setActiveTab] = useState<"packages" | "custom">(initialView);
-  const [selectedPackage, setSelectedPackage] = useState<AgencyPackage | null>(agency.packages[0] || null);
-  useEffect(() => {
-    setSelectedPackage((current) => agency.packages.find((item) => item.id === current?.id) ?? agency.packages[0] ?? null);
-  }, [cities, catalogLoading, agency.slug]);
+  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  const selectedPackage = agency.packages.find((item) => item.id === selectedPackageId) ?? agency.packages[0] ?? null;
 
   // Custom Interest-based state for this Agency
   const [customDuration, setCustomDuration] = useState("7-10 Days");
@@ -144,16 +142,15 @@ function AgencyProfileContent({
             href="/agencies"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-white/60 hover:text-white mb-6"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Verified Agencies
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to agencies
           </Link>
 
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <span className="bg-[#f6ff52] text-[#0c0f12] text-[10px] font-extrabold px-3 py-1 rounded-full uppercase tracking-wider">
-                  SLTDA Certified Agency
+                  Travel agency
                 </span>
-                <span className="text-xs text-white/60">• License: {agency.sltdaLicenseNumber}</span>
               </div>
               <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-white mb-2">
                 {agency.name}
@@ -225,7 +222,7 @@ function AgencyProfileContent({
                   key={pkg.id}
                   type="button"
                   onClick={() => {
-                    setSelectedPackage(pkg);
+                    setSelectedPackageId(pkg.id);
                   }}
                   className={`w-full p-5 rounded-3xl border text-left transition-all flex flex-col justify-between ${
                     selectedPackage?.id === pkg.id
@@ -395,7 +392,7 @@ function AgencyProfileContent({
                 Design Your Trip Based on Your Interests
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                Tell us your travel dates and interests. Our expert system creates the route, and {agency.name}&apos;s planners will contact you within 24 hours with a custom proposal.
+                Tell us your travel dates and interests. Our expert system creates the route, and {agency.name}&apos;s planners can review your request and respond with options.
               </p>
             </div>
 
@@ -582,7 +579,7 @@ function AgencyProfileContent({
                     <h4 className="font-bold text-sm">Send this Itinerary to {agency.name}</h4>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    This skips self-service checkout. {agency.name}&apos;s dedicated travel specialist will review your tailored days and contact you within 24 hours with an official quote.
+                    This skips self-service checkout. {agency.name}&apos;s dedicated travel specialist can review your itinerary and reply with a quote.
                   </p>
 
                   <BookingInquiryForm label={`Submit itinerary to ${agency.name}`} agencyId={agency.id} agencyName={agency.name}

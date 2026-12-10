@@ -87,7 +87,8 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const departureValue = departureDate ?? initialDepartureDate ?? "";
   const notesValue = additionalNotes ?? (showContactPreference ? "" : notes ?? "");
   const description = agencyName ? `Send your preferences to ${agencyName}.` :
-    "Tell us what you need and our agency desk will match your request.";
+    agencyId ? "Send your preferences to the travel agency you selected." :
+      "Tell us what you need and our agency desk will review your request.";
 
   function changeOpen(next: boolean) {
     setOpen(next);

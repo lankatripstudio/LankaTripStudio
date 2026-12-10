@@ -35,7 +35,6 @@ import { handleImageError } from "@/lib/imageFallback";
 import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import {
   INTEREST_OPTIONS,
-  TRAVEL_AGENCIES_DATABASE,
   generateExpertItinerary
 } from "@/lib/knowledgeBase";
 import { paceLabel, planDestinations, tooManyPinned } from "@/lib/expertEngine";
@@ -74,7 +73,7 @@ const INITIAL_PREFERENCES: PlanningInputs = {
   adults: 2,
   children: 0,
   interests: ['Cultural & Heritage', 'Nature & Scenery', 'Wildlife & Safari'],
-  selectedDestinations: ['Colombo', 'Kandy', 'Sigiriya', 'Ella'],
+  selectedDestinations: [],
   flightArrivalTime: '',
   arrivalDayPreference: 'decide_later',
   arrivalColomboActivities: [],
@@ -88,7 +87,9 @@ const INITIAL_PREFERENCES: PlanningInputs = {
 };
 
 function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
-  const { cities, listings, domains, error: catalogError } = usePublicCatalog();
+  const { cities, listings, domains, loading: catalogLoading, error: catalogError, retry: retryCatalog } = usePublicCatalog();
+  const catalogIssue = catalogError ?? (!catalogLoading && !cities.some((city) => city.name === "Colombo")
+    ? "The planner needs the Colombo arrival hub, which is currently unavailable." : null);
   const domainForInterest = (name: string) => /gem|jewel/i.test(name) ? 'gem_jewelleries'
     : /beach|water/i.test(name) ? 'beaches_water'
     : /food|culinary/i.test(name) ? 'food_dining'
@@ -104,7 +105,6 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   const searchParams = useSearchParams();
   const isModelA = model === 'A';
   const requestedAgencyId = searchParams.get('agencyId');
-  const selectedAgency = TRAVEL_AGENCIES_DATABASE.find((agency) => agency.id === requestedAgencyId);
 
   // 3-Phase Pipeline state: 1: Plan Itinerary, 2: Add-Ons, 3: Checkout
   const [phase, setPhase] = useState<1 | 2 | 3>(1);
@@ -121,6 +121,8 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     },
   });
   const [departureDate, setDepartureDate] = useState("");
+  const unavailableDestinations = !catalogLoading && !catalogIssue
+    ? preferences.selectedDestinations.filter((name) => !cities.some((city) => city.name === name)) : [];
   const [childAgeInputs, setChildAgeInputs] = useState<string[]>([]);
   const [childAgeTouched, setChildAgeTouched] = useState<boolean[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -279,7 +281,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
         return "Please select at least 1 city destination.";
       }
       if (preferences.planningType === 'destination') {
-        if (preferences.selectedDestinations.some((name) => !cities.some((city) => city.name === name)))
+        if (unavailableDestinations.length)
           return "Remove destinations that are no longer available.";
         // Too many cities is the user's to fix; far-apart picks are fixed by the expert system adding stops.
         if (tooManyPinned(preferences.selectedDestinations, stayDays, cities))
@@ -310,7 +312,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
 
   // Generate Itinerary using the Expert System
   const handleGenerateItinerary = () => {
-    const error = validateCurrentStep(1) || validateCurrentStep(wizardStep);
+    const error = catalogIssue || validateCurrentStep(1) || validateCurrentStep(wizardStep);
     if (error) {
       setValidationError(error);
       return;
@@ -445,7 +447,15 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
 
   return (
     <div className="min-h-screen bg-[#d8e3e2] text-[#0c0f12] font-sans pb-24">
-      {catalogError && <p role="alert" className="mx-auto max-w-7xl px-4 py-3 text-sm font-semibold text-red-700">{catalogError}</p>}
+      {catalogLoading && <p role="status" className="mx-auto max-w-7xl px-4 py-3 text-sm">Loading trip destinations…</p>}
+      {catalogIssue && (
+        <div role="alert" className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-red-700">
+          <p>{catalogIssue}</p>
+          <button type="button" onClick={() => { setValidationError(null); retryCatalog(); }} className="rounded-full border border-red-700 px-4 py-2 text-xs font-bold">
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* --- PIPELINE GLOBAL PROGRESS HEADER --- */}
       <nav className="sticky top-16 z-30 bg-white/95 backdrop-blur-md border-b border-border/60 shadow-sm px-4 sm:px-8 py-3">
@@ -934,6 +944,14 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block mb-2">
                       Available Ceylon Destinations
                     </span>
+                    {unavailableDestinations.length > 0 && (
+                      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-red-700">
+                        <p>Unavailable destinations: {unavailableDestinations.join(", ")}</p>
+                        <button type="button" className="font-bold underline" onClick={() => {
+                          updatePreference("selectedDestinations", preferences.selectedDestinations.filter((name) => !unavailableDestinations.includes(name)));
+                        }}>Remove unavailable destinations</button>
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
                       {cities.map((city) => {
                         const isSelected = preferences.selectedDestinations.includes(city.name);
@@ -999,7 +1017,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 <button
                   type="button"
                   onClick={handleGenerateItinerary}
-                  disabled={isGenerating || hasChildAgeErrors}
+                  disabled={isGenerating || catalogLoading || !!catalogIssue || hasChildAgeErrors}
                   className="bg-[#0c0f12] text-[#f6ff52] px-9 py-3.5 rounded-full font-bold text-sm hover:bg-black transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
                 >
                   {isGenerating ? (
@@ -1229,8 +1247,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   {isModelA ? <BookingInquiryForm
                     label="Inquiry"
                     showContactPreference
-                    agencyId={selectedAgency?.id || requestedAgencyId || undefined}
-                    agencyName={selectedAgency?.name || searchParams.get('agencyName') || undefined}
+                    agencyId={requestedAgencyId || undefined}
                     initialArrivalDate={preferences.startDate}
                     initialDepartureDate={departureDate}
                     initialFullName={preferences.user.name || user?.fullName || undefined}
@@ -1375,7 +1392,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   Select Date & Book Services
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Choose a travel day to view all verified hotels, dining, nightlife, and activities available in that stop.
+                  Choose a travel day to view the hotels, dining, nightlife, and activities listed for that stop.
                 </p>
               </div>
 
@@ -1467,7 +1484,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 </span>
               </div>
               <span className="text-xs text-muted-foreground">
-                {filteredBusinesses.length} verified listings available
+                {catalogLoading ? "Loading listings…" : catalogIssue ? "Listings unavailable" : `${filteredBusinesses.length} listings available`}
               </span>
             </div>
 
@@ -1815,7 +1832,13 @@ function PlanningModelRouter() {
 
 export default function TripStudioPlanningPipeline() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#d8e3e2] p-12 text-center text-sm font-bold text-[#0c0f12]">Loading Trip Studio Planner...</div>}>
+    <Suspense fallback={
+      <main className="min-h-screen bg-[#d8e3e2] p-12 text-center text-[#0c0f12]">
+        <h1 className="font-editorial text-3xl font-bold">Plan your Sri Lanka itinerary</h1>
+        <p className="mt-3 text-sm">Build a route around your travel dates, group size and interests.</p>
+        <p role="status" className="mt-3 text-sm font-bold">Loading Trip Studio Planner…</p>
+      </main>
+    }>
       <PlanningModelRouter />
     </Suspense>
   );

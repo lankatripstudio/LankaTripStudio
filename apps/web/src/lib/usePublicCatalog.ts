@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { BusinessListing, CategoryType, CityData } from "@/types/travel";
+import { catalogImageUrl as imageUrl, fetchCatalog } from "@/lib/catalogApi";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
 interface ApiCity { id: string; name: string; province: string; latitude: number; longitude: number;
   description: string; imageUrl: string; activities: { id: string; name: string; category: string;
     durationHours: number; estimatedPriceUsd: number; description: string; imageUrl?: string }[] }
@@ -12,7 +12,6 @@ interface ApiListing { id: string; title: string; description: string; destinati
 interface ApiActivity { id: string; title: string; city: string; category: string; durationHours: number;
   priceUsd: number; description: string; imageUrl: string }
 
-function imageUrl(value: string): string { return value.startsWith("/uploads/") ? `${API_BASE}${value}` : value; }
 function category(value: string): CategoryType {
   if (value === "Stay") return "Hotel";
   if (value === "Restaurant") return "Restaurant";
@@ -48,37 +47,58 @@ export function usePublicCatalog() {
   const [domains, setDomains] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setError(null);
+    setLoading(true);
+    setAttempt((current) => current + 1);
+  }, []);
+
   useEffect(() => {
-    let active = true;
-    let request = 0;
-    const refresh = () => {
-      const version = ++request;
-      setCities([]); setListings([]); setActivities([]); setDomains([]); setLoading(true);
-      void Promise.all([fetch(`${API_BASE}/api/catalog/cities`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/catalog/listings`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/catalog/activities`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/catalog/domains`, { cache: "no-store" })]).then(async ([cityResponse, listingResponse, activityResponse, domainResponse]) => {
-      if (!cityResponse.ok || !listingResponse.ok || !activityResponse.ok || !domainResponse.ok) throw new Error("Catalog unavailable");
-      const [apiCities, apiListings, apiActivities, apiDomains] = await Promise.all([
-        cityResponse.json() as Promise<ApiCity[]>, listingResponse.json() as Promise<ApiListing[]>,
-        activityResponse.json() as Promise<ApiActivity[]>, domainResponse.json() as Promise<{ domainKey: string }[]>]);
-      if (!active || version !== request) return;
-      setCities(apiCities.map((city) => ({ id: city.id, name: city.name, region: city.province,
+    const controller = new AbortController();
+    const timeout = AbortSignal.timeout(12000);
+    const signal = AbortSignal.any([controller.signal, timeout]);
+    void Promise.all([
+      fetchCatalog<ApiCity[]>("cities", signal),
+      fetchCatalog<ApiListing[]>("listings", signal),
+      fetchCatalog<ApiActivity[]>("activities", signal),
+      fetchCatalog<{ domainKey: string }[]>("domains", signal),
+    ]).then(([apiCities, apiListings, apiActivities, apiDomains]) => {
+      if (controller.signal.aborted) return;
+      const nextCities = apiCities.map((city) => ({ id: city.id, name: city.name, region: city.province,
         lat: city.latitude, lng: city.longitude, description: city.description, imageUrl: imageUrl(city.imageUrl),
         primaryInterests: [...new Set(city.activities.map((activity) => interestCategory(activity.category)))],
         places: city.activities.map((activity) => ({ id: activity.id, name: activity.name,
           category: interestCategory(activity.category), description: activity.description, durationHours: activity.durationHours,
-          imageUrl: imageUrl(activity.imageUrl || city.imageUrl) })) })));
-      setListings(apiListings.map(toBusiness));
-      setActivities(apiActivities.map(toActivity));
-      setDomains(apiDomains.map((domain) => domain.domainKey));
-      setError(null);
-      setLoading(false);
-    }).catch(() => { if (active && version === request) { setError("The live catalog is unavailable. Please try again shortly."); setLoading(false); } });
-    };
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => { active = false; window.removeEventListener("focus", refresh); };
-  }, []);
-  return { cities, listings, activities, domains, loading, error };
+          imageUrl: imageUrl(activity.imageUrl || city.imageUrl) })) }));
+      const nextListings = apiListings.map(toBusiness);
+      const nextActivities = apiActivities.map(toActivity);
+      const nextDomains = apiDomains.map((domain) => domain.domainKey);
+      setCities(nextCities);
+      setListings(nextListings);
+      setActivities(nextActivities);
+      setDomains(nextDomains);
+    }).catch((cause: unknown) => {
+      if (controller.signal.aborted) return;
+      setCities([]);
+      setListings([]);
+      setActivities([]);
+      setDomains([]);
+      setError(timeout.aborted ? "The live catalog took too long to respond." :
+        cause instanceof Error && cause.message.startsWith("The live catalog")
+          ? cause.message : "The live catalog is unavailable. Please try again shortly.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+      controller.abort();
+    });
+    return () => controller.abort();
+  }, [attempt]);
+
+  useEffect(() => {
+    if (loading) return;
+    window.addEventListener("focus", retry);
+    return () => window.removeEventListener("focus", retry);
+  }, [loading, retry]);
+
+  return { cities, listings, activities, domains, loading, error, retry };
 }

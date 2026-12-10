@@ -4,6 +4,7 @@ import { categories, csv, enumIndex, enumName, money, param, route } from "../li
 import { sriLankaImageForLocation } from "../lib/catalogImages";
 import { requireRole } from "../middleware/auth";
 import { handleUpload, saveImage } from "../middleware/upload";
+import { publicAgencyIds } from "../lib/publicAgencies";
 import { domainForCategory, domainForListing, domainsForPackage, isDomainKey, MAIN_DOMAINS, publicCityNames, visibleDomainKeys } from "../lib/domainVisibility";
 
 export const catalogRoutes = Router();
@@ -71,7 +72,7 @@ catalogRoutes.get("/packages", route(async (_req, res) => {
   const [cityNames, visible, allCities] = await Promise.all([publicCityNames(), visibleDomainKeys(), db.cities.findMany({ select: { Name: true } })]);
   const hidden = new Set(allCities.map((city) => city.Name.toLowerCase()).filter((name) => !cityNames.has(name)));
   const packages = await db.agencyPackages.findMany({ where: { IsActive: true, IsVisible: true,
-    Suppliers: { VerificationStatus: 3 } }, include: { Suppliers: true }, orderBy: { Title: "asc" } });
+    Suppliers: { Id: { in: publicAgencyIds }, VerificationStatus: 3 } }, include: { Suppliers: true }, orderBy: { Title: "asc" } });
   res.json(packages.filter((item) => domainsForPackage(item.Title, item.HighlightsJson, item.DomainKey).every((key) => visible.has(key)) && !item.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase())))
     .map((item) => ({ id: item.Id, supplierId: item.SupplierId, supplierName: item.Suppliers.BusinessName,
       title: item.Title, durationNights: item.DurationNights, destinationsCsv: item.DestinationsCsv,
@@ -79,7 +80,9 @@ catalogRoutes.get("/packages", route(async (_req, res) => {
 }));
 
 catalogRoutes.get("/agencies/:supplierId/packages", route(async (req, res) => {
-  const supplier = await db.suppliers.findFirst({ where: { Id: param(req.params.supplierId), VerificationStatus: 3 } });
+  const supplierId = param(req.params.supplierId).toLowerCase();
+  if (!publicAgencyIds.includes(supplierId)) { res.sendStatus(404); return; }
+  const supplier = await db.suppliers.findFirst({ where: { Id: supplierId, VerificationStatus: 3 } });
   if (!supplier) { res.sendStatus(404); return; }
   const packages = await db.agencyPackages.findMany({ where: { SupplierId: supplier.Id, IsActive: true, IsVisible: true }, orderBy: { PriceFromUsd: "asc" } });
   const [cityNames, visible, allCities] = await Promise.all([publicCityNames(), visibleDomainKeys(), db.cities.findMany({ select: { Name: true } })]);
@@ -102,13 +105,13 @@ catalogRoutes.get("/agencies", route(async (_req, res) => {
   const agencyRole = await db.aspNetRoles.findFirst({ where: { NormalizedName: "AGENCY" } });
   const owners = agencyRole ? await db.aspNetUserRoles.findMany({ where: { RoleId: agencyRole.Id }, select: { UserId: true } }) : [];
   const ownerIds = owners.map((owner) => owner.UserId);
-  const suppliers = await db.suppliers.findMany({ where: { VerificationStatus: 3, OR: [
+  const suppliers = await db.suppliers.findMany({ where: { Id: { in: publicAgencyIds }, VerificationStatus: 3, OR: [
     { OwnerUserId: { in: ownerIds } }, { BusinessName: { contains: "travel agency", mode: "insensitive" } },
     { BusinessName: { contains: "tours", mode: "insensitive" } },
   ] }, include: { AgencyPackages: { where: { IsActive: true, IsVisible: true } } }, orderBy: { BusinessName: "asc" } });
   res.json(suppliers.map((s) => ({ id: s.Id, businessName: s.BusinessName, cityDistrict: s.CityDistrict,
-    sltdaLicenseNumber: s.SltdaLicenseNumber, isVerified: true,
-    summary: `Verified Sri Lankan travel agency based in ${s.CityDistrict}.`,
+    sltdaLicenseNumber: null, isVerified: true,
+    summary: `Travel agency based in ${s.CityDistrict}.`,
     packages: s.AgencyPackages.filter((p) => domainsForPackage(p.Title, p.HighlightsJson, p.DomainKey).every((key) => visible.has(key)) && !p.DestinationsCsv.split(",").some((name) => hidden.has(name.trim().toLowerCase())))
       .map((p) => ({ packageId: p.Id, title: p.Title, durationNights: p.DurationNights,
       destinationsCsv: p.DestinationsCsv, priceFromUsd: money(p.PriceFromUsd), highlights: parseHighlights(p.HighlightsJson).join(", ") })) })).filter((agency) => agency.packages.length > 0 || visible.has("stay")));

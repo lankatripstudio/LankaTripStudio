@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client";
 import { db } from "../db";
 import { publicCityNames } from "../lib/domainVisibility";
+import { publicAgencyIds } from "../lib/publicAgencies";
 import { route } from "../lib/core";
 import { requireRole } from "../middleware/auth";
 import { parseDateOnly } from "../services/consultationSlots";
@@ -14,11 +15,11 @@ import { generatedPlanSchema } from "./planning.routes";
 
 export const inquiryRoutes = Router();
 
-// These IDs are the curated agency cards shown on /agencies. Never accept a recipient address from the browser.
-const curatedAgencies: Record<string, { name: string; email: string }> = {
-  "agency-lanka-vacation": { name: "Lanka Vacation", email: "inquiries@lankavacation.lk" },
-  "agency-amja-travels": { name: "AMJA Travels", email: "safari@amjatravels.lk" },
-  "agency-al-musafir": { name: "Al Musafir Travels", email: "contact@almusafirtravels.lk" },
+// Keep these identifiers available to authorized suppliers for historical inquiries.
+const historicalAgencyEmails: Record<string, string> = {
+  "agency-lanka-vacation": "inquiries@lankavacation.lk",
+  "agency-amja-travels": "safari@amjatravels.lk",
+  "agency-al-musafir": "contact@almusafirtravels.lk",
 };
 
 const inputSchema = z.object({
@@ -118,22 +119,16 @@ inquiryRoutes.post("/", route(async (req, res) => {
   let agencyEmail = process.env.SMTP_AGENCY_DESK_EMAIL || process.env.SMTP_OPERATIONS_EMAIL ||
     process.env.SMTP_FROM || process.env.SMTP_USER || "";
   if (input.agencyId) {
-    const curated = curatedAgencies[input.agencyId];
-    if (curated) {
-      agencyName = curated.name;
-      agencyEmail = curated.email;
-    } else {
-      if (!z.uuid().safeParse(input.agencyId).success) {
-        res.status(400).json({ message: "Choose a valid travel agency." }); return;
-      }
-      const agency = await db.suppliers.findFirst({
-        where: { Id: input.agencyId, VerificationStatus: 3 },
-        select: { BusinessName: true, ContactEmail: true },
-      });
-      if (!agency) { res.status(400).json({ message: "Choose a valid travel agency." }); return; }
-      agencyName = agency.BusinessName;
-      agencyEmail = agency.ContactEmail;
+    if (!publicAgencyIds.includes(input.agencyId.toLowerCase())) {
+      res.status(400).json({ message: "Choose a currently published travel agency or send a general inquiry." }); return;
     }
+    const agency = await db.suppliers.findFirst({
+      where: { Id: input.agencyId.toLowerCase(), VerificationStatus: 3 },
+      select: { BusinessName: true, ContactEmail: true },
+    });
+    if (!agency) { res.status(400).json({ message: "Choose a currently published travel agency or send a general inquiry." }); return; }
+    agencyName = agency.BusinessName;
+    agencyEmail = agency.ContactEmail;
   }
   if (input.tripId && !await db.tripDrafts.findUnique({ where: { Id: input.tripId }, select: { Id: true } })) {
     res.status(400).json({ message: "The selected trip plan was not found." }); return;
@@ -225,9 +220,9 @@ inquiryRoutes.get("/", requireRole("Admin", "Agency"), route(async (req, res) =>
     const suppliers = await db.suppliers.findMany({ where: { OwnerUserId: req.user!.id, VerificationStatus: 3 },
       select: { Id: true, ContactEmail: true } });
     agencyIds = suppliers.map((supplier) => supplier.Id);
-    agencyIds.push(...Object.entries(curatedAgencies)
-      .filter(([, agency]) => suppliers.some((supplier) =>
-        supplier.ContactEmail.toLowerCase() === agency.email.toLowerCase()))
+    agencyIds.push(...Object.entries(historicalAgencyEmails)
+      .filter(([, email]) => suppliers.some((supplier) =>
+        supplier.ContactEmail.toLowerCase() === email.toLowerCase()))
       .map(([agencyId]) => agencyId));
   }
   const inquiries = await db.bookingInquiry.findMany({
