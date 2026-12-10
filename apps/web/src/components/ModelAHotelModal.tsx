@@ -6,7 +6,7 @@ import type { PlannedHotel } from "@/lib/generatedItinerary";
 import { resolveListingImageUrl } from "@/lib/partnerApi";
 import { handleImageError } from "@/lib/imageFallback";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 type CatalogHotel = { id: string; title: string; destination: string; description: string;
   starRating: number | null; basePriceUsd: number; imageUrl: string };
 type HotelTier = PlannedHotel["tier"];

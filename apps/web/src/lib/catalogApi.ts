@@ -1,5 +1,5 @@
 const configuredBase = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-const API_BASE = configuredBase || (process.env.NODE_ENV === "development" ? "http://localhost:5158" : "");
+const API_BASE = configuredBase || (process.env.NODE_ENV === "development" ? "http://localhost:5000" : "");
 
 export async function fetchCatalog<T>(resource: string, signal: AbortSignal): Promise<T> {
   if (!API_BASE) throw new Error("The live catalog is unavailable because its API address is not configured.");

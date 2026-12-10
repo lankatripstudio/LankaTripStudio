@@ -19,6 +19,7 @@ import { CategoryBookingModal } from "@/components/booking/CategoryBookingModal"
 import { BookingInquiryForm } from "@/components/BookingInquiryForm";
 import { ModelAHotelModal } from "@/components/ModelAHotelModal";
 import { buildGeneratedPlan, orderedStops, stopIndexForDay, type PlannedHotel } from "@/lib/generatedItinerary";
+import { DEMO_CHECKOUT_ENABLED } from "@/lib/checkoutApi";
 import { getDraft, saveDraft, SAVED_DRAFT_EMAIL_KEY } from "@/lib/savedDraftsApi";
 import { ArrivalDaySelector } from "@/components/ArrivalDaySelector";
 import { readArrivalDayChoice, saveArrivalDayChoice } from "@/lib/arrivalDay";
@@ -186,7 +187,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
     const signature = JSON.stringify(payload) + (token ?? "");
     if (signature === lastSavedSignature.current) return;
     lastSavedSignature.current = signature;
-    void fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158"}/api/planning/save-generated`, {
+    void fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"}/api/planning/save-generated`, {
         method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(payload),
       }).then(async (response) => {
@@ -414,6 +415,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
   // Final Checkout Submission
   const handleCompletePayment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!DEMO_CHECKOUT_ENABLED) return;
     if (!/^[+\d][\d\s().-]{6,39}$/.test(preferences.user.phone.trim()) || preferences.user.phone.replace(/\D/g, '').length < 7) {
       setValidationError('Enter a valid phone number before checkout.'); return;
     }
@@ -501,15 +503,16 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
             {!isModelA && <><ChevronRight className="w-4 h-4 text-muted-foreground" />
 
             <button
+              disabled={!DEMO_CHECKOUT_ENABLED}
               onClick={() => { if (phase === 2 || phase === 3) setPhase(3); else void proceedToAddOns(); }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all disabled:opacity-50 ${
                 phase === 3
                   ? "bg-[#0c0f12] text-[#f6ff52] shadow-sm"
                   : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
               <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">3</span>
-              <span>Checkout (${grandTotal})</span>
+              <span>{DEMO_CHECKOUT_ENABLED ? `Demo Checkout ($${grandTotal})` : "Online payments unavailable"}</span>
             </button></>}
           </div>
         </div>
@@ -1364,10 +1367,11 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 </div>
                 <button
                   type="button"
+                  disabled={!DEMO_CHECKOUT_ENABLED}
                   onClick={() => setPhase(3)}
-                  className="bg-[#f6ff52] text-[#0c0f12] hover:bg-white px-7 py-3 rounded-full font-extrabold text-xs tracking-wider uppercase transition-all shadow-md flex items-center gap-2"
+                  className="bg-[#f6ff52] text-[#0c0f12] hover:bg-white px-7 py-3 rounded-full font-extrabold text-xs tracking-wider uppercase transition-all shadow-md flex items-center gap-2 disabled:opacity-50"
                 >
-                  <span>Proceed to Checkout</span>
+                  <span>{DEMO_CHECKOUT_ENABLED ? "Proceed to Demo Checkout" : "Online payments unavailable"}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1561,7 +1565,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                           onClick={() => setSelectedBusinessForBooking(b)}
                           className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black px-5 py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase transition-colors shadow-sm"
                         >
-                          Book Now
+                          Select
                         </button>
                       </div>
 
@@ -1579,7 +1583,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
       {/* ========================================================================= */}
       {/* ===================== PHASE 3: CHECKOUT & PAYMENT ====================== */}
       {/* ========================================================================= */}
-      {!isModelA && phase === 3 && (
+      {!isModelA && DEMO_CHECKOUT_ENABLED && phase === 3 && (
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
 
           {!paymentSuccess ? (
@@ -1646,9 +1650,9 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   <div className="pt-4 border-t border-border space-y-3">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-amber-600" /> Secure Payment Gateway
+                        <Lock className="w-3.5 h-3.5 text-amber-600" /> Demo Payment
                       </h4>
-                      <span className="text-[10px] text-muted-foreground">256-Bit SSL Encrypted</span>
+                      <span className="text-[10px] text-muted-foreground">Test details only</span>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-muted/50 border border-border space-y-3">
@@ -1659,6 +1663,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                           <input
                             type="text"
                             defaultValue="4242 •••• •••• 4242"
+                            readOnly
                             className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-background border border-border text-xs font-medium"
                           />
                         </div>
@@ -1669,6 +1674,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                           <input
                             type="text"
                             defaultValue="12/28"
+                            readOnly
                             className="w-full p-2.5 rounded-xl bg-background border border-border text-xs font-medium"
                           />
                         </div>
@@ -1677,6 +1683,7 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                           <input
                             type="text"
                             defaultValue="888"
+                            readOnly
                             className="w-full p-2.5 rounded-xl bg-background border border-border text-xs font-medium"
                           />
                         </div>
@@ -1692,12 +1699,12 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                     {isProcessingPayment ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-[#f6ff52]" />
-                        <span>Authorizing Payment...</span>
+                        <span>Simulating payment…</span>
                       </>
                     ) : (
                       <>
                         <ShieldCheck className="w-4 h-4 text-[#f6ff52]" />
-                        <span>Pay & Confirm Trip (${grandTotal})</span>
+                        <span>Simulate ${grandTotal} payment</span>
                       </>
                     )}
                   </button>
@@ -1738,11 +1745,9 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                 </div>
 
                 <div className="p-4 rounded-2xl bg-amber-50 text-amber-900 border border-amber-200 text-xs space-y-1">
-                  <span className="font-bold block">Included with Your Booking:</span>
+                  <span className="font-bold block">Before booking</span>
                   <p className="text-[11px] text-amber-800 leading-relaxed">
-                    • Complete day-by-day printable PDF voucher packet<br />
-                    • Dedicated English-speaking support on WhatsApp<br />
-                    • Free cancellation up to 48 hours prior
+                    Confirm availability, support and cancellation terms with the provider.
                   </p>
                 </div>
               </div>
@@ -1757,13 +1762,13 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
 
               <div>
                 <span className="text-xs font-bold text-emerald-600 uppercase tracking-widest block mb-1">
-                  Booking Confirmed
+                  Demo Complete
                 </span>
                 <h1 className="font-serif text-3xl sm:text-4xl font-bold text-foreground">
-                  Ayubowan! Your Ceylon Trip is Booked.
+                  Demo checkout complete
                 </h1>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-2">
-                  Booking Reference: <span className="font-bold text-foreground">{bookingRefCode}</span>
+                  Test reference <span className="font-bold text-foreground">{bookingRefCode}</span>
                 </p>
               </div>
 
@@ -1777,11 +1782,11 @@ function TripStudioPlanningPipelineContent({ model }: { model: 'A' | 'B' }) {
                   <span>{preferences.startDate}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Total Add-ons Reserved:</span>
+                  <span>Add-ons selected:</span>
                   <span>{cartItems.length} Bookings</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Total Paid:</span>
+                  <span>Simulated total:</span>
                   <span className="font-bold text-foreground">${grandTotal}</span>
                 </div>
               </div>

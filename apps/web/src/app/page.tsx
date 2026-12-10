@@ -151,11 +151,7 @@ export default function HomePage() {
             </div>
 
             <div className="mt-7 inline-flex flex-wrap items-center gap-4 border-l-2 border-[#b6fce1] pl-3 text-[11px] font-bold text-white/90">
-              <span>Pay securely</span>
-              <span>•</span>
-              <span>Clear refund rules</span>
-              <span>•</span>
-              <span>Voucher after confirmation</span>
+              <span>Online payments are currently unavailable. Confirm booking and cancellation terms with your provider.</span>
             </div>
           </div>
         </div>
@@ -221,7 +217,7 @@ export default function HomePage() {
           {[
             { title: "Model A — Travel Agency", description: "Browse Sri Lankan travel agencies, then ask your chosen agency to design a route around your interests.", href: "/agencies", action: "Find an agency" },
             { title: "Model B — Plan with Lanka Trip Studio", description: "Build your own complete day-by-day Sri Lankan itinerary under the guidance of Lanka Trip Studio and book every stop.", href: "/plan?model=B", action: "Build my itinerary" },
-            { title: "Model C — Book Specific Locations Only", description: "Browse and book individual places directly—hotels, restaurants, night clubs, pubs, adventures, and transport.", href: "/explore?model=C", action: "Browse locations" },
+            { title: "Model C — Choose Specific Locations", description: "Browse hotels, dining, adventures, and transport to add to your trip basket.", href: "/explore?model=C", action: "Browse locations" },
           ].map((model) => (
             <Link key={model.href} href={model.href} className="flex flex-col rounded-3xl border border-[#123a4a]/15 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
               <h3 className="font-editorial text-xl font-bold text-[#0c0f12]">{model.title}</h3>

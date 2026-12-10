@@ -18,10 +18,6 @@ export default function AgenciesDirectoryPage() {
   const { cities, domains, loading: catalogLoading } = usePublicCatalog();
   const knownCities = new Set(CITIES_DATABASE.map((city) => city.name.toLowerCase()));
   const visibleCities = new Set(cities.map((city) => city.name.toLowerCase()));
-  const [selectedSpecialty, setSelectedSpecialty] = useState<string>("All");
-  const specialtyTabs = ["All", ...(domains.includes("culture_heritage") ? ["Heritage"] : []),
-    ...(domains.includes("adventure_wildlife") ? ["Adventure"] : []), "Family", "Halal"];
-  const effectiveSpecialty = specialtyTabs.includes(selectedSpecialty) ? selectedSpecialty : "All";
   const [catalogAgencies, setCatalogAgencies] = useState<CatalogAgency[]>([]);
   const [agencyStatus, setAgencyStatus] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -38,9 +34,7 @@ export default function AgenciesDirectoryPage() {
     return () => controller.abort();
   }, [attempt]);
 
-  const filteredAgencies = (effectiveSpecialty === "All"
-    ? TRAVEL_AGENCIES_DATABASE
-    : TRAVEL_AGENCIES_DATABASE.filter(a => a.specialties.some(s => s.toLowerCase().includes(effectiveSpecialty.toLowerCase()))))
+  const curatedAgencies = TRAVEL_AGENCIES_DATABASE
     .map((agency) => ({ ...agency, packages: catalogLoading ? [] : agency.packages.filter((pkg) => {
       const text = `${pkg.title} ${pkg.highlights.join(" ")}`.toLowerCase();
       const associated = [
@@ -85,35 +79,19 @@ export default function AgenciesDirectoryPage() {
         </div>
       </section>
 
-      {/* FILTER STRIP */}
+      {/* DIRECTORY LABEL */}
       <div className="bg-white border-b border-border shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
             Explore agencies
           </span>
-          <div className="flex flex-wrap gap-2">
-            {specialtyTabs.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setSelectedSpecialty(tab)}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  effectiveSpecialty === tab
-                    ? "bg-[#0c0f12] text-[#f6ff52]"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
       {/* AGENCIES SHOWCASE CARDS */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
         <div className="space-y-8">
-          {filteredAgencies.map((agency) => (
+          {curatedAgencies.map((agency) => (
             <div
               key={agency.id}
               className="bg-white rounded-3xl overflow-hidden border border-[#123a4a]/15 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col lg:flex-row group"
@@ -223,10 +201,10 @@ export default function AgenciesDirectoryPage() {
               }}>Try again</button>
             </div>
           )}
-          {agencyStatus === "ready" && !filteredAgencies.length && (selectedSpecialty !== "All" || !catalogAgencies.length) && (
-            <p className="text-sm">{selectedSpecialty === "All" ? "No agency profiles are currently published." : "No published agencies match this specialty."}</p>
+          {agencyStatus === "ready" && !curatedAgencies.length && !catalogAgencies.length && (
+            <p className="text-sm">No agency profiles are currently published.</p>
           )}
-          {selectedSpecialty === "All" && catalogAgencies.map((agency) => <article key={agency.id}
+          {catalogAgencies.map((agency) => <article key={agency.id}
             className="rounded-3xl border border-[#123a4a]/15 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div><span className="rounded-full bg-[#b6fce1] px-3 py-1 text-xs font-bold">Travel agency</span>

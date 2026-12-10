@@ -20,6 +20,7 @@ import {
 } from "@/lib/planningApi";
 import {
   Booking,
+  DEMO_CHECKOUT_ENABLED,
   fetchBookingByReference,
   fetchLatestQuote,
   generateQuote,
@@ -132,7 +133,7 @@ export default function TripBasketCheckoutPage() {
   };
 
   const handleCompletePayment = async () => {
-    if (!draft || !quote) return;
+    if (!DEMO_CHECKOUT_ENABLED || !draft || !quote) return;
     setBusy(true);
     setError(null);
 
@@ -186,7 +187,7 @@ export default function TripBasketCheckoutPage() {
   if (loading) {
     return (
       <main className="mx-auto max-w-7xl px-4 py-12">
-        <p className="text-sm text-[#46636c]">Preparing secure checkout...</p>
+        <p className="text-sm text-[#46636c]">Loading your trip basket…</p>
       </main>
     );
   }
@@ -240,8 +241,7 @@ export default function TripBasketCheckoutPage() {
             Your trip basket is empty
           </h1>
           <p className="mt-2 text-xs text-[#46636c]">
-            Start a Sri Lanka itinerary draft or add experiences from the
-            catalog before checking out.
+            Start a Sri Lanka itinerary draft or add experiences from the catalog.
           </p>
           {hasMarketplaceArrivalChoice && <div className="mt-5 text-left"><ArrivalDaySummary choice={marketplaceArrivalDay} /></div>}
           {hasMarketplaceDepartureChoice && <div className="mt-3 text-left"><DepartureDaySummary choice={marketplaceDepartureDay} city="your final city" /></div>}
@@ -291,7 +291,7 @@ export default function TripBasketCheckoutPage() {
               {checkoutStep === 1 && "Review your trip & traveller details."}
               {checkoutStep === 2 && (selectedPaymentItem ? `Pay for ${selectedPaymentItem.title}.` : "Review the remaining trip total.")}
               {checkoutStep === 3 &&
-                "Payment received. Your trip is moving ahead."}
+                "Demo payment recorded."}
             </h1>
           </div>
 
@@ -383,9 +383,9 @@ export default function TripBasketCheckoutPage() {
                                     className="text-xs font-bold text-red-700 underline disabled:opacity-50">Request cancellation</button> : <>
                                 <button type="button" disabled={busy} onClick={() => handleRemoveItem(item.id)}
                                   className="text-xs font-bold text-red-700 underline disabled:opacity-50">Remove / Cancel Item</button>
-                                <button type="button" disabled={busy || !user || !termsAccepted || !quote} onClick={() => {
+                                {DEMO_CHECKOUT_ENABLED && <button type="button" disabled={busy || !user || !termsAccepted || !quote} onClick={() => {
                                   setSelectedPaymentItemId(item.id); setPaymentMode("Full"); setCheckoutStep(2); setNotice(null);
-                                }} className="rounded-full bg-[#f6ff52] px-3 py-2 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50">Pay One-by-One</button>
+                                }} className="rounded-full bg-[#f6ff52] px-3 py-2 text-xs font-extrabold text-[#0c0f12] disabled:opacity-50">Test Item Payment</button>}
                               </>}
                           </div>
                         </div>
@@ -399,7 +399,7 @@ export default function TripBasketCheckoutPage() {
                       Lead Traveller • Required for Supplier Confirmations
                     </span>
                     <h2 className="font-editorial mt-1 text-xl font-bold text-[#0c0f12]">
-                      A few details before payment
+                      Traveller details
                     </h2>
 
                     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -498,7 +498,7 @@ export default function TripBasketCheckoutPage() {
               )}
 
               {/* STEP 2 CONTENT: PAYMENT CHOICE & GATEWAY */}
-              {checkoutStep === 2 && (
+              {DEMO_CHECKOUT_ENABLED && checkoutStep === 2 && (
                 <div className="space-y-6 rounded-3xl border border-[#123a4a]/10 bg-white p-6 shadow-sm sm:p-8">
                   <div>
                     <span className="text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
@@ -551,7 +551,7 @@ export default function TripBasketCheckoutPage() {
                   {/* Gateway & Card Token */}
                   <div className="border-t border-[#123a4a]/10 pt-5">
                     <span className="text-[11px] font-extrabold tracking-wider text-[#46636c] uppercase">
-                      Select Secure Payment Gateway
+                      Select Demo Payment Provider
                     </span>
                     <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                       {(["Stripe", "PayHere"] as const).map((gw) => (
@@ -619,7 +619,7 @@ export default function TripBasketCheckoutPage() {
               <div className="sticky top-20 rounded-3xl bg-[#0c0f12] p-6 text-white shadow-lg">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold tracking-widest text-[#b6fce1] uppercase">
-                    Secure Checkout
+                    {DEMO_CHECKOUT_ENABLED ? "Demo Checkout" : "Trip Estimate"}
                   </span>
                   {quote && (
                     <button
@@ -665,14 +665,16 @@ export default function TripBasketCheckoutPage() {
 
                 <div className="mt-5">
                   <p className="text-[11px] text-[#d8e3e2]/70">
-                    Due today ({paymentMode})
+                    {DEMO_CHECKOUT_ENABLED ? `Demo payment (${paymentMode})` : "Estimated balance"}
                   </p>
                   <p className="font-editorial mt-1 text-3xl font-bold text-[#f6ff52]">
                     ${payableToday.toFixed(2)} USD
                   </p>
                 </div>
 
-                {!user ? (
+                {!DEMO_CHECKOUT_ENABLED ? (
+                  <p className="mt-5 rounded-2xl bg-[#1c242b] p-4 text-xs">Online payments are currently unavailable. Contact the provider to confirm booking and cancellation terms.</p>
+                ) : !user ? (
                   <div className="mt-5 rounded-2xl bg-[#1c242b] p-4 text-xs">
                     <p className="font-bold text-[#f6ff52]">
                       Sign in required to issue vouchers
@@ -695,7 +697,7 @@ export default function TripBasketCheckoutPage() {
                     onClick={() => { setSelectedPaymentItemId(null); setCheckoutStep(2); }}
                     className="mt-6 w-full rounded-full bg-[#f6ff52] py-3.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95 disabled:opacity-50"
                   >
-                    Pay All at Once →
+                    Test Trip Payment →
                   </button>
                 ) : (
                   <button

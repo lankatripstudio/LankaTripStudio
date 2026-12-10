@@ -32,8 +32,8 @@ Sri Lankan tourism planning, multi-path booking, and partner operations platform
 - PostgreSQL 15+
 
 ### Local Setup
-1. In `apps/api-node`, copy `.env.example` to `.env`, configure the existing database connection and JWT settings, then run `npm ci`, `npm run prisma:generate` and `npm run dev`. The API uses port 5158 by default. See the [API setup guide](apps/api-node/README.md).
-2. In `apps/web`, set `NEXT_PUBLIC_API_URL=http://localhost:5158` in `.env.local`, then run `npm ci` and `npm run dev`. Set the URL to the API origin without the `/api` suffix.
+1. In `apps/api-node`, copy `.env.example` to `.env`, configure the existing database connection and JWT settings, and set `PORT=5000` for local development. Run `npm ci`, `npm run prisma:generate` and `npm run dev`. See the [API setup guide](apps/api-node/README.md).
+2. In `apps/web`, set `NEXT_PUBLIC_API_URL=http://localhost:5000` in `.env.local`, then run `npm ci` and `npm run dev`. Set the URL to the API origin without the `/api` suffix.
 3. Confirm `GET /api/health` and `GET /api/catalog/cities`, `/listings`, `/activities` and `/domains` on the API origin. Open Explore and select Hotels & Stays to compare the displayed count with the API’s `Stay` listings.
 
 ## Production readiness
