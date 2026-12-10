@@ -13,7 +13,7 @@ import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 import { useLocalToday } from "@/lib/useLocalToday";
 import type { GeneratedPlanPayload } from "@/lib/generatedItinerary";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 const TIERS = [
   { value: "Budget", description: "Value-focused stays, shared or standard transfers, and essential local experiences." },
   { value: "Medium", description: "Comfortable 3–4 star hotels, a private driver-guide, and curated excursions." },
@@ -87,7 +87,8 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const departureValue = departureDate ?? initialDepartureDate ?? "";
   const notesValue = additionalNotes ?? (showContactPreference ? "" : notes ?? "");
   const description = agencyName ? `Send your preferences to ${agencyName}.` :
-    "Tell us what you need and our agency desk will match your request.";
+    agencyId ? "Send your preferences to the travel agency you selected." :
+      "Tell us what you need and our agency desk will review your request.";
 
   function changeOpen(next: boolean) {
     setOpen(next);

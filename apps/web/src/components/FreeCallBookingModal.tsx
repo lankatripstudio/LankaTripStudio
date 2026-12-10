@@ -8,7 +8,7 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 
-const API_BASE = process.env.NEXT_PUBLIC_CONSULTATIONS_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+const API_BASE = process.env.NEXT_PUBLIC_CONSULTATIONS_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 
 const TIME_ZONE_GROUPS = [
   { label: "Americas", zones: ["America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Toronto", "America/Sao_Paulo"] },

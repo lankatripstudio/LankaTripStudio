@@ -1,6 +1,8 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 const TOKEN_KEY = "lts_jwt_token";
 export const LAST_BOOKING_REF_KEY = "lts_last_booking_reference";
+export const DEMO_CHECKOUT_ENABLED =
+  process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ENABLE_DEMO_CHECKOUT === "true";
 
 export interface Quote {
   id: string;

@@ -9,13 +9,15 @@ import { arrivalDaySummary, parseArrivalDay } from "../services/arrivalDay";
 import { assessRoute } from "../utils/routeFeasibility";
 import { parseDepartureDay } from "../services/departureDay";
 import { domainForCategory, isDomainKey, publicCityNames, visibleDomainKeys } from "../lib/domainVisibility";
+import { publicAgencyIds } from "../lib/publicAgencies";
 
 export const modelARoutes = Router();
 
 async function verifiedAgency(supplierId: string) {
+  if (!publicAgencyIds.includes(supplierId.toLowerCase())) return null;
   const role = await db.aspNetRoles.findFirst({ where: { NormalizedName: "AGENCY" } });
   const ownerIds = role ? (await db.aspNetUserRoles.findMany({ where: { RoleId: role.Id }, select: { UserId: true } })).map((r) => r.UserId) : [];
-  return db.suppliers.findFirst({ where: { Id: supplierId, VerificationStatus: 3, OR: [
+  return db.suppliers.findFirst({ where: { Id: supplierId.toLowerCase(), VerificationStatus: 3, OR: [
     { OwnerUserId: { in: ownerIds } }, { BusinessName: { contains: "travel agency", mode: "insensitive" } },
     { BusinessName: { contains: "tours", mode: "insensitive" } },
   ] } });

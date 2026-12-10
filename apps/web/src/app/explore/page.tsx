@@ -26,26 +26,36 @@ const CATEGORIES: { id: string; label: string; icon: LucideIcon; type?: Category
   { id: "Transport", label: "Transport & Chauffeurs", icon: Car, type: "Transport" },
   { id: "Gem and Jewelleries", label: "Gem and Jewelleries", icon: Sparkles, type: "Gem and Jewelleries" },
 ];
+const CATEGORY_LINKS: Record<string, string> = { stays: "Hotel", food: "Restaurant", adventures: "Adventure", shows: "Show" };
 export default function ExploreMarketplacePage() {
-  const { cities, listings, activities, domains, error: catalogError } = usePublicCatalog();
+  const { cities, listings, activities, domains, loading, error: catalogError, retry } = usePublicCatalog();
   const visibleCategories = CATEGORIES.filter((cat) => cat.id === "All" || domains.includes(
     cat.id === "Hotel" ? "stay" : cat.id === "Restaurant" || cat.id === "NightClub" || cat.id === "Pub" ? "food_dining"
       : cat.id === "Show" ? "culture_heritage" : cat.id === "Gem and Jewelleries" ? "gem_jewelleries"
       : cat.id === "Transport" ? (domains.includes("local_transport") ? "local_transport" : "car_rentals") : "adventure_wildlife"));
   const todayLocalDate = useLocalToday();
   const [setup, setSetup] = useState<ModelCSetup>({ fullName: "", email: "", phone: "", arrivalDate: "", departureDate: "", cities: [], bookings: [] });
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(MODEL_C_SETUP_KEY) ?? "null");
-      if (saved && Array.isArray(saved.bookings)) {
-        setSetup((current) => ({ ...current, bookings: saved.bookings }));
-      }
-    } catch { /* Ignore an invalid saved basket. */ }
-  }, []);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const category = new URLSearchParams(window.location.search).get("category")?.toLowerCase();
+      const initialCategory = CATEGORIES.find((item) => item.id.toLowerCase() === category || item.id === CATEGORY_LINKS[category ?? ""])?.id;
+      if (initialCategory) setSelectedCategory(initialCategory);
+      try {
+        const saved = JSON.parse(localStorage.getItem(MODEL_C_SETUP_KEY) ?? "null");
+        if (saved && Array.isArray(saved.bookings)) {
+          setSetup((current) => ({ ...current, bookings: saved.bookings }));
+        }
+      } catch { /* Ignore an invalid saved basket. */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const effectiveCategory = visibleCategories.some((category) => category.id === selectedCategory) ? selectedCategory : "All";
   const [selectedDestination, setSelectedDestination] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
+  const hasLiveStays = listings.some((item) => item.category === "Hotel");
+  const showStayGuide = !loading && !catalogError && !hasLiveStays && (selectedCategory === "Hotel" ||
+    (effectiveCategory === "All" && selectedDestination === "All" && !searchQuery.trim()));
   const [selectedBusiness, setSelectedBusiness] = useState<BusinessListing | null>(null);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
 
@@ -61,7 +71,8 @@ export default function ExploreMarketplacePage() {
 
   const filteredListings = useMemo(() => {
     return [...listings, ...activities].filter((item) => {
-      const matchesCategory = effectiveCategory === "All" || item.category === effectiveCategory;
+      const matchesCategory = selectedCategory === "Hotel" && !hasLiveStays ? false :
+        effectiveCategory === "All" || item.category === effectiveCategory;
       const matchesDestination = selectedDestination === "All" || item.city.toLowerCase() === selectedDestination.toLowerCase();
       const matchesSearch = !searchQuery ||
         item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -70,7 +81,7 @@ export default function ExploreMarketplacePage() {
         item.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase()));
       return matchesCategory && matchesDestination && matchesSearch;
     });
-  }, [listings, activities, effectiveCategory, selectedDestination, searchQuery]);
+  }, [listings, activities, effectiveCategory, selectedCategory, hasLiveStays, selectedDestination, searchQuery]);
 
   function openBooking(business: BusinessListing) {
     setSelectedBusiness(business);
@@ -85,13 +96,13 @@ export default function ExploreMarketplacePage() {
           <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
             <div>
               <span className="text-xs font-extrabold uppercase tracking-widest text-[#f6ff52] bg-white/10 px-3 py-1 rounded-full inline-block mb-3">
-                Model C • Direct Booking Marketplace
+                Model C • Explore and Plan
               </span>
               <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-white mb-2">
-                Book Specific Places Across Sri Lanka
+                Find Places and Experiences Across Sri Lanka
               </h1>
               <p className="text-xs sm:text-sm text-white/70 max-w-xl leading-relaxed">
-                Filter by destination or category. Book individual hotels, table reservations, VIP club passes, safaris, and private chauffeurs directly.
+                Filter by destination or category, then add your choices to your trip basket.
               </p>
             </div>
 
@@ -112,7 +123,14 @@ export default function ExploreMarketplacePage() {
       </section>
 
       {/* FILTER CONTROLS BAR */}
-      {catalogError && <p role="alert" className="mx-auto max-w-7xl px-4 py-4 text-sm font-semibold text-red-700">{catalogError}</p>}
+      {catalogError && (
+        <div role="alert" className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-sm font-semibold text-red-700">
+          <p>{catalogError}</p>
+          <button type="button" onClick={retry} disabled={loading} className="rounded-full border border-red-700 px-4 py-2 text-xs font-bold disabled:opacity-50">
+            Try again
+          </button>
+        </div>
+      )}
       <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-md border-b border-border shadow-sm px-4 sm:px-8 py-3.5">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
 
@@ -171,19 +189,37 @@ export default function ExploreMarketplacePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
         <div className="mb-4 flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            Found <strong className="text-foreground">{filteredListings.length}</strong> available experiences
+            {loading ? "Loading available experiences..." : catalogError ? "Availability is temporarily unavailable" : <>Found <strong className="text-foreground">{filteredListings.length}</strong> available experiences</>}
           </span>
-          <span>Verified Ceylon Partners</span>
+          <span>Live catalog listings</span>
         </div>
 
+        {showStayGuide && (
+          <div className="mb-4 rounded-2xl border border-border/80 bg-white px-5 py-4 text-sm">
+            <p className="font-semibold">There are no live stays in the catalog right now.</p>
+            <p className="mt-1 text-muted-foreground">Compare areas and transport options in our <Link href="/guides" className="font-semibold underline">where-to-stay guides</Link>.</p>
+          </div>
+        )}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredListings.length === 0 ? (
+          {loading ? (
+            <div role="status" aria-live="polite" className="col-span-full py-20 text-center text-sm text-muted-foreground">
+              Loading available experiences...
+            </div>
+          ) : catalogError ? (
+            <div className="col-span-full py-20 text-center bg-white rounded-3xl border border-dashed border-border/80">
+              <p className="font-serif text-xl font-bold text-foreground mb-1">Experiences could not be loaded</p>
+              <p className="text-xs text-muted-foreground">Try again when the catalog is available.</p>
+            </div>
+          ) : filteredListings.length === 0 ? (
             <div className="col-span-full py-20 text-center bg-white rounded-3xl border border-dashed border-border/80">
               <p className="font-serif text-xl font-bold text-foreground mb-1">
-                No matching places found
+                {showStayGuide && selectedCategory === "Hotel" ? "Hotels & Stays" :
+                  listings.length + activities.length === 0 ? "No experiences are currently available" : "No matching places found"}
               </p>
               <p className="text-xs text-muted-foreground">
-                Try selecting &ldquo;All Experiences&rdquo; or clearing your destination search filter.
+                {showStayGuide && selectedCategory === "Hotel" ? "Browse All Experiences to see other available categories." : listings.length + activities.length === 0
+                  ? "Please check back later."
+                  : "Try selecting 'All Experiences' or clearing your destination search filter."}
               </p>
             </div>
           ) : (
@@ -202,10 +238,12 @@ export default function ExploreMarketplacePage() {
                   <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">
                     {b.category}
                   </div>
-                  <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-md text-foreground text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                    <span>{b.rating}</span>
-                  </div>
+                  {b.rating > 0 && (
+                    <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-md text-foreground text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
+                      <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                      <span>{b.rating}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-6 flex-1 flex flex-col justify-between">
@@ -248,7 +286,7 @@ export default function ExploreMarketplacePage() {
                       onClick={() => openBooking(b)}
                       className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black px-5 py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase transition-colors shadow-sm"
                     >
-                      Book Now
+                      Select
                     </button>
                   </div>
                 </div>

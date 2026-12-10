@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Suspense } from "react";
+import { SITE_URL } from "@/lib/publicSite";
 
 const editorialSerif = Fraunces({
   subsets: ["latin"],
@@ -38,6 +39,7 @@ export default function RootLayout({
 }
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Lanka Trip Studio | Plan Your Sri Lanka Trip",
   description:
     "Plan your Sri Lanka trip with personalized itineraries based on your interests. Explore destinations, cultural experiences, wildlife and beautiful beaches.",

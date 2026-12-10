@@ -207,10 +207,10 @@ export function CategoryBookingModal({
             <div className="flex items-center justify-between pb-4 border-b border-border mb-5">
               <div>
                 <span className="text-[10px] font-bold text-amber-600 uppercase tracking-widest block">
-                  {tripStartDate ? "Step 2 Add-On" : "Direct Booking"}
+                  {tripStartDate ? "Step 2 Add-On" : "Trip Basket Selection"}
                 </span>
                 <h3 className="text-lg font-bold text-foreground">
-                  Configure Your {business.category} Booking
+                  Configure Your {business.category} Selection
                 </h3>
               </div>
               <div className="text-right">
@@ -519,7 +519,7 @@ export function CategoryBookingModal({
               <span>{isSubmitting ? "Adding to Trip..." : "Confirm & Add to Day Schedule"}</span>
             </button>
             <p className="text-[10px] text-center text-muted-foreground mt-2">
-              Free cancellation up to 48 hours prior. Seamlessly itemized in your checkout voucher.
+              Confirm cancellation terms with the provider before booking.
             </p>
           </div>
 
