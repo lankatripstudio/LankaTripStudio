@@ -7,10 +7,10 @@ import {
   ArrowRight, Compass, Sparkles, Phone, Mail, Globe2, Car
 } from "lucide-react";
 import { CITIES_DATABASE, TRAVEL_AGENCIES_DATABASE } from "@/lib/knowledgeBase";
+import { fetchCatalog } from "@/lib/catalogApi";
 import { usePublicCatalog } from "@/lib/usePublicCatalog";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
-interface CatalogAgency { id: string; businessName: string; cityDistrict: string; sltdaLicenseNumber: string | null;
+interface CatalogAgency { id: string; businessName: string; cityDistrict: string;
   summary: string; packages: { packageId: string; title: string }[] }
 import { handleImageError } from "@/lib/imageFallback";
 
@@ -23,15 +23,20 @@ export default function AgenciesDirectoryPage() {
     ...(domains.includes("adventure_wildlife") ? ["Adventure"] : []), "Family", "Halal"];
   const effectiveSpecialty = specialtyTabs.includes(selectedSpecialty) ? selectedSpecialty : "All";
   const [catalogAgencies, setCatalogAgencies] = useState<CatalogAgency[]>([]);
+  const [agencyStatus, setAgencyStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let active = true;
-    void fetch(`${API_BASE}/api/catalog/agencies`, { cache: "no-store" })
-      .then((response) => response.ok ? response.json() as Promise<CatalogAgency[]> : [])
-      .then((items) => { if (active) setCatalogAgencies(items.filter((item) =>
-        !TRAVEL_AGENCIES_DATABASE.some((curated) => curated.id === item.id))); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
+    void fetchCatalog<CatalogAgency[]>("agencies", signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setCatalogAgencies(items);
+        setAgencyStatus("ready");
+      })
+      .catch(() => { if (!controller.signal.aborted) setAgencyStatus("error"); });
+    return () => controller.abort();
+  }, [attempt]);
 
   const filteredAgencies = (effectiveSpecialty === "All"
     ? TRAVEL_AGENCIES_DATABASE
@@ -57,24 +62,24 @@ export default function AgenciesDirectoryPage() {
       <section className="bg-[#0c0f12] text-white py-16 sm:py-20 px-4 sm:px-8 border-b border-white/10">
         <div className="max-w-7xl mx-auto text-center">
           <span className="text-xs font-extrabold uppercase tracking-widest text-[#f6ff52] bg-white/10 px-3.5 py-1.5 rounded-full inline-block mb-4">
-            Model A • Verified Partner Agencies
+            Model A • Agency Planning
           </span>
           <h1 className="font-serif text-4xl sm:text-6xl font-bold tracking-tight text-white mb-4">
-            Travel with Sri Lanka&apos;s Finest Agencies
+            Plan with Sri Lankan Travel Agencies
           </h1>
           <p className="text-sm sm:text-base text-white/70 max-w-2xl mx-auto leading-relaxed">
-            Hand-picked, SLTDA-certified national travel agencies. Choose ready-made luxury packages or have a dedicated specialist design your dream route with a guaranteed 24-hour response.
+            Browse published agency packages or send an itinerary inquiry. Confirm availability, pricing and booking terms with the agency.
           </p>
 
           <div className="mt-8 flex flex-wrap justify-center gap-6 text-xs text-white/80">
             <span className="flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#f6ff52]" /> 100% SLTDA Licensed & Insured
+              <ShieldCheck className="w-4 h-4 text-[#f6ff52]" /> Agency profiles
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-[#f6ff52]" /> 24-Hour Inquiry Response SLA
+              <CheckCircle2 className="w-4 h-4 text-[#f6ff52]" /> Trip inquiries
             </span>
             <span className="flex items-center gap-1.5">
-              <Car className="w-4 h-4 text-[#f6ff52]" /> Modern AC Fleet & National Chauffeur Guides
+              <Car className="w-4 h-4 text-[#f6ff52]" /> Transport planning
             </span>
           </div>
         </div>
@@ -84,7 +89,7 @@ export default function AgenciesDirectoryPage() {
       <div className="bg-white border-b border-border shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-            Explore 3 Official Agencies:
+            Explore agencies
           </span>
           <div className="flex flex-wrap gap-2">
             {specialtyTabs.map((tab) => (
@@ -125,7 +130,7 @@ export default function AgenciesDirectoryPage() {
 
                 <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider text-[#0c0f12] flex items-center gap-1.5 shadow-sm">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>SLTDA Verified</span>
+                  <span>Travel agency</span>
                 </div>
 
                 <div className="absolute bottom-4 left-4 right-4 text-white">
@@ -208,19 +213,32 @@ export default function AgenciesDirectoryPage() {
               </div>
             </div>
           ))}
+          {agencyStatus === "loading" && <p role="status" className="text-sm">Loading agencies?</p>}
+          {agencyStatus === "error" && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700">
+              <p>The agency directory could not load.</p>
+              <button type="button" className="rounded-full border px-4 py-2 font-bold" onClick={() => {
+                setAgencyStatus("loading");
+                setAttempt((current) => current + 1);
+              }}>Try again</button>
+            </div>
+          )}
+          {agencyStatus === "ready" && !filteredAgencies.length && (selectedSpecialty !== "All" || !catalogAgencies.length) && (
+            <p className="text-sm">{selectedSpecialty === "All" ? "No agency profiles are currently published." : "No published agencies match this specialty."}</p>
+          )}
           {selectedSpecialty === "All" && catalogAgencies.map((agency) => <article key={agency.id}
             className="rounded-3xl border border-[#123a4a]/15 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div><span className="rounded-full bg-[#b6fce1] px-3 py-1 text-xs font-bold">SLTDA Verified</span>
+              <div><span className="rounded-full bg-[#b6fce1] px-3 py-1 text-xs font-bold">Travel agency</span>
                 <h2 className="font-serif mt-3 text-2xl font-bold">{agency.businessName}</h2>
-                <p className="mt-1 text-sm text-[#46636c]">{agency.cityDistrict} · License {agency.sltdaLicenseNumber || "On file"}</p>
+                <p className="mt-1 text-sm text-[#46636c]">{agency.cityDistrict}</p>
                 <p className="mt-3 text-sm">{agency.summary}</p></div>
               <p className="text-xs font-semibold text-[#46636c]">{agency.packages.length} visible packages</p>
             </div>
             <div className="mt-6 flex flex-col gap-3 border-t pt-5 sm:flex-row">
-              <Link href={`/agencies/${encodeURIComponent(agency.id)}/packages?agencyName=${encodeURIComponent(agency.businessName)}`}
+              <Link href={`/agencies/${encodeURIComponent(agency.id)}/packages`}
                 className="flex-1 rounded-full border px-5 py-3 text-center text-xs font-bold uppercase">View Existing Packages</Link>
-              <Link href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}&agencyName=${encodeURIComponent(agency.businessName)}`}
+              <Link href={`/plan?model=A&agencyId=${encodeURIComponent(agency.id)}`}
                 className="flex-1 rounded-full bg-[#0c0f12] px-5 py-3 text-center text-xs font-bold uppercase text-[#f6ff52]">Design Based on Your Interest</Link>
             </div>
           </article>)}

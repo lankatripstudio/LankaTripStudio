@@ -4,11 +4,13 @@ import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { FreeCallBookingModal } from "@/components/FreeCallBookingModal";
 import { FallbackImage } from "@/components/FallbackImage";
 import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
+import { OPERATOR_NAME, SITE_URL, SUPPORT_EMAIL } from "@/lib/publicSite";
 
 const HOME_DESCRIPTION =
   "Plan your Sri Lanka trip with personalized itineraries based on your interests. Explore destinations, cultural experiences, wildlife and beautiful beaches.";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/" },
   title: "Sri Lanka Travel Planner & Custom Itineraries | Lanka Trip Studio",
   description: HOME_DESCRIPTION,
   keywords: [
@@ -59,7 +61,7 @@ const PLANNING_FEATURES = [
   {
     title: "Bring in local expertise",
     description:
-      "Send your itinerary to verified Sri Lankan travel agencies for custom tour packages, hotel checks and end-to-end arrangements.",
+      "Send your itinerary to a Sri Lankan travel agency to discuss tour packages, hotel checks and trip arrangements.",
   },
 ];
 
@@ -80,17 +82,16 @@ const HOW_IT_WORKS = [
   { title: "Travel", desc: "My trips, support, reviews" },
 ];
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [
     {
-      "@type": "TravelAgency",
+      "@type": "Organization",
       name: "Lanka Trip Studio",
       description: HOME_DESCRIPTION,
       areaServed: { "@type": "Country", name: "Sri Lanka" },
-      serviceType: ["Custom Sri Lanka itineraries", "Tailor-made Sri Lanka tours"],
-      ...(siteUrl ? { "@id": `${siteUrl}/#travel-agency`, url: siteUrl } : {}),
+      "@id": `${SITE_URL}/#organization`,
+      url: SITE_URL,
     },
     {
       "@type": "WebSite",
@@ -98,7 +99,9 @@ const structuredData = {
       description: HOME_DESCRIPTION,
       inLanguage: "en",
       about: { "@type": "Place", name: "Sri Lanka" },
-      ...(siteUrl ? { "@id": `${siteUrl}/#website`, url: siteUrl, publisher: { "@id": `${siteUrl}/#travel-agency` } } : {}),
+      "@id": `${SITE_URL}/#website`,
+      url: SITE_URL,
+      publisher: { "@id": `${SITE_URL}/#organization` },
     },
   ],
 };
@@ -216,7 +219,7 @@ export default function HomePage() {
         <h2 className="font-editorial mt-2 text-3xl font-bold text-[#0c0f12]">Choose how you wish to travel</h2>
         <div className="mt-6 grid gap-5 md:grid-cols-3">
           {[
-            { title: "Model A — Travel Agency", description: "Browse verified Sri Lankan travel agencies, then ask your chosen partner to design a route around your interests.", href: "/agencies", action: "Find an agency" },
+            { title: "Model A — Travel Agency", description: "Browse Sri Lankan travel agencies, then ask your chosen agency to design a route around your interests.", href: "/agencies", action: "Find an agency" },
             { title: "Model B — Plan with Lanka Trip Studio", description: "Build your own complete day-by-day Sri Lankan itinerary under the guidance of Lanka Trip Studio and book every stop.", href: "/plan?model=B", action: "Build my itinerary" },
             { title: "Model C — Book Specific Locations Only", description: "Browse and book individual places directly—hotels, restaurants, night clubs, pubs, adventures, and transport.", href: "/explore?model=C", action: "Browse locations" },
           ].map((model) => (
@@ -339,22 +342,28 @@ export default function HomePage() {
               <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b6fce1]">The team behind your trip</p>
               <h2 id="about-us-title" className="font-editorial mt-2 text-2xl font-bold text-white">About Us</h2>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#d8e3e2]">
-                Lanka Trip Studio helps travellers build Sri Lanka itineraries around the places and experiences they enjoy. Explore a route, review each day, and connect with local travel partners when you are ready for help with arrangements.
+                Lanka Trip Studio helps travellers plan Sri Lanka itineraries, explore bookable experiences and request agency proposals. Check your quote or confirmation to see who is responsible for the booking and support.
               </p>
+              {OPERATOR_NAME && <p className="mt-3 text-sm text-[#d8e3e2]">Website operator: {OPERATOR_NAME}</p>}
             </section>
             <section id="contact-us" aria-labelledby="contact-us-title" className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#14191f] p-6">
               <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b6fce1]">Here when you need us</p>
               <h2 id="contact-us-title" className="font-editorial mt-2 text-2xl font-bold text-white">Contact Us</h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#d8e3e2]">Questions about an itinerary or booking? Reach our support team directly.</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#d8e3e2]">Email us for help using the planner or with a Lanka Trip Studio booking. For an agency or external booking, use the contact on the provider’s confirmation.</p>
               <div className="mt-4 flex flex-col gap-2 text-sm">
-                <a href="mailto:support@lankatripstudio.com?subject=Lanka%20Trip%20Studio%20Inquiry" className="w-fit font-semibold text-[#b6fce1] underline decoration-[#b6fce1]/50 underline-offset-4 hover:text-white">support@lankatripstudio.com</a>
-                <a href="tel:+94112345678" className="w-fit font-semibold text-[#b6fce1] underline decoration-[#b6fce1]/50 underline-offset-4 hover:text-white">+94 11 234 5678</a>
+                <a href={`mailto:${SUPPORT_EMAIL}?subject=Lanka%20Trip%20Studio%20Inquiry`} className="w-fit font-semibold text-[#b6fce1] underline decoration-[#b6fce1]/50 underline-offset-4 hover:text-white">{SUPPORT_EMAIL}</a>
               </div>
             </section>
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5 text-[11px] text-[#d8e3e2]/60">
             <span>Lanka Trip Studio • Your island, your way</span>
+            <div className="flex flex-wrap gap-4">
+              <Link href="/guides" className="hover:text-[#b6fce1]">Travel guides</Link>
+              <Link href="/privacy" className="hover:text-[#b6fce1]">Privacy</Link>
+              <Link href="/terms" className="hover:text-[#b6fce1]">Terms</Link>
+              <Link href="/refunds" className="hover:text-[#b6fce1]">Cancellations &amp; refunds</Link>
+            </div>
             <div className="flex gap-4">
               {CATEGORIES.map((c) => (
                 <Link
