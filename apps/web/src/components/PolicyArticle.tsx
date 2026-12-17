@@ -1,22 +1,53 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PublicArticle } from "@/components/PublicArticle";
-import { OPERATOR_NAME, POLICY_EFFECTIVE_DATE, SUPPORT_EMAIL, policiesReviewed } from "@/lib/publicSite";
+import { policiesReviewed } from "@/lib/publicSite";
+import {
+  LEGAL_BUSINESS_NAME,
+  LEGAL_EFFECTIVE_DATE,
+  LEGAL_EFFECTIVE_DATE_LABEL,
+} from "@/lib/legalDrafts";
+import Link from "next/link";
 
-export function policyMetadata(title: string, path: string, description: string): Metadata {
-  return { title, description, alternates: { canonical: path }, robots: { index: policiesReviewed, follow: true } };
+export function policyMetadata(
+  title: string,
+  path: string,
+  description: string,
+): Metadata {
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    robots: { index: policiesReviewed, follow: true },
+  };
 }
 
-export function PolicyArticle({ title, children }: { title: string; children: ReactNode }) {
+export function PolicyArticle({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
   return (
-    <PublicArticle title={title} back={{ href: "/", label: "Back to Lanka Trip Studio" }}>
-      {policiesReviewed ? (
-        <p className="text-sm">Operator: {OPERATOR_NAME} · Effective <time dateTime={POLICY_EFFECTIVE_DATE}>{POLICY_EFFECTIVE_DATE}</time></p>
-      ) : (
-        <p className="text-sm">This page describes how the service works. The formal policy is pending review.</p>
-      )}
+    <PublicArticle
+      title={title}
+      back={{ href: "/", label: "Back to Lanka Trip Studio" }}
+    >
+      <p className="text-sm">
+        Operator: {LEGAL_BUSINESS_NAME} · Effective{" "}
+        <time dateTime={LEGAL_EFFECTIVE_DATE}>
+          {LEGAL_EFFECTIVE_DATE_LABEL}
+        </time>
+      </p>
       {children}
-      <p className="text-sm">Questions? Email <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold underline">{SUPPORT_EMAIL}</a>.</p>
+      <p className="text-sm">
+        Questions? Use the options on our{" "}
+        <Link href="/contact" className="font-semibold underline">
+          Contact page
+        </Link>
+        .
+      </p>
     </PublicArticle>
   );
 }

@@ -3,6 +3,22 @@
 @import "shadcn/tailwind.css";
 @import "leaflet/dist/leaflet.css";
 
+.lts-container { max-width: 80rem; margin: auto; padding: 3rem 1.25rem; }
+.lts-eyebrow { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .18em; }
+.lts-title { font-family: var(--font-editorial), Georgia, serif; font-size: clamp(2.3rem, 5vw, 4.5rem); line-height: 1.1; margin: 1rem 0; max-width: 55rem; }
+.lts-intro { max-width: 42rem; line-height: 1.85; }
+.lts-input { display: block; width: 100%; margin-top: .5rem; border: 1px solid #46636c; border-radius: .75rem; padding: .75rem; background: white; color: #123a4a; }
+.lts-button { display: inline-block; border-radius: 999px; padding: .8rem 1.4rem; background: #123a4a; color: white; font-size: .875rem; font-weight: 700; cursor: pointer; }
+.lts-button:disabled { opacity: .6; cursor: wait; }
+.lts-button { transition: background-color .2s, transform .2s, box-shadow .2s; }
+.lts-button:hover { background: #0d2b2a; box-shadow: 0 6px 20px #123a4a20; transform: translateY(-2px); }
+[data-slot="dialog-content"] > * { min-width: 0; }
+[data-slot="dialog-content"] input, [data-slot="dialog-content"] select, [data-slot="dialog-content"] textarea { min-width: 0; max-width: 100%; }
+@keyframes landing-image-enter { from { opacity: .5; transform: scale(1.025); } to { opacity: 1; transform: scale(1); } }
+.landing-image-enter { animation: landing-image-enter .65s ease-out; }
+@media (prefers-reduced-motion: reduce) { .landing-image-enter { animation: none; } .lts-button:hover { transform: none; } }
+:where(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid #0d7a59; outline-offset: 4px; }
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

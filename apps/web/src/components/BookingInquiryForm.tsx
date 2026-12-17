@@ -72,6 +72,7 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmationId, setConfirmationId] = useState<string | null>(null);
+  const [deliveryConfirmed, setDeliveryConfirmed] = useState(false);
   const [ownArrivalDay, setOwnArrivalDay] = useState<ArrivalDayChoice>(DEFAULT_ARRIVAL_DAY);
   const [ownDepartureDay, setOwnDepartureDay] = useState<DepartureDayChoice>(DEFAULT_DEPARTURE_DAY);
   useEffect(() => { void Promise.resolve().then(() => {
@@ -144,6 +145,7 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "We could not send your inquiry. Please try again.");
+      setDeliveryConfirmed(body.operationsEmailSent === true || (Boolean(agencyId) && body.agencyEmailSent === true));
       setConfirmationId(body.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The inquiry service is unavailable. Please try again.");
@@ -155,8 +157,9 @@ export function BookingInquiryForm({ label, className, inline = false, agencyId,
   const confirmation = (
     <div role="status" className="px-5 py-7 sm:px-7">
       <CheckCircle2 aria-hidden="true" className="size-10 text-[#0d7a59]" />
-      <h3 className="font-editorial mt-3 text-2xl font-bold text-[#0d2b2a]">Inquiry received</h3>
-      <p className="mt-2 text-sm text-[#46636c]">We have saved your {travelExperience} package request. Reference: {confirmationId}</p>
+      <h3 className="font-editorial mt-3 text-2xl font-bold text-[#0d2b2a]">{deliveryConfirmed ? "Successfully submitted" : "Request saved; email delivery not confirmed"}</h3>
+      <p className="mt-2 text-sm text-[#46636c]">{deliveryConfirmed ? "The email service accepted your request. We will contact you soon. This is not a confirmed booking." : "Your request was saved, but email delivery was not confirmed. Contact support with this reference before sending another request."} Reference: {confirmationId}</p>
+      {!deliveryConfirmed && <a href="/contact" className="mt-4 inline-block text-sm font-semibold underline">Contact support</a>}
       {inline ? <button type="button" onClick={() => { setConfirmationId(null); setTravelExperience(""); }}
         className="mt-5 rounded-full bg-[#0d2b2a] px-5 py-2.5 text-sm font-bold text-white">Send another inquiry</button>
         : <DialogClose className="mt-5 rounded-full bg-[#0d2b2a] px-5 py-2.5 text-sm font-bold text-white">Done</DialogClose>}
