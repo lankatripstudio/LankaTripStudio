@@ -58,14 +58,15 @@ export function Navbar() {
     { href: "/history", label: "History and Graph" },
     ...publicNavigation,
     { href: "/help", label: "Get Help" },
+    ...(!user ? [{ href: "/register", label: "Join" }] : []),
     ...(primaryWorkspace ? [{ href: primaryWorkspace.href, label: primaryWorkspace.label }] : []),
   ];
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0c0f12] text-[#d8e3e2]">
-      <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between px-4 sm:px-6 lg:px-8 xl:h-16 xl:flex-nowrap">
+      <div className="relative mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Brand Mark */}
-        <Link href="/" className="order-1 flex shrink-0 items-center gap-2.5">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5">
           <img
             src="/images/logo.jpeg"
             alt="Lanka Trip Studio"
@@ -83,7 +84,7 @@ export function Navbar() {
         </Link>
 
         {/* Primary Traveler Navigation */}
-        <nav aria-label="Primary navigation" className="order-3 hidden w-full flex-wrap items-center justify-center gap-x-5 gap-y-3 border-t border-white/10 py-3 md:flex xl:order-2 xl:w-auto xl:flex-nowrap xl:border-t-0 xl:py-0">
+        <nav aria-label="Primary navigation" className="hidden items-center gap-2 md:flex xl:gap-5">
           <Link href="/explore" className={navLinkClass("/explore")}>
             Explore
           </Link>
@@ -107,12 +108,14 @@ export function Navbar() {
             <summary className="cursor-pointer text-xs font-semibold text-[#b6fce1] hover:text-[#f6ff52]">Discover more</summary>
             <nav aria-label="More travel pages" className="absolute right-0 top-8 grid w-56 gap-1 rounded-2xl border border-white/15 bg-[#0c0f12] p-3 shadow-2xl">
               {publicNavigation.map((link) => <Link key={link.href} href={link.href} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")} className="rounded-lg px-3 py-2.5 text-xs font-semibold text-[#d8e3e2] transition hover:bg-[#b6fce1]/10 hover:text-[#b6fce1]">{link.label}</Link>)}
+              <Link href="/history" className="rounded-lg px-3 py-2.5 text-xs font-semibold text-[#d8e3e2] transition hover:bg-[#b6fce1]/10 hover:text-[#b6fce1] xl:hidden">History and Graph</Link>
+              {primaryWorkspace && <Link href={primaryWorkspace.href} className="rounded-lg px-3 py-2.5 text-xs font-semibold text-[#d8e3e2] transition hover:bg-[#b6fce1]/10 hover:text-[#b6fce1] xl:hidden">{primaryWorkspace.label}</Link>}
             </nav>
           </details>
           {primaryWorkspace && (
             <Link
               href={primaryWorkspace.href}
-              className={`rounded-full bg-[#1c242b] px-3.5 py-1.5 text-[11px] font-bold transition ${
+              className={`hidden rounded-full bg-[#1c242b] px-3.5 py-1.5 text-[11px] font-bold transition xl:inline-flex ${
                 primaryWorkspace.accent
                   ? "text-[#f6ff52] hover:bg-[#2c3843]"
                   : "text-[#b6fce1] hover:text-[#f6ff52]"
@@ -124,10 +127,10 @@ export function Navbar() {
         </nav>
 
         {/* Right Actions */}
-        <div className="order-2 flex shrink-0 items-center gap-3 xl:order-3">
+        <div className="flex shrink-0 items-center gap-2 xl:gap-3">
           <Link
             href="/history"
-            className="hidden rounded-full bg-[#f6ff52] px-4 py-1.5 sm:block text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95"
+            className="hidden rounded-full bg-[#f6ff52] px-4 py-1.5 text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95 xl:inline-flex"
           >
             History and Graph
           </Link>
@@ -155,29 +158,29 @@ export function Navbar() {
               </Link>
               <Link
                 href="/register"
-                className="rounded-lg border border-[#b6fce1]/40 px-3 py-1.5 text-xs font-bold text-[#b6fce1] hover:bg-[#b6fce1]/10"
+                className="hidden rounded-lg border border-[#b6fce1]/40 px-3 py-1.5 text-xs font-bold text-[#b6fce1] hover:bg-[#b6fce1]/10 sm:inline-flex"
               >
                 Join
               </Link>
             </div>
           )}
         </div>
+        <details className="md:hidden">
+          <summary className="cursor-pointer rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-semibold text-[#b6fce1]">Menu</summary>
+          <nav aria-label="Mobile navigation" className="absolute right-0 top-full z-50 mt-2 grid max-h-[calc(100vh-5rem)] w-72 max-w-[calc(100vw-2rem)] grid-cols-2 gap-2 overflow-y-auto rounded-2xl border border-white/15 bg-[#0c0f12] p-3 shadow-2xl">
+            {mobileNavigation.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="rounded-xl px-3 py-2 text-xs font-semibold transition hover:bg-white/10 hover:text-[#b6fce1]"
+                onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+        </details>
       </div>
-      <details className="border-t border-white/10 px-4 py-3 md:hidden">
-        <summary className="cursor-pointer text-xs font-bold text-[#b6fce1]">Menu & trip planning</summary>
-        <nav aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 py-4">
-          {mobileNavigation.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="rounded-xl px-3 py-2 text-xs font-semibold transition hover:bg-white/10 hover:text-[#b6fce1]"
-              onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
-            >
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-      </details>
     </header>
   );
 }
