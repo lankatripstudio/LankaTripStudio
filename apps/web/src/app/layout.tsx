@@ -5,6 +5,8 @@ import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Suspense } from "react";
 import { SITE_URL } from "@/lib/publicSite";
+import { SUPPORT_EMAIL } from "@/lib/publicSite";
+import { PublicChrome } from "@/components/PublicChrome";
 
 const editorialSerif = Fraunces({
   subsets: ["latin"],
@@ -24,7 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body
+      <body id="page-top"
         className={`${editorialSerif.variable} ${plusJakarta.variable} min-h-screen bg-[#d8e3e2] text-[#123a4a] antialiased`}
       >
         <AuthProvider>
@@ -32,6 +34,7 @@ export default function RootLayout({
             <Navbar />
           </Suspense>
           {children}
+          <Suspense fallback={null}><PublicChrome email={SUPPORT_EMAIL} /></Suspense>
         </AuthProvider>
       </body>
     </html>
@@ -47,4 +50,10 @@ export const metadata: Metadata = {
     icon: "/images/logo.jpeg",
     apple: "/images/logo.jpeg",
   },
+  openGraph: {
+    siteName: "Lanka Trip Studio",
+    type: "website",
+    images: [{ url: "/images/hero-sigiriya.jpg", alt: "Sri Lankan travel scenery" }],
+  },
+  twitter: { card: "summary_large_image", images: ["/images/hero-sigiriya.jpg"] },
 };

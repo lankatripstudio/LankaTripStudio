@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LandingJourneys, LandingStories } from "@/components/LandingContent";
 import type { Metadata } from "next";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { FreeCallBookingModal } from "@/components/FreeCallBookingModal";
@@ -246,6 +247,8 @@ export default function HomePage() {
         </div>
       </div>
 
+      <LandingJourneys />
+
       {/* POPULAR DESTINATIONS */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -299,6 +302,9 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-8"><Link href="/destinations" className="inline-flex rounded-full border border-[#123a4a]/20 bg-white px-5 py-2.5 text-xs font-bold transition hover:bg-[#0d2b2a] hover:text-[#b6fce1]">Read our destination guides &rarr;</Link></div>
+      <LandingStories />
 
       {/* HOW IT WORKS DARK FOOTER BAND */}
       <footer
@@ -355,12 +361,18 @@ export default function HomePage() {
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5 text-[11px] text-[#d8e3e2]/60">
             <span>Lanka Trip Studio • Your island, your way</span>
             <div className="flex flex-wrap gap-4">
+              <Link href="/packages" className="hover:text-[#b6fce1]">Packages</Link>
+              <Link href="/activities" className="hover:text-[#b6fce1]">Activities</Link>
+              <Link href="/flights" className="hover:text-[#b6fce1]">Flights</Link>
+              <Link href="/about" className="hover:text-[#b6fce1]">About Us</Link>
+              <Link href="/contact" className="hover:text-[#b6fce1]">Contact</Link>
+              <Link href="/affiliate-disclosure" className="hover:text-[#b6fce1]">Affiliate Disclosure</Link>
               <Link href="/guides" className="hover:text-[#b6fce1]">Travel guides</Link>
               <Link href="/privacy" className="hover:text-[#b6fce1]">Privacy</Link>
               <Link href="/terms" className="hover:text-[#b6fce1]">Terms</Link>
               <Link href="/refunds" className="hover:text-[#b6fce1]">Cancellations &amp; refunds</Link>
             </div>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-4">
               {CATEGORIES.map((c) => (
                 <Link
                   key={c}
