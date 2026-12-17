@@ -48,11 +48,24 @@ export function Navbar() {
             ? { href: "/partner/supplier", label: "Supplier Portal", accent: false }
             : null;
 
+  const mobileNavigation = [
+    { href: "/explore", label: "Explore" },
+    { href: "/#planning-models", label: "Plan" },
+    { href: "/bookings", label: "Bookings" },
+    { href: "/#how-it-works", label: "Help" },
+    { href: "/#about-us", label: "About Us" },
+    { href: "/#contact-us", label: "Contact Us" },
+    { href: "/history", label: "History and Graph" },
+    ...publicNavigation,
+    { href: "/help", label: "Get Help" },
+    ...(primaryWorkspace ? [{ href: primaryWorkspace.href, label: primaryWorkspace.label }] : []),
+  ];
+
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0c0f12] text-[#d8e3e2]">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between px-4 sm:px-6 lg:px-8 xl:h-16 xl:flex-nowrap">
         {/* Brand Mark */}
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href="/" className="order-1 flex shrink-0 items-center gap-2.5">
           <img
             src="/images/logo.jpeg"
             alt="Lanka Trip Studio"
@@ -70,7 +83,7 @@ export function Navbar() {
         </Link>
 
         {/* Primary Traveler Navigation */}
-        <nav className="hidden items-center gap-5 xl:flex">
+        <nav aria-label="Primary navigation" className="order-3 hidden w-full flex-wrap items-center justify-center gap-x-5 gap-y-3 border-t border-white/10 py-3 md:flex xl:order-2 xl:w-auto xl:flex-nowrap xl:border-t-0 xl:py-0">
           <Link href="/explore" className={navLinkClass("/explore")}>
             Explore
           </Link>
@@ -111,7 +124,7 @@ export function Navbar() {
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-3">
+        <div className="order-2 flex shrink-0 items-center gap-3 xl:order-3">
           <Link
             href="/history"
             className="hidden rounded-full bg-[#f6ff52] px-4 py-1.5 sm:block text-xs font-extrabold text-[#0c0f12] transition hover:brightness-95"
@@ -150,10 +163,19 @@ export function Navbar() {
           )}
         </div>
       </div>
-      <details className="border-t border-white/10 px-4 py-3 xl:hidden">
+      <details className="border-t border-white/10 px-4 py-3 md:hidden">
         <summary className="cursor-pointer text-xs font-bold text-[#b6fce1]">Menu & trip planning</summary>
         <nav aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 py-4">
-          {[{href:"/explore",label:"Explore"},{href:"/#planning-models",label:"Plan"},{href:"/bookings",label:"Bookings"},...publicNavigation,{href:"/help",label:"Get Help"},...(primaryWorkspace?[{href:primaryWorkspace.href,label:primaryWorkspace.label}]:[])].map((link) => <Link key={link.href} href={link.href} className="rounded-xl px-3 py-2 text-xs font-semibold transition hover:bg-white/10 hover:text-[#b6fce1]" onClick={(event)=>event.currentTarget.closest("details")?.removeAttribute("open")}>{link.label}</Link>)}
+          {mobileNavigation.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="rounded-xl px-3 py-2 text-xs font-semibold transition hover:bg-white/10 hover:text-[#b6fce1]"
+              onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
+            >
+              {link.label}
+            </Link>
+          ))}
         </nav>
       </details>
     </header>
