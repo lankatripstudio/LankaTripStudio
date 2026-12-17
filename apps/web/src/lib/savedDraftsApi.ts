@@ -1,6 +1,6 @@
 import type { CartAddOnItem, ItineraryDayPlan, TourPreferences } from "@/types/travel";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 export const SAVED_DRAFT_EMAIL_KEY = "lts_saved_draft_email";
 
 export interface SavedTripData {

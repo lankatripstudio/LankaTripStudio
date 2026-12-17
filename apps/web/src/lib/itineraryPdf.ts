@@ -1,6 +1,6 @@
 import type { GeneratedPlanPayload } from "@/lib/generatedItinerary";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 
 export async function downloadItineraryPdf(plan: GeneratedPlanPayload): Promise<void> {
   const response = await fetch(`${API_BASE}/api/planning/itinerary-pdf`, {

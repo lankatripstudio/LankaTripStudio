@@ -96,13 +96,13 @@ export default function ExploreMarketplacePage() {
           <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
             <div>
               <span className="text-xs font-extrabold uppercase tracking-widest text-[#f6ff52] bg-white/10 px-3 py-1 rounded-full inline-block mb-3">
-                Model C • Direct Booking Marketplace
+                Model C • Explore and Plan
               </span>
               <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-white mb-2">
-                Book Specific Places Across Sri Lanka
+                Find Places and Experiences Across Sri Lanka
               </h1>
               <p className="text-xs sm:text-sm text-white/70 max-w-xl leading-relaxed">
-                Filter by destination or category. Book individual hotels, table reservations, VIP club passes, safaris, and private chauffeurs directly.
+                Filter by destination or category, then add your choices to your trip basket.
               </p>
             </div>
 
@@ -286,7 +286,7 @@ export default function ExploreMarketplacePage() {
                       onClick={() => openBooking(b)}
                       className="bg-[#0c0f12] text-[#f6ff52] hover:bg-black px-5 py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase transition-colors shadow-sm"
                     >
-                      Book Now
+                      Select
                     </button>
                   </div>
                 </div>

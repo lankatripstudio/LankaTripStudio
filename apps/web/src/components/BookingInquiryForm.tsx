@@ -13,7 +13,7 @@ import { todayLocalYYYYMMDD, tripDays } from "@/lib/tripDates";
 import { useLocalToday } from "@/lib/useLocalToday";
 import type { GeneratedPlanPayload } from "@/lib/generatedItinerary";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 const TIERS = [
   { value: "Budget", description: "Value-focused stays, shared or standard transfers, and essential local experiences." },
   { value: "Medium", description: "Comfortable 3–4 star hotels, a private driver-guide, and curated excursions." },
