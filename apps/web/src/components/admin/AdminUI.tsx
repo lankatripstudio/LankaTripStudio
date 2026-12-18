@@ -7,12 +7,10 @@ import { Skeleton } from "@/components/ui/Feedback";
 
 export function AdminHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-      <div>
-        <h1 className="text-3xl md:text-4xl">{title}</h1>
-        {description && <p className="mt-1.5 text-ink-soft">{description}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    <div className="mb-7">
+      <h1 className="text-3xl md:text-[2.4rem]">{title}</h1>
+      {description && <p className="mt-1.5 max-w-3xl text-ink-soft">{description}</p>}
+      {actions && <div className="mt-5 flex flex-wrap items-center gap-2 [&>*]:max-w-full">{actions}</div>}
     </div>
   );
 }
@@ -58,7 +56,7 @@ export function DataList<T>({ rows, columns, rowKey, loading, empty }: {
   if (loading) return <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div>;
   if (!rows.length) return <div className="card px-6 py-12 text-center text-ink-soft">{empty ?? "Nothing here yet."}</div>;
   return (
-    <div className="card overflow-hidden">
+    <div className="card overflow-hidden"><div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="hidden bg-sand-soft text-xs uppercase tracking-[0.1em] text-ink-faint md:table-header-group">
           <tr>{columns.map((column) => <th key={column.header} scope="col" className={cx("px-5 py-3 font-semibold", column.className)}>{column.header}</th>)}</tr>
@@ -76,7 +74,7 @@ export function DataList<T>({ rows, columns, rowKey, loading, empty }: {
           ))}
         </tbody>
       </table>
-    </div>
+    </div></div>
   );
 }
 

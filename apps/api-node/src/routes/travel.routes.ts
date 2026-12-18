@@ -3,6 +3,8 @@
  * Nothing here exposes partner or tracking links: booking buttons use /go/... and the
  * server builds the commission link only when a visitor clicks.
  */
+import { trackingConfig } from "../lib/affiliate";
+import { readSiteText } from "../lib/siteText";
 import { Router } from "express";
 import { db } from "../db";
 import { money, param, route, error } from "../lib/core";
@@ -215,6 +217,17 @@ travelRoutes.get("/hotels/:slug", route(async (req, res) => {
 }));
 
 /* ---------------- Search ---------------- */
+
+/**
+ * Public site settings for the page shell: website text the admin has edited, and the CJ page-impression
+ * tag (its script address carries the PID by CJ's design). AIDs are never sent to the browser.
+ */
+travelRoutes.get("/site-config", route(async (_req, res) => {
+  const [config, text] = await Promise.all([trackingConfig(), readSiteText()]);
+  const pid = config.impressions && /^\d{4,12}$/.test(config.pid) ? config.pid : null;
+  res.set("Cache-Control", "public, max-age=60");
+  res.json({ cjImpressionsPid: pid, text });
+}));
 
 /** Small index for the search box: every visible destination, activity and hotel. */
 travelRoutes.get("/search-index", route(async (_req, res) => {

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cx } from "@/lib/cx";
 import { Photo } from "@/components/travel/Media";
+import { SubHeroBackdrop } from "@/components/site/SubHeroBackdrop";
 
 /**
  * Opening of every detail page, in the same voice as the home page: a hand-written accent line,
@@ -17,8 +18,8 @@ export function DetailHero({ crumbs, script, title, intro, facts, actions, photo
 }) {
   const [main, second, third] = photos;
   return (
-    <section className="relative overflow-hidden bg-mist pb-14 pt-24 sm:pt-28 lg:pb-20">
-      <span aria-hidden className="pointer-events-none absolute -right-40 -top-40 size-[34rem] rounded-full bg-[radial-gradient(circle,rgb(245_174_34/0.18),transparent_68%)]" />
+    <section className="relative isolate overflow-hidden bg-mist pb-14 pt-24 sm:pt-28 lg:pb-20">
+      <SubHeroBackdrop />
       <div className="container-page relative">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs font-medium text-ink-faint">
           {crumbs.map((c, i) => (

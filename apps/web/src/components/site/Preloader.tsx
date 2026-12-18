@@ -185,7 +185,7 @@ const CSS = `
 
 @keyframes lts-pl-failsafe { to { visibility: hidden; } }
 @keyframes lts-pl-breathe { 0%,100% { opacity: .7; scale: 1; } 50% { opacity: 1; scale: 1.08; } }
-@keyframes lts-pl-reveal { to { clip-path: circle(80% at 50% 70%); } }
+@keyframes lts-pl-reveal { to { clip-path: circle(150% at 50% 70%); } }
 @keyframes lts-pl-shine { 0% { left: -60%; } 55%,100% { left: 130%; } }
 @keyframes lts-pl-enter { from { opacity: 0; translate: 0 30px; } to { opacity: 1; translate: 0 0; } }
 @keyframes lts-pl-walk { 0% { transform: rotate(-3.2deg) translateY(0); } 50% { transform: rotate(0deg) translateY(-2.5%); } 100% { transform: rotate(3.2deg) translateY(0); } }

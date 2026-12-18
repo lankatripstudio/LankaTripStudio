@@ -23,7 +23,7 @@ export interface LinkPreview {
   duplicate?: { name: string; slug: string } | null;
 }
 export interface AffiliateSettings {
-  pid: string; clickDomain: string;
+  pid: string; clickDomain: string; impressions: boolean;
   programs: { partnerKey: string; name: string; advertiserId: string; aid: string; enabled: boolean; kind: string; ready: boolean }[];
 }
 export interface ClickReport {
@@ -42,7 +42,7 @@ export const setTravelVisibility = (type: "hotels" | "tours", id: string, isVisi
 export const previewLink = (url: string, kind: "hotel" | "activity" | "any", exceptId?: string | null) =>
   adminJson<LinkPreview>("/affiliate/preview", { method: "POST", body: JSON.stringify({ url, kind, exceptId: exceptId ?? undefined }) });
 export const fetchAffiliate = () => adminJson<AffiliateSettings>("/affiliate");
-export const saveAffiliate = (input: { pid: string; programs: { partnerKey: string; aid: string; advertiserId: string; enabled: boolean }[] }) =>
+export const saveAffiliate = (input: { pid: string; impressions?: boolean; programs: { partnerKey: string; aid: string; advertiserId: string; enabled: boolean }[] }) =>
   adminJson<{ saved: boolean }>("/affiliate", { method: "PUT", body: JSON.stringify(input) });
 export const fetchClicks = (days: number) => adminJson<ClickReport>(`/affiliate/clicks?days=${days}`);
 
@@ -57,3 +57,7 @@ export const googleMatchAll = (redo = false) => adminJson<GoogleStatus["job"]>("
 export const googleSearch = (id: string, query?: string) => adminJson<GoogleCandidate[]>(`/travel/hotels/${id}/google-search`, { method: "POST", body: JSON.stringify(query ? { query } : {}) });
 export const setGooglePlace = (id: string, placeId: string, name: string) =>
   adminJson<AdminHotel>(`/travel/hotels/${id}/google`, { method: "PUT", body: JSON.stringify({ placeId, name }) });
+
+export const fetchSiteText = () => adminJson<{ text: Record<string, string> }>("/site-text");
+export const saveSiteText = (text: Record<string, string>) =>
+  adminJson<{ text: Record<string, string> }>("/site-text", { method: "PUT", body: JSON.stringify({ text }) });

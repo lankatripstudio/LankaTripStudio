@@ -84,3 +84,14 @@ export async function getHotel(slug: string) {
 }
 
 export const isSlug = (value: string) => /^[a-z0-9][a-z0-9-]{0,119}$/.test(value);
+
+/** Page-shell settings from the admin. Never throws: a missing setting must not break a page. */
+export interface SiteConfig { cjImpressionsPid: string | null; text: Record<string, string> }
+export async function getSiteConfig(): Promise<SiteConfig> {
+  "use cache"; cacheLife("minutes"); cacheTag("travel");
+  try {
+    const config = await get<Partial<SiteConfig>>("/site-config");
+    const text = config.text && typeof config.text === "object" ? config.text : {};
+    return { cjImpressionsPid: config.cjImpressionsPid ?? null, text };
+  } catch { return { cjImpressionsPid: null, text: {} }; }
+}

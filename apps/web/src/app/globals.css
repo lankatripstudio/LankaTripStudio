@@ -144,3 +144,24 @@
 @media (prefers-reduced-motion: reduce) {
   .doc-kenburns, .doc-grain::after, .doc-rise, .doc-line { animation: none !important; }
 }
+
+/* Admin sidebar: a slim scrollbar that stays visible on the dark background. */
+@layer components {
+  .admin-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+  .admin-scroll::-webkit-scrollbar { width: 6px; }
+  .admin-scroll::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.25); border-radius: 999px; }
+}
+
+/* Phones: a page with its own booking bar shows that bar instead of the tab bar. */
+body:has(.lts-bookbar) .lts-tabbar { display: none; }
+
+/* The star on "Plan my trip": a gentle twinkle that draws the eye without shouting. */
+@keyframes lts-twinkle { 0%, 70%, 100% { transform: rotate(0) scale(1); opacity: 1; } 80% { transform: rotate(18deg) scale(1.25); opacity: .85; } 90% { transform: rotate(-8deg) scale(.95); } }
+.lts-twinkle { animation: lts-twinkle 2.8s ease-in-out infinite; transform-origin: center; }
+.group:hover .lts-twinkle { animation-duration: 1s; }
+@media (prefers-reduced-motion: reduce) { .lts-twinkle { animation: none; } }
+
+/* Compass needle drifting slowly (home page "Two ways" section). */
+@keyframes lts-spin-slow { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(18deg); } }
+.lts-spin-slow { animation: lts-spin-slow 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .lts-spin-slow { animation: none; } }

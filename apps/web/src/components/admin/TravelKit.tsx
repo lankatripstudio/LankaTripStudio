@@ -49,11 +49,17 @@ export function PartnerLinkField({ label, kind, value, onChange, onSuggest, exce
     const timer = window.setTimeout(async () => {
       last.current = url;
       setBusy(true);
-      try { setPreview(await previewLink(url, kind, exceptId)); }
+      try {
+        const next = await previewLink(url, kind, exceptId);
+        setPreview(next);
+        // Replace the pasted link with the clean partner page straight away (other people's tracking removed).
+        if (next.ok && next.changed && next.cleanUrl) { last.current = next.cleanUrl; onChange(next.cleanUrl); }
+      }
       catch (caught) { setPreview({ ok: false, message: (caught as Error).message }); }
       finally { setBusy(false); }
     }, 450);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onChange is a new function on every render
   }, [value, kind, exceptId]);
 
   const copy = async (text: string) => { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1600); };
@@ -72,9 +78,7 @@ export function PartnerLinkField({ label, kind, value, onChange, onSuggest, exce
         <div className="mt-2 space-y-2 rounded-xl border border-line bg-white p-3 text-xs">
           <p className="flex items-center gap-1.5 font-semibold text-ok"><CheckCircle2 size={14} /> {preview.partnerName} link</p>
           {preview.changed && (
-            <p className="text-ink-soft">Tracking and session parts were removed, so only our commission link is used. Saved as:
-              <button type="button" onClick={() => { onChange(preview.cleanUrl!); last.current = preview.cleanUrl!; }} className="ml-1 break-all font-mono text-lagoon underline">{preview.cleanUrl}</button>
-            </p>
+            <p className="text-ink-soft">Other tracking and session parts were removed from the pasted link, so only our commission link is used.</p>
           )}
           {preview.duplicate && (
             <p className="flex items-start gap-1.5 font-medium text-warn"><AlertTriangle size={14} className="mt-px shrink-0" /> Already in the catalog as “{preview.duplicate.name}”.</p>

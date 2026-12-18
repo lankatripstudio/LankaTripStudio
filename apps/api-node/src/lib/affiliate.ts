@@ -35,9 +35,23 @@ function parseUrl(value: string): URL | null {
   } catch { return null; }
 }
 
+/**
+ * A pasted CJ link (https://www.anrdoezrs.net/click-PID-AID?url=…) is unwrapped to the partner page inside it,
+ * so admins can paste either a partner page or a link from CJ's link generator.
+ */
+export function unwrapCjLink(value: string): string {
+  const url = parseUrl(value);
+  if (!url) return value.trim();
+  const host = url.hostname.toLowerCase();
+  const isCj = CJ_CLICK_DOMAINS.includes(host) || CJ_CLICK_DOMAINS.includes(`www.${host}`);
+  if (!isCj || !/^\/(click|links)-/i.test(url.pathname)) return value.trim();
+  const inner = url.searchParams.get("url");
+  return inner && parseUrl(inner) ? inner.trim() : value.trim();
+}
+
 /** Which partner a link belongs to, or null. Only the partner's own domain (or a subdomain) counts. */
 export function detectPartner(value: string): PartnerKey | null {
-  const url = parseUrl(value);
+  const url = parseUrl(unwrapCjLink(value));
   if (!url) return null;
   const host = url.hostname.toLowerCase();
   for (const partner of Object.values(PARTNERS)) {
@@ -52,9 +66,16 @@ export function detectPartner(value: string): PartnerKey | null {
  * removing every parameter makes sure the only tracking added is ours.
  */
 export function cleanPartnerUrl(value: string): string | null {
-  const url = parseUrl(value);
-  if (!url || !detectPartner(value)) return null;
+  const page = unwrapCjLink(value);
+  const url = parseUrl(page);
+  const partner = detectPartner(page);
+  if (!url || !partner) return null;
   url.protocol = "https:";
+  // Mobile and secure hosts (m.booking.com, secure.booking.com …) become the main site, so one hotel has one link.
+  url.hostname = `www.${PARTNERS[partner].domain}`;
+  url.port = "";
+  // Booking.com: /hotel/lk/name.en-gb.html → /hotel/lk/name.html (Booking shows each visitor their own language).
+  if (partner === "booking") url.pathname = url.pathname.replace(/\.[a-z]{2}(?:-[a-z]{2,4})?\.html$/i, ".html");
   url.search = "";
   url.hash = "";
   url.username = "";
@@ -67,7 +88,11 @@ export function sidFor(itemType: "hotel" | "activity" | "preview", slug: string)
   return `lts-${itemType === "activity" ? "act" : itemType === "hotel" ? "htl" : "prv"}-${slug}`.replace(/[^a-z0-9-]/gi, "").slice(0, 60);
 }
 
-export interface TrackingConfig { pid: string; clickDomain: string; aids: Partial<Record<PartnerKey, { aid: string; enabled: boolean }>> }
+export interface TrackingConfig {
+  pid: string; clickDomain: string; aids: Partial<Record<PartnerKey, { aid: string; enabled: boolean }>>;
+  /** CJ's page-impression tag (am.js) on public pages. On unless an admin switches it off. */
+  impressions: boolean;
+}
 
 let cache: { at: number; config: TrackingConfig } | null = null;
 export function clearTrackingCache() { cache = null; }
@@ -75,7 +100,7 @@ export function clearTrackingCache() { cache = null; }
 export async function trackingConfig(): Promise<TrackingConfig> {
   if (cache && Date.now() - cache.at < 30_000) return cache.config;
   const [settings, programs] = await Promise.all([
-    db.appSetting.findMany({ where: { key: { in: ["cj.pid", "cj.clickDomain"] } } }),
+    db.appSetting.findMany({ where: { key: { in: ["cj.pid", "cj.clickDomain", "cj.impressions"] } } }),
     db.affiliateProgram.findMany(),
   ]);
   const setting = (key: string) => settings.find((row) => row.key === key)?.value.trim() ?? "";
@@ -87,7 +112,8 @@ export async function trackingConfig(): Promise<TrackingConfig> {
     const aid = row?.aid.trim() || (process.env[`CJ_AID_${key.toUpperCase()}`] ?? "").trim();
     aids[key] = { aid, enabled: row ? row.enabled : true };
   }
-  const config = { pid, clickDomain: CJ_CLICK_DOMAINS.includes(domain) ? domain : DEFAULT_CLICK_DOMAIN, aids };
+  const impressions = setting("cj.impressions") !== "off";
+  const config = { pid, clickDomain: CJ_CLICK_DOMAINS.includes(domain) ? domain : DEFAULT_CLICK_DOMAIN, aids, impressions };
   cache = { at: Date.now(), config };
   return config;
 }
@@ -119,7 +145,7 @@ const titleCase = (value: string) => value.replace(/\b([a-z])/g, (letter) => let
  */
 export function suggestFromUrl(rawUrl: string): { partner: PartnerKey | null; name: string; place: string; tourId: string } {
   const partner = detectPartner(rawUrl);
-  const url = parseUrl(rawUrl);
+  const url = parseUrl(unwrapCjLink(rawUrl));
   const out = { partner, name: "", place: "", tourId: "" };
   if (!partner || !url) return out;
   const parts = url.pathname.split("/").filter(Boolean).map((part) => decodeURIComponent(part));

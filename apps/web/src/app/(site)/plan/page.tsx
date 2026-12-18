@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "Plan your trip" };
 export default function PlanPage() {
   return (
     <>
-      <PageIntro eyebrow="Trip planner" title="Let's shape your Sri Lanka trip">
-        Four short steps. Your answers stay on this device until you choose to save or send them.
+      <PageIntro compact eyebrow="Trip planner" title="Let's shape your Sri Lanka trip">
+        Three short steps, then your day-by-day route. Your answers stay on this device until you save them.
       </PageIntro>
       <Suspense fallback={<div className="container-page py-16"><Skeleton className="h-[32rem]" /></div>}>
         <PlannerWizard />

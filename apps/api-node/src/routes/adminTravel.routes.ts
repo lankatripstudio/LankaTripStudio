@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { id, money, now, param, route, error } from "../lib/core";
 import { requireRole } from "../middleware/auth";
+import { readSiteText, siteTextInput, writeSiteText } from "../lib/siteText";
 import { isAllowedImageUrl, normalizeImageUrl } from "../lib/imageUrl";
 import { slugify } from "../lib/slug";
 import { PARTNERS, PARTNER_KEYS, cleanPartnerUrl, clearTrackingCache, commissionLink, detectPartner, sidFor, suggestFromUrl, trackingConfig, type PartnerKey } from "../lib/affiliate";
@@ -15,6 +16,7 @@ import { clearPlacesKeyCache, matchHotel, placesKey, searchHotel, nameMatch, km 
 export const adminTravelRoutes = Router();
 adminTravelRoutes.use("/travel", requireRole("Admin"));
 adminTravelRoutes.use("/affiliate", requireRole("Admin"));
+adminTravelRoutes.use("/site-text", requireRole("Admin"));
 
 /* ---------------- Input rules ---------------- */
 
@@ -270,6 +272,20 @@ adminTravelRoutes.patch("/travel/:type/:id/visibility", route(async (req, res) =
   res.json({ id: itemId, isVisible });
 }));
 
+/* ---------------- Website text ---------------- */
+
+adminTravelRoutes.get("/site-text", route(async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ text: await readSiteText() });
+}));
+
+adminTravelRoutes.put("/site-text", route(async (req, res) => {
+  const { text } = parse(z.object({ text: siteTextInput }), req.body);
+  const saved = await writeSiteText(text);
+  await audit(req.user!.id, "Modified", "WebsiteText", "site", null, { edited: Object.keys(saved).length });
+  res.json({ text: saved });
+}));
+
 /* ---------------- Affiliate settings ---------------- */
 
 const NUMBER = /^\d{4,12}$/;
@@ -279,7 +295,7 @@ adminTravelRoutes.get("/affiliate", route(async (_req, res) => {
   const programs = await db.affiliateProgram.findMany();
   res.set("Cache-Control", "no-store");
   res.json({
-    pid: config.pid, clickDomain: config.clickDomain,
+    pid: config.pid, clickDomain: config.clickDomain, impressions: config.impressions,
     programs: PARTNER_KEYS.map((key) => {
       const row = programs.find((program) => program.partnerKey === key);
       return { partnerKey: key, name: PARTNERS[key].name, advertiserId: row?.advertiserId || PARTNERS[key].advertiserId,
@@ -291,6 +307,7 @@ adminTravelRoutes.get("/affiliate", route(async (_req, res) => {
 
 const affiliateInput = z.object({
   pid: z.string().trim().refine((value) => value === "" || NUMBER.test(value), "The PID is a number from your CJ account."),
+  impressions: z.boolean().optional(),
   programs: z.array(z.object({
     partnerKey: z.enum(PARTNER_KEYS as [PartnerKey, ...PartnerKey[]]),
     aid: z.string().trim().refine((value) => value === "" || NUMBER.test(value), "An AID is a number from a CJ link."),
@@ -303,6 +320,8 @@ adminTravelRoutes.put("/affiliate", route(async (req, res) => {
   const input = parse(affiliateInput, req.body);
   await db.$transaction([
     db.appSetting.upsert({ where: { key: "cj.pid" }, create: { key: "cj.pid", value: input.pid }, update: { value: input.pid } }),
+    ...(input.impressions === undefined ? [] : [db.appSetting.upsert({ where: { key: "cj.impressions" },
+      create: { key: "cj.impressions", value: input.impressions ? "on" : "off" }, update: { value: input.impressions ? "on" : "off" } })]),
     ...input.programs.map((program) => db.affiliateProgram.upsert({ where: { partnerKey: program.partnerKey },
       create: { partnerKey: program.partnerKey, name: PARTNERS[program.partnerKey].name, aid: program.aid,
         advertiserId: program.advertiserId || PARTNERS[program.partnerKey].advertiserId, enabled: program.enabled },

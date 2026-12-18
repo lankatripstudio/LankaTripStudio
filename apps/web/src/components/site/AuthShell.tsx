@@ -1,34 +1,38 @@
-import type { ReactNode } from "react";
-import { Logo } from "@/components/site/Logo";
-import { Mountains } from "@/components/site/Patterns";
+import { Suspense, type ReactNode } from "react";
+import { SiteHeader } from "@/components/site/SiteHeader";
 
-/** Split layout for sign-in screens: calm photo on one side, the form on the other. */
-export function AuthShell({ title, subtitle, image = "/images/opt/hero-mirissa-1280.webp", quote, children }: {
-  title: string; subtitle?: ReactNode; image?: string; quote?: string; children: ReactNode;
+/**
+ * Sign-in and sign-up screens: the shared island backdrop, the site menu, and one card in the middle —
+ * an illustration on the left, the form on the right. On phones the illustration becomes a short banner.
+ */
+export function AuthShell({ title, subtitle, image, imageAlt, footer, children, nav = true }: {
+  title: string; subtitle?: ReactNode; image: "sigiriya" | "beach"; imageAlt: string; footer?: ReactNode; children: ReactNode; nav?: boolean;
 }) {
+  const base = `/images/opt/auth-${image}`;
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-lagoon lg:flex lg:flex-col">
-        <Mountains className="text-lagoon-deep" />
-        <div className="relative px-10 pt-8"><Logo light /></div>
-        <div className="relative flex flex-1 items-center justify-center px-10">
-          <div className="relative w-full max-w-[19rem]">
-            <div aria-hidden className="absolute -bottom-8 -right-12 size-64 rounded-full bg-sun" />
-            <div aria-hidden className="absolute -left-8 top-10 size-5 rounded-full bg-leaf" />
+    <div className="relative isolate flex min-h-dvh flex-col">
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/opt/subhero-1920.webp" srcSet="/images/opt/subhero-960.webp 960w, /images/opt/subhero-1920.webp 1920w" sizes="100vw" alt=""
+          className="size-full object-cover object-[20%_100%] sm:object-bottom" />
+      </div>
+      {nav && <Suspense fallback={null}><SiteHeader /></Suspense>}
+
+      <main id="main" className="flex flex-1 items-center justify-center px-4 pb-28 pt-24 sm:px-6 sm:pt-28 lg:pb-16">
+        <div className="doc-rise grid w-full max-w-[54rem] overflow-hidden rounded-[2rem] bg-white/95 p-2.5 shadow-[0_40px_80px_-40px_rgb(22_58_56/0.45)] ring-1 ring-black/5 backdrop-blur md:grid-cols-[0.85fr_1fr]">
+          <div className="relative h-40 overflow-hidden rounded-[1.5rem] sm:h-52 md:h-auto md:min-h-[32rem]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={image} alt="" className="relative aspect-[4/5] w-full rounded-t-full rounded-b-[2rem] border-[6px] border-white object-cover shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)]" />
+            <img src={`${base}-800.webp`} srcSet={`${base}-480.webp 480w, ${base}-800.webp 800w`} sizes="(min-width: 768px) 24rem, 100vw"
+              alt={imageAlt} className="absolute inset-0 size-full object-cover object-[50%_62%] md:object-center" />
+          </div>
+          <div className="flex flex-col justify-center px-4 pb-6 pt-7 sm:px-8 md:px-10 md:py-10">
+            <h1 className="text-[1.9rem] font-extrabold leading-tight text-lagoon-deep sm:text-[2.2rem]">{title}</h1>
+            {subtitle && <div className="mt-1.5 text-ink-soft">{subtitle}</div>}
+            <div className="mt-7">{children}</div>
+            {footer && <div className="mt-7 text-center text-sm text-ink-soft">{footer}</div>}
           </div>
         </div>
-        {quote && <p className="relative mx-10 mb-14 max-w-md text-2xl font-semibold leading-snug text-white">{quote}</p>}
-      </div>
-      <div className="flex flex-col px-6 py-8 sm:px-12">
-        <div className="lg:hidden"><Logo /></div>
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-12">
-          <h1 className="text-4xl">{title}</h1>
-          {subtitle && <div className="mt-2 text-ink-soft">{subtitle}</div>}
-          <div className="mt-8">{children}</div>
-        </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

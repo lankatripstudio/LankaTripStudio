@@ -6,7 +6,7 @@ export function MobileBookBar({ type, slug, partner, planHref, from, note }: {
   type: "hotel" | "activity"; slug: string; partner: PartnerKey | null; planHref: string; from: string; note?: string;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_30px_-18px_rgb(22_58_56/0.5)] backdrop-blur lg:hidden">
+    <div className="lts-bookbar fixed inset-x-0 bottom-0 z-[51] border-t border-line bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_30px_-18px_rgb(22_58_56/0.5)] backdrop-blur lg:hidden">
       {note && <p className="mb-2 truncate text-center text-xs text-ink-faint">{note}</p>}
       <div className="flex gap-2">
         <Link href={planHref} className="flex h-12 flex-1 items-center justify-center rounded-full border border-line font-semibold text-ink">Plan with us</Link>

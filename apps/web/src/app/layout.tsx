@@ -3,6 +3,7 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { LanguageProvider } from "@/lib/i18n";
 import { BootMarker } from "@/components/site/BootMarker";
+import { getSiteConfig } from "@/lib/travel";
 
 // Marks the page so scroll-reveal styles only apply when JavaScript is running.
 const REVEAL_READY = "document.documentElement.classList.add('js-reveal')";
@@ -18,13 +19,19 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <link rel="preload" href="/fonts/kaushan-script-latin-400-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen">
-        <LanguageProvider>
+        <SiteText>
           <AuthProvider>{children}</AuthProvider>
-        </LanguageProvider>
+        </SiteText>
         <BootMarker />
       </body>
     </html>
   );
+}
+
+/** Website text edited in admin → Website text (cached for a few minutes). */
+async function SiteText({ children }: { children: React.ReactNode }) {
+  const { text } = await getSiteConfig();
+  return <LanguageProvider overrides={text}>{children}</LanguageProvider>;
 }
 
 export const metadata: Metadata = {

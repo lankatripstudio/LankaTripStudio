@@ -7,8 +7,8 @@ export const metadata: Metadata = { title: "Create an account" };
 
 export default function RegisterPage() {
   return (
-    <AuthShell title="Create your account" image="/images/opt/hero-ella-1280.webp" quote="Save your routes and pick them up from any device."
-      subtitle={<>Already have one? <Link href="/login" className="font-semibold text-lagoon">Sign in</Link></>}>
+    <AuthShell title="Create account" subtitle="Start planning your Sri Lanka journey" image="beach" imageAlt="Illustration of a palm-lined beach in Sri Lanka"
+      footer={<>Already have an account? <Link href="/login" className="font-semibold text-lagoon hover:underline">Sign in</Link></>}>
       <RegisterForm />
     </AuthShell>
   );

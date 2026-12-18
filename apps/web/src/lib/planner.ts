@@ -13,7 +13,8 @@ export const PLANNER_STORAGE_KEY = "lts_planner_state_v2";
 
 export interface PlannerState {
   step: number;
-  model: "A" | "B";
+  /** Always "B": travellers plan the route themselves and book with partners. */
+  model: "B";
   preferences: TourPreferences;
   departureDate: string;
   itinerary: ItineraryDayPlan[] | null;
@@ -49,7 +50,7 @@ export function initialState(query: URLSearchParams): PlannerState {
     preferences.startDate = dateAfter(todayLocalYYYYMMDD(), 30);
     departureDate = dateAfter(preferences.startDate, days - 1);
   }
-  return { step: 0, model: query.get("model") === "A" ? "A" : "B", preferences, departureDate, itinerary: null };
+  return { step: 0, model: "B", preferences, departureDate, itinerary: null };
 }
 
 export function tripLength(state: Pick<PlannerState, "preferences" | "departureDate">): number {
@@ -151,7 +152,7 @@ export function loadState(): PlannerState | null {
     const raw = sessionStorage.getItem(PLANNER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PlannerState;
-    return parsed?.preferences ? { ...parsed, preferences: { ...defaultPreferences(), ...parsed.preferences } } : null;
+    return parsed?.preferences ? { ...parsed, model: "B", preferences: { ...defaultPreferences(), ...parsed.preferences } } : null;
   } catch {
     return null;
   }

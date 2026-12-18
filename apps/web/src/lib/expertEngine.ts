@@ -1,7 +1,7 @@
 /**
  * Lanka Trip Studio — Expert System Engine
  * ----------------------------------------
- * Rule-based "brain" shared by Model A and Model B. It decides:
+ * Rule-based "brain" behind the trip planner. It decides:
  *   1. WHICH destinations to visit  → interests + Haversine distance + destination priority
  *   2. HOW MANY destinations        → trip length + pace (Relaxed / Moderate / Fast)
  *   3. HOW MANY DAYS in each city   → day-based priority queue (each city's ideal stay)

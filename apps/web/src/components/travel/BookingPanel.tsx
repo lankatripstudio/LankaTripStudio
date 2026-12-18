@@ -38,7 +38,7 @@ export function BookingPanel({ type, slug, partners, planHref, title, priceLine,
           <ShieldCheck size={15} className="mt-0.5 shrink-0 text-palm" aria-hidden />
           <span>
             {hasPartner
-              ? <>Partner buttons open the partner’s site in a new tab, where prices and availability are set. <Link href="/affiliate-disclosure" className="underline underline-offset-2 hover:text-lagoon">How this works</Link>.</>
+              ? <>Partner buttons open the partner’s site in a new tab, where prices and availability are set.</>
               : <>Planning with us is free and there is no obligation to book.</>}
           </span>
         </p>

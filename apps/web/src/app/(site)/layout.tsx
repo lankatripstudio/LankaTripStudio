@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { CjImpressions } from "@/components/site/CjImpressions";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -11,6 +12,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       {/* Decorative shapes and slide-in animations may poke out sideways; never let them cause sideways scrolling. */}
       <main id="main" className="overflow-x-clip">{children}</main>
       <SiteFooter />
+      <Suspense fallback={null}><CjImpressions /></Suspense>
     </>
   );
 }

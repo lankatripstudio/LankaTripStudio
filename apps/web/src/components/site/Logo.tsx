@@ -2,9 +2,11 @@ import Link from "next/link";
 import { cx } from "@/lib/cx";
 
 /** Logo mark + wordmark set in the same lettering as the logo artwork: LANKA TRIP / — STUDIO —. */
-export function Logo({ light = false, className, size = "md" }: { light?: boolean; className?: string; size?: "md" | "lg" }) {
+export function Logo({ light = false, className, size = "md", href = "/", label = "Lanka Trip Studio home" }: {
+  light?: boolean; className?: string; size?: "md" | "lg"; href?: string; label?: string;
+}) {
   return (
-    <Link href="/" className={cx("group flex items-center gap-2.5", className)} aria-label="Lanka Trip Studio home">
+    <Link href={href} className={cx("group flex items-center gap-2.5", className)} aria-label={label}>
       <Mark className={size === "lg" ? "size-12" : "size-10"} />
       <Wordmark light={light} size={size} />
     </Link>

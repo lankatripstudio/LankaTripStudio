@@ -7,10 +7,9 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (
-    <AuthShell title="Welcome back" quote="The slow road is the one you remember."
-      subtitle={<>New here? <Link href="/register" className="font-semibold text-lagoon">Create an account</Link></>}>
+    <AuthShell title="Welcome back" subtitle="Sign in to continue your journey" image="sigiriya" imageAlt="Illustration of Sigiriya rock above a calm lake"
+      footer={<>Don&apos;t have an account? <Link href="/register" className="font-semibold text-lagoon hover:underline">Sign up</Link></>}>
       <LoginForm />
-      <p className="mt-8 text-center text-sm text-ink-faint"><Link href="/" className="hover:text-lagoon">← Back to Lanka Trip Studio</Link></p>
     </AuthShell>
   );
 }

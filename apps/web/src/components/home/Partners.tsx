@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useT } from "@/lib/i18n";
 import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import { Reveal } from "@/components/site/Reveal";
@@ -29,7 +28,7 @@ export function Partners() {
           ))}
         </ul>
         <p className="mt-6 text-center text-xs text-ink-faint">
-          {t("partners.note")} <Link href="/affiliate-disclosure" className="font-semibold text-lagoon underline-offset-2 hover:underline">{t("partners.more")}</Link>
+          {t("partners.note")}
         </p>
       </div>
     </section>

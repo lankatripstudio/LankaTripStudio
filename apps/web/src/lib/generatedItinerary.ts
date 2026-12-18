@@ -11,7 +11,7 @@ export interface PlannedHotel {
 }
 
 export interface GeneratedPlanPayload {
-  model: "A" | "B";
+  model: "B";
   arrivalDate: string;
   departureDate: string;
   guestsSummary: { adults: number; children: number; childrenAges: number[] };
@@ -45,7 +45,7 @@ export function stopIndexForDay(days: ItineraryDayPlan[], dayIndex: number): num
   return stopIndex;
 }
 
-export function buildGeneratedPlan(model: "A" | "B", preferences: TourPreferences,
+export function buildGeneratedPlan(model: "B", preferences: TourPreferences,
   departureDate: string, days: ItineraryDayPlan[], hotels: PlannedHotel[]): GeneratedPlanPayload {
   return {
     model, arrivalDate: preferences.startDate, departureDate,

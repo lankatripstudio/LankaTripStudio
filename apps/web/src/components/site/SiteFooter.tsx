@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Mail, MapPin } from "lucide-react";
-import { CONTACT } from "@/lib/site";
+import { Mail, MapPin, Phone } from "lucide-react";
 import { useT, type TKey } from "@/lib/i18n";
 import { Logo } from "@/components/site/Logo";
 import { useYear } from "@/components/site/FooterYear";
@@ -18,8 +17,7 @@ const COLUMNS: { title: TKey; links: { href: string; key: TKey }[] }[] = [
     { href: "/login", key: "nav.signIn" }, { href: "/register", key: "footer.create" } ] },
   { title: "footer.company", links: [
     { href: "/about", key: "footer.aboutLink" }, { href: "/contact", key: "footer.contact" },
-    { href: "/privacy", key: "footer.privacy" }, { href: "/terms", key: "footer.terms" },
-    { href: "/affiliate-disclosure", key: "footer.affiliate" } ] },
+    { href: "/privacy", key: "footer.privacy" }, { href: "/terms", key: "footer.terms" } ] },
 ];
 
 export function SiteFooter() {
@@ -46,8 +44,9 @@ export function SiteFooter() {
             <Logo light size="lg" />
             <p className="mt-5 text-[0.9rem] leading-relaxed">{t("footer.about")}</p>
             <ul className="mt-6 space-y-2.5 text-sm">
-              <li className="flex items-center gap-2.5"><Mail size={16} className="text-sun" /><a href={`mailto:${CONTACT.email}`} className="hover:text-white">{CONTACT.email}</a></li>
-              <li className="flex items-center gap-2.5"><MapPin size={16} className="text-sun" />{CONTACT.address}</li>
+              {t("contact.email") && <li className="flex items-center gap-2.5"><Mail size={16} className="text-sun" /><a href={`mailto:${t("contact.email")}`} className="hover:text-white">{t("contact.email")}</a></li>}
+              {t("contact.phone") && <li className="flex items-center gap-2.5"><Phone size={16} className="text-sun" /><a href={`tel:${t("contact.phone").replace(/[^+\d]/g, "")}`} className="hover:text-white">{t("contact.phone")}</a></li>}
+              {t("contact.address") && <li className="flex items-center gap-2.5"><MapPin size={16} className="text-sun" />{t("contact.address")}</li>}
             </ul>
           </div>
           {COLUMNS.map((column) => (
@@ -60,7 +59,8 @@ export function SiteFooter() {
           ))}
         </div>
         <div className="border-t border-white/10">
-          <div className="container-page flex flex-col gap-3 py-6 text-[0.8rem] text-white/55 md:flex-row md:items-center md:justify-between">
+          {/* Extra room on phones so the bottom tab bar never covers the last line */}
+          <div className="container-page flex flex-col gap-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-6 text-[0.8rem] text-white/55 md:flex-row md:items-center md:justify-between lg:pb-6">
             <p>{t("footer.rights", { year })}</p>
           </div>
         </div>

@@ -7,7 +7,7 @@ import { PACES } from "@/lib/site";
 import { usePublicCatalog } from "@/lib/usePublicCatalog";
 import { planDestinations, tooManyPinned } from "@/lib/expertEngine";
 import { maxDestinations } from "@/lib/routeFeasibility";
-import { Chip, ChoiceCard, Group, StepTitle } from "@/components/plan/Choice";
+import { Chip, ChoiceCard, Group, OptionTile, StepTitle } from "@/components/plan/Choice";
 import { Alert } from "@/components/ui/Feedback";
 import type { CityData, TourPreferences } from "@/types/travel";
 
@@ -34,11 +34,11 @@ export function StepStyle({ state, update, cities }: { state: PlannerState; upda
       <StepTitle title="What kind of trip feels right?">The planner uses these answers to choose places, the order, and how long to stay in each.</StepTitle>
 
       <Group title="How would you like to plan?">
-        <div className="grid gap-3 md:grid-cols-2">
-          <ChoiceCard selected={p.planningType === "experience"} onClick={() => update({ planningType: "experience" })}
-            icon={<Sparkles size={19} />} title="Suggest places for me" description="Choose what you love and we pick the destinations." />
-          <ChoiceCard selected={p.planningType === "destination"} onClick={() => update({ planningType: "destination" })}
-            icon={<MapPinned size={19} />} title="I know where I want to go" description="Pick your places — we fill any gaps and plan the days." />
+        <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+          <OptionTile selected={p.planningType === "experience"} onClick={() => update({ planningType: "experience" })}
+            icon={<Sparkles size={17} />} title="Suggest places for me" line="Choose what you love; we pick the places." />
+          <OptionTile selected={p.planningType === "destination"} onClick={() => update({ planningType: "destination" })}
+            icon={<MapPinned size={17} />} title="I know where to go" line="Pick your places; we plan the days." />
         </div>
       </Group>
 
@@ -53,7 +53,7 @@ export function StepStyle({ state, update, cities }: { state: PlannerState; upda
             ))}
           </div>
           {preview && preview.autoAdded.length > 0 && (
-            <div className="mt-5 rounded-2xl bg-lagoon-soft/60 p-4 text-sm">
+            <div className="mt-4 rounded-xl bg-lagoon-soft/50 p-3.5 text-sm">
               <p className="flex items-center gap-2 font-semibold text-lagoon-deep"><Compass size={16} /> The planner will also add:</p>
               <ul className="mt-2 space-y-1 text-ink-soft">
                 {preview.stops.filter((stop) => !stop.pinned).map((stop) => (
@@ -69,7 +69,7 @@ export function StepStyle({ state, update, cities }: { state: PlannerState; upda
 
       <Group title={p.planningType === "experience" ? "What do you love?" : "What do you love? (optional)"}
         hint={p.planningType === "experience" ? "Choose one or more" : "Helps us fill any gaps"}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           {interests.map((interest) => (
             <ChoiceCard key={interest.id} selected={p.interests.includes(interest.id)} onClick={() => update({ interests: toggle(p.interests, interest.id) })}
               title={interest.label} description={interest.hint} />
@@ -78,12 +78,12 @@ export function StepStyle({ state, update, cities }: { state: PlannerState; upda
       </Group>
 
       <Group title="Your pace">
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
           {PACES.map((pace) => (
-            <ChoiceCard key={pace.id} selected={p.pace === pace.id} onClick={() => update({ pace: pace.id })} title={pace.label}
-              description={<><span className="block font-medium text-ink">{pace.line}</span><span className="mt-1 block">{pace.detail}</span></>} />
+            <OptionTile key={pace.id} selected={p.pace === pace.id} onClick={() => update({ pace: pace.id })} title={pace.label} line={pace.line} />
           ))}
         </div>
+        <p className="mt-2.5 text-xs text-ink-faint">{PACES.find((pace) => pace.id === p.pace)?.detail}</p>
       </Group>
     </div>
   );

@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
+import { SubHeroBackdrop } from "@/components/site/SubHeroBackdrop";
 
 /** Opening of a list page: a calm editorial header with a hand-written accent and a few numbers. */
 export function ListIntro({ script, title, children, stats }: { script: string; title: string; children: ReactNode; stats: { value: string; label: string }[] }) {
   return (
-    <header className="relative overflow-hidden pb-10 pt-32 sm:pt-36">
-      <span aria-hidden className="pointer-events-none absolute -right-32 -top-40 size-[30rem] rounded-full bg-[radial-gradient(circle,rgb(245_174_34/0.22),transparent_65%)]" />
+    <header className="relative isolate overflow-hidden pb-14 pt-28 sm:pt-36 md:pb-20">
+      <SubHeroBackdrop />
       <div className="container-page relative">
         <p className="script doc-rise text-3xl">{script}</p>
         <h1 className="doc-rise mt-3 max-w-4xl text-balance text-[clamp(2.4rem,6vw,4.4rem)] font-extrabold leading-[1.05] tracking-tight text-ink" style={{ ["--d" as string]: "100ms" }}>{title}</h1>
