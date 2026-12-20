@@ -12,6 +12,10 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser<Guid>, Identi
 
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Listing> Listings => Set<Listing>();
+    public DbSet<City> Cities => Set<City>();
+    public DbSet<CityActivity> CityActivities => Set<CityActivity>();
+    public DbSet<AgencyPackage> AgencyPackages => Set<AgencyPackage>();
+    public DbSet<TripDestination> TripDestinations => Set<TripDestination>();
     public DbSet<TripDraft> TripDrafts => Set<TripDraft>();
     public DbSet<ItineraryItem> ItineraryItems => Set<ItineraryItem>();
     public DbSet<Quote> Quotes => Set<Quote>();
@@ -19,6 +23,7 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser<Guid>, Identi
     public DbSet<PaymentLedger> PaymentLedgers => Set<PaymentLedger>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<PartnerAgreement> PartnerAgreements => Set<PartnerAgreement>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -29,6 +34,11 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser<Guid>, Identi
         builder.Entity<TripDraft>().HasIndex(t => t.ReferenceCode).IsUnique();
         builder.Entity<Booking>().HasIndex(b => b.BookingReference).IsUnique();
         builder.Entity<Voucher>().HasIndex(v => v.VoucherCode).IsUnique();
+        builder.Entity<Listing>().Property(l => l.Description).HasMaxLength(2000);
+        builder.Entity<City>().HasIndex(c => c.Name).IsUnique();
+        builder.Entity<CityActivity>().HasIndex(a => new { a.CityId, a.Name }).IsUnique();
+        builder.Entity<TripDestination>().HasIndex(d => new { d.TripDraftId, d.CityId }).IsUnique();
+        builder.Entity<AgencyPackage>().HasOne(p => p.Supplier).WithMany().HasForeignKey(p => p.SupplierId).OnDelete(DeleteBehavior.Restrict);
 
         // Guard against duplicate payment gateway callbacks
         builder.Entity<PaymentLedger>()

@@ -217,6 +217,50 @@ namespace TripLanka.Infrastructure.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("TripLanka.Domain.Entities.AgencyPackage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DestinationsCsv")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("DurationNights")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("HighlightsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("PriceFromUsd")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("AgencyPackages");
+                });
+
             modelBuilder.Entity("TripLanka.Domain.Entities.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -311,6 +355,90 @@ namespace TripLanka.Infrastructure.Migrations
                     b.ToTable("Bookings");
                 });
 
+            modelBuilder.Entity("TripLanka.Domain.Entities.City", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Province")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Cities");
+                });
+
+            modelBuilder.Entity("TripLanka.Domain.Entities.CityActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("DurationHours")
+                        .HasColumnType("double precision");
+
+                    b.Property<decimal>("EstimatedPriceUsd")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CityId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("CityActivities");
+                });
+
             modelBuilder.Entity("TripLanka.Domain.Entities.ItineraryItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -398,12 +526,29 @@ namespace TripLanka.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DriverName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DriverStatus")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int?>("FreeCancellationDaysBefore")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
@@ -428,11 +573,74 @@ namespace TripLanka.Infrastructure.Migrations
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("VehicleCapacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("VehicleType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SupplierId");
 
                     b.ToTable("Listings");
+                });
+
+            modelBuilder.Entity("TripLanka.Domain.Entities.PartnerAgreement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AgreementVersion")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("BusinessName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("CommissionRate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ContactEmail")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("EmailSent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PartnerRole")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SignatoryName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SignatoryTitle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SignatureDataUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("SignedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SltdaLicenseNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PartnerAgreements");
                 });
 
             modelBuilder.Entity("TripLanka.Domain.Entities.PaymentLedger", b =>
@@ -473,6 +681,9 @@ namespace TripLanka.Infrastructure.Migrations
 
                     b.Property<bool>("IsSettled")
                         .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ItineraryItemId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("MaskedCardLast4")
                         .HasColumnType("text");
@@ -607,6 +818,43 @@ namespace TripLanka.Infrastructure.Migrations
                     b.ToTable("Suppliers");
                 });
 
+            modelBuilder.Entity("TripLanka.Domain.Entities.TripDestination", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StayNights")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StayPriority")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TripDraftId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CityId");
+
+                    b.HasIndex("TripDraftId", "CityId")
+                        .IsUnique();
+
+                    b.ToTable("TripDestinations");
+                });
+
             modelBuilder.Entity("TripLanka.Domain.Entities.TripDraft", b =>
                 {
                     b.Property<Guid>("Id")
@@ -615,6 +863,12 @@ namespace TripLanka.Infrastructure.Migrations
 
                     b.Property<int>("Adults")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("AgencyHotelCheckAssistanceRequested")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AgencyInquirySubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("AssignedStaffOrAgencyId")
                         .HasColumnType("uuid");
@@ -786,6 +1040,17 @@ namespace TripLanka.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TripLanka.Domain.Entities.AgencyPackage", b =>
+                {
+                    b.HasOne("TripLanka.Domain.Entities.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Supplier");
+                });
+
             modelBuilder.Entity("TripLanka.Domain.Entities.Booking", b =>
                 {
                     b.HasOne("TripLanka.Domain.Entities.TripDraft", "TripDraft")
@@ -795,6 +1060,17 @@ namespace TripLanka.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("TripDraft");
+                });
+
+            modelBuilder.Entity("TripLanka.Domain.Entities.CityActivity", b =>
+                {
+                    b.HasOne("TripLanka.Domain.Entities.City", "City")
+                        .WithMany("Activities")
+                        .HasForeignKey("CityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("City");
                 });
 
             modelBuilder.Entity("TripLanka.Domain.Entities.ItineraryItem", b =>
@@ -847,6 +1123,25 @@ namespace TripLanka.Infrastructure.Migrations
                     b.Navigation("TripDraft");
                 });
 
+            modelBuilder.Entity("TripLanka.Domain.Entities.TripDestination", b =>
+                {
+                    b.HasOne("TripLanka.Domain.Entities.City", "City")
+                        .WithMany()
+                        .HasForeignKey("CityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TripLanka.Domain.Entities.TripDraft", "TripDraft")
+                        .WithMany("TripDestinations")
+                        .HasForeignKey("TripDraftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("City");
+
+                    b.Navigation("TripDraft");
+                });
+
             modelBuilder.Entity("TripLanka.Domain.Entities.Voucher", b =>
                 {
                     b.HasOne("TripLanka.Domain.Entities.Booking", "Booking")
@@ -865,6 +1160,11 @@ namespace TripLanka.Infrastructure.Migrations
                     b.Navigation("Vouchers");
                 });
 
+            modelBuilder.Entity("TripLanka.Domain.Entities.City", b =>
+                {
+                    b.Navigation("Activities");
+                });
+
             modelBuilder.Entity("TripLanka.Domain.Entities.Supplier", b =>
                 {
                     b.Navigation("Listings");
@@ -875,6 +1175,8 @@ namespace TripLanka.Infrastructure.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Quotes");
+
+                    b.Navigation("TripDestinations");
                 });
 #pragma warning restore 612, 618
         }

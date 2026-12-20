@@ -30,8 +30,10 @@ public class Supplier : BaseEntity
 public class Listing : BaseEntity
 {
     public Guid SupplierId { get; set; }
+    public string ImageUrl { get; set; } = string.Empty;
     public Supplier Supplier { get; set; } = null!;
     public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
     public ListingCategory Category { get; set; }
     public string Destination { get; set; } = string.Empty; // e.g., Ella, Kandy, Sigiriya
     public int? StarRating { get; set; }
@@ -41,7 +43,56 @@ public class Listing : BaseEntity
     public bool AllowsDeposit { get; set; }
     public string CancellationPolicyText { get; set; } = string.Empty;
     public int? FreeCancellationDaysBefore { get; set; }
+    public string VehicleType { get; set; } = string.Empty;
+    public int? VehicleCapacity { get; set; }
+    public string DriverName { get; set; } = string.Empty;
+    public string DriverStatus { get; set; } = string.Empty;
     public bool IsPublished { get; set; }
+}
+
+public class City : BaseEntity
+{
+    public string Name { get; set; } = string.Empty;
+    public string Province { get; set; } = string.Empty;
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public string ImageUrl { get; set; } = string.Empty;
+    public ICollection<CityActivity> Activities { get; set; } = new List<CityActivity>();
+}
+
+public class CityActivity : BaseEntity
+{
+    public Guid CityId { get; set; }
+    public City City { get; set; } = null!;
+    public string Name { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public double DurationHours { get; set; }
+    public decimal EstimatedPriceUsd { get; set; }
+    public string Description { get; set; } = string.Empty;
+}
+
+public class AgencyPackage : BaseEntity
+{
+    public Guid SupplierId { get; set; }
+    public Supplier Supplier { get; set; } = null!;
+    public string Title { get; set; } = string.Empty;
+    public int DurationNights { get; set; }
+    public string DestinationsCsv { get; set; } = string.Empty;
+    public string HighlightsJson { get; set; } = "[]";
+    public decimal PriceFromUsd { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class TripDestination : BaseEntity
+{
+    public Guid TripDraftId { get; set; }
+    public TripDraft TripDraft { get; set; } = null!;
+    public Guid CityId { get; set; }
+    public City City { get; set; } = null!;
+    public int StayNights { get; set; }
+    public int StayPriority { get; set; }
+    public int SortOrder { get; set; }
 }
 
 public class TripDraft : BaseEntity
@@ -66,10 +117,13 @@ public class TripDraft : BaseEntity
     public BookingPath SelectedPath { get; set; } = BookingPath.SelfService;
     public TripStatus Status { get; set; } = TripStatus.Draft;
     public Guid? AssignedStaffOrAgencyId { get; set; }
+    public bool AgencyHotelCheckAssistanceRequested { get; set; }
+    public DateTime? AgencyInquirySubmittedAtUtc { get; set; }
     public int Version { get; set; } = 1;
 
     public ICollection<ItineraryItem> Items { get; set; } = new List<ItineraryItem>();
     public ICollection<Quote> Quotes { get; set; } = new List<Quote>();
+    public ICollection<TripDestination> TripDestinations { get; set; } = new List<TripDestination>();
 }
 
 public class ItineraryItem : BaseEntity
@@ -128,6 +182,7 @@ public class Booking : BaseEntity
 public class PaymentLedger : BaseEntity
 {
     public Guid BookingId { get; set; }
+    public Guid? ItineraryItemId { get; set; }
     public Booking Booking { get; set; } = null!;
     public string GatewayProvider { get; set; } = string.Empty; // PayHere, Stripe
     public string GatewayTransactionRef { get; set; } = string.Empty; // Unique index for idempotency
@@ -162,4 +217,21 @@ public class AuditLog
     public string? BeforeJson { get; set; }
     public string? AfterJson { get; set; }
     public string Source { get; set; } = "API"; // Admin console, Partner portal, Webhook
+}
+
+public class PartnerAgreement
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public string PartnerRole { get; set; } = "Supplier"; // "Supplier" or "Agency"
+    public string BusinessName { get; set; } = string.Empty;
+    public string ContactEmail { get; set; } = string.Empty;
+    public string SltdaLicenseNumber { get; set; } = string.Empty;
+    public decimal CommissionRate { get; set; } = 0.12m;
+    public string AgreementVersion { get; set; } = "v2026.1";
+    public string SignatoryName { get; set; } = string.Empty;
+    public string SignatoryTitle { get; set; } = string.Empty;
+    public string SignatureDataUrl { get; set; } = string.Empty; // PNG base64 from canvas
+    public DateTime SignedAtUtc { get; set; } = DateTime.UtcNow;
+    public bool EmailSent { get; set; }
 }

@@ -1,0 +1,762 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+  moduleFormat        = "cjs"
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TravelExperience {
+  Budget
+  Medium
+  Luxury
+}
+
+model AgencyPackages {
+  Id              String    @id(map: "PK_AgencyPackages") @db.Uuid
+  SupplierId      String    @db.Uuid
+  Title           String
+  DurationNights  Int
+  DestinationsCsv String
+  HighlightsJson  String
+  PriceFromUsd    Decimal   @db.Decimal(18, 2)
+  IsActive        Boolean
+  IsVisible       Boolean   @default(true)
+  DomainKey       String?
+  CreatedAtUtc    DateTime  @db.Timestamptz(6)
+  UpdatedAtUtc    DateTime  @db.Timestamptz(6)
+  Suppliers       Suppliers @relation(fields: [SupplierId], references: [Id], onUpdate: NoAction, map: "FK_AgencyPackages_Suppliers_SupplierId")
+
+  @@index([SupplierId], map: "IX_AgencyPackages_SupplierId")
+}
+
+model AspNetRoleClaims {
+  Id          Int         @id(map: "PK_AspNetRoleClaims") @default(autoincrement())
+  RoleId      String      @db.Uuid
+  ClaimType   String?
+  ClaimValue  String?
+  AspNetRoles AspNetRoles @relation(fields: [RoleId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetRoleClaims_AspNetRoles_RoleId")
+
+  @@index([RoleId], map: "IX_AspNetRoleClaims_RoleId")
+}
+
+model AspNetRoles {
+  Id               String             @id(map: "PK_AspNetRoles") @db.Uuid
+  Name             String?            @db.VarChar(256)
+  NormalizedName   String?            @unique(map: "RoleNameIndex") @db.VarChar(256)
+  ConcurrencyStamp String?
+  AspNetRoleClaims AspNetRoleClaims[]
+  AspNetUserRoles  AspNetUserRoles[]
+}
+
+model AspNetUserClaims {
+  Id          Int         @id(map: "PK_AspNetUserClaims") @default(autoincrement())
+  UserId      String      @db.Uuid
+  ClaimType   String?
+  ClaimValue  String?
+  AspNetUsers AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserClaims_AspNetUsers_UserId")
+
+  @@index([UserId], map: "IX_AspNetUserClaims_UserId")
+}
+
+model AspNetUserLogins {
+  LoginProvider       String
+  ProviderKey         String
+  ProviderDisplayName String?
+  UserId              String      @db.Uuid
+  AspNetUsers         AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserLogins_AspNetUsers_UserId")
+
+  @@id([LoginProvider, ProviderKey], map: "PK_AspNetUserLogins")
+  @@index([UserId], map: "IX_AspNetUserLogins_UserId")
+}
+
+model AspNetUserRoles {
+  UserId      String      @db.Uuid
+  RoleId      String      @db.Uuid
+  AspNetRoles AspNetRoles @relation(fields: [RoleId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserRoles_AspNetRoles_RoleId")
+  AspNetUsers AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserRoles_AspNetUsers_UserId")
+
+  @@id([UserId, RoleId], map: "PK_AspNetUserRoles")
+  @@index([RoleId], map: "IX_AspNetUserRoles_RoleId")
+}
+
+model AspNetUserTokens {
+  UserId        String      @db.Uuid
+  LoginProvider String
+  Name          String
+  Value         String?
+  AspNetUsers   AspNetUsers @relation(fields: [UserId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AspNetUserTokens_AspNetUsers_UserId")
+
+  @@id([UserId, LoginProvider, Name], map: "PK_AspNetUserTokens")
+}
+
+model AspNetUsers {
+  Id                   String             @id(map: "PK_AspNetUsers") @db.Uuid
+  UserName             String?            @db.VarChar(256)
+  NormalizedUserName   String?            @unique(map: "UserNameIndex") @db.VarChar(256)
+  Email                String?            @db.VarChar(256)
+  NormalizedEmail      String?            @db.VarChar(256)
+  EmailConfirmed       Boolean
+  PasswordHash         String?
+  SecurityStamp        String?
+  ConcurrencyStamp     String?
+  PhoneNumber          String?
+  PhoneNumberConfirmed Boolean
+  TwoFactorEnabled     Boolean
+  LockoutEnd           DateTime?          @db.Timestamptz(6)
+  LockoutEnabled       Boolean
+  AccessFailedCount    Int
+  AspNetUserClaims     AspNetUserClaims[]
+  AspNetUserLogins     AspNetUserLogins[]
+  AspNetUserRoles      AspNetUserRoles[]
+  AspNetUserTokens     AspNetUserTokens[]
+
+  @@index([NormalizedEmail], map: "EmailIndex")
+}
+
+model AuditLogs {
+  Id           String   @id(map: "PK_AuditLogs") @db.Uuid
+  TimestampUtc DateTime @db.Timestamptz(6)
+  ActorUserId  String
+  ActorRole    String
+  Action       String
+  EntityName   String
+  EntityId     String
+  BeforeJson   String?
+  AfterJson    String?
+  Source       String
+}
+
+model Bookings {
+  Id                String           @id(map: "PK_Bookings") @db.Uuid
+  BookingReference  String           @unique(map: "IX_Bookings_BookingReference")
+  TripDraftId       String           @db.Uuid
+  QuoteId           String?          @db.Uuid
+  OperationalStatus Int
+  PaymentStatus     Int
+  TotalAmountUsd    Decimal          @db.Decimal(18, 2)
+  PaidAmountUsd     Decimal          @db.Decimal(18, 2)
+  Currency          String
+  CreatedAtUtc      DateTime         @db.Timestamptz(6)
+  UpdatedAtUtc      DateTime         @db.Timestamptz(6)
+  TripDrafts        TripDrafts       @relation(fields: [TripDraftId], references: [Id], onUpdate: NoAction, map: "FK_Bookings_TripDrafts_TripDraftId")
+  PaymentLedgers    PaymentLedgers[]
+  Vouchers          Vouchers[]
+
+  @@index([TripDraftId], map: "IX_Bookings_TripDraftId")
+}
+
+model Cities {
+  Id               String             @id(map: "PK_Cities") @db.Uuid
+  Name             String             @unique(map: "IX_Cities_Name")
+  Province         String
+  Latitude         Float
+  Longitude        Float
+  Description      String
+  ImageUrl         String
+  IsVisible        Boolean            @default(true)
+  DomainKey        String?
+  CreatedAtUtc     DateTime           @db.Timestamptz(6)
+  UpdatedAtUtc     DateTime           @db.Timestamptz(6)
+  /// Comma-separated interest names (see the interests table), e.g. "History & Culture, Nature & Scenery".
+  Interests        String             @default("")
+  /// Day priority used by the expert system: fewest, usual and most nights for this place.
+  MinNights        Int                @default(1)
+  IdealNights      Int                @default(2)
+  MaxNights        Int                @default(3)
+  /// 1–5: how important this place is for a first trip (used to rank suggestions).
+  Popularity       Int                @default(3)
+  IsFeatured       Boolean            @default(false)
+  SortOrder        Int                @default(0)
+  /// Address used in page links, e.g. "nuwara-eliya".
+  Slug             String?            @unique(map: "IX_Cities_Slug")
+  Region           String             @default("")
+  Tagline          String             @default("")
+  /// Long text for the destination page. Paragraphs are separated by a blank line.
+  Story            String             @default("")
+  BestTime         String             @default("")
+  /// Extra photo links shown in the destination gallery.
+  Gallery          String[]           @default([])
+  /// Order on the Destinations page: 1 = most visited.
+  VisitRank        Int                @default(999)
+  CityActivities   CityActivities[]
+  TourDestinations TourDestination[]
+  HotelDestinations HotelDestination[]
+  CarRentals        CarRental[]
+  TripDestinations TripDestinations[]
+}
+
+model CityActivities {
+  Id                String   @id(map: "PK_CityActivities") @db.Uuid
+  CityId            String   @db.Uuid
+  Name              String
+  Category          String
+  DurationHours     Float
+  EstimatedPriceUsd Decimal  @db.Decimal(18, 2)
+  Description       String
+  ImageUrl          String   @default("")
+  IsVisible         Boolean  @default(true)
+  DomainKey         String?
+  CreatedAtUtc      DateTime @db.Timestamptz(6)
+  UpdatedAtUtc      DateTime @db.Timestamptz(6)
+  Latitude          Float?
+  Longitude         Float?
+  /// False when the map position is approximate and still needs checking.
+  LocationVerified  Boolean  @default(true)
+  Tags              String   @default("")
+  Provider          String   @default("")
+  PartnerUrl        String   @default("")
+  /// Affiliate tracking link. Admin only; never sent to the public API.
+  TrackingLink      String   @default("")
+  WhyChosen         String   @default("")
+  Rank              Int      @default(0)
+  LastCheckedAt     DateTime? @db.Timestamptz(6)
+  Cities            Cities   @relation(fields: [CityId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_CityActivities_Cities_CityId")
+
+  @@unique([CityId, Name], map: "IX_CityActivities_CityId_Name")
+}
+
+model ItineraryItems {
+  Id                       String     @id(map: "PK_ItineraryItems") @db.Uuid
+  TripDraftId              String     @db.Uuid
+  ListingId                String?    @db.Uuid
+  DayNumber                Int
+  SortOrder                Int
+  ServiceDate              DateTime   @db.Date
+  CustomTitle              String
+  Category                 Int
+  Quantity                 Int
+  EstimatedPriceUsd        Decimal    @db.Decimal(18, 2)
+  ConfirmedPriceUsd        Decimal?   @db.Decimal(18, 2)
+  SupplierStatus           Int
+  SupplierReplyDeadlineUtc DateTime?  @db.Timestamptz(6)
+  PolicySnapshot           String
+  CreatedAtUtc             DateTime   @db.Timestamptz(6)
+  UpdatedAtUtc             DateTime   @db.Timestamptz(6)
+  Listings                 Listings?  @relation(fields: [ListingId], references: [Id], onDelete: NoAction, onUpdate: NoAction, map: "FK_ItineraryItems_Listings_ListingId")
+  TripDrafts               TripDrafts @relation(fields: [TripDraftId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_ItineraryItems_TripDrafts_TripDraftId")
+
+  @@index([ListingId], map: "IX_ItineraryItems_ListingId")
+  @@index([TripDraftId], map: "IX_ItineraryItems_TripDraftId")
+}
+
+model Listings {
+  Id                         String           @id(map: "PK_Listings") @db.Uuid
+  SupplierId                 String           @db.Uuid
+  Title                      String
+  Category                   Int
+  Destination                String
+  StarRating                 Int?
+  BasePriceUsd               Decimal          @db.Decimal(18, 2)
+  PricingUnit                String
+  RequiresManualCheck        Boolean
+  AllowsDeposit              Boolean
+  CancellationPolicyText     String
+  FreeCancellationDaysBefore Int?
+  IsPublished                Boolean
+  IsVisible                  Boolean          @default(true)
+  DomainKey                  String?
+  CreatedAtUtc               DateTime         @db.Timestamptz(6)
+  UpdatedAtUtc               DateTime         @db.Timestamptz(6)
+  Description                String           @default("") @db.VarChar(2000)
+  ImageUrl                   String           @default("")
+  DriverName                 String           @default("")
+  DriverStatus               String           @default("")
+  VehicleCapacity            Int?
+  VehicleType                String           @default("")
+  ItineraryItems             ItineraryItems[]
+  Suppliers                  Suppliers        @relation(fields: [SupplierId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Listings_Suppliers_SupplierId")
+
+  @@index([SupplierId], map: "IX_Listings_SupplierId")
+}
+
+model PartnerAgreements {
+  Id                 String   @id(map: "PK_PartnerAgreements") @db.Uuid
+  UserId             String   @db.Uuid
+  PartnerRole        String
+  BusinessName       String
+  ContactEmail       String
+  SltdaLicenseNumber String
+  CommissionRate     Decimal  @db.Decimal(18, 2)
+  AgreementVersion   String
+  SignatoryName      String
+  SignatoryTitle     String
+  SignatureDataUrl   String
+  SignedAtUtc        DateTime @db.Timestamptz(6)
+  EmailSent          Boolean
+  Status             String   @default("PENDING")
+  AgreementPdfUrl    String?
+  AgreementPdfData   Bytes?
+}
+
+model DomainVisibility {
+  domainKey String   @id
+  label     String
+  isVisible Boolean  @default(true)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("domain_visibility")
+}
+
+/// Traveller interests shown in the planner and used to tag activities. Managed in the admin console.
+model Interest {
+  id          String   @id @db.Uuid
+  name        String   @unique
+  description String   @default("")
+  imageUrl    String   @default("")
+  /// Which main domain (see domain_visibility) activities with this interest belong to.
+  domainKey   String   @default("adventure_wildlife")
+  sortOrder   Int      @default(0)
+  isVisible   Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("interests")
+}
+
+/// Booking partners shown on the website (logo, role, link). Managed in the admin console.
+model Partner {
+  id          String   @id @db.Uuid
+  name        String   @unique
+  role        String   @default("")
+  website     String   @default("")
+  logoUrl     String   @default("")
+  description String   @default("")
+  sortOrder   Int      @default(0)
+  isVisible   Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("partners")
+}
+
+model FinanceDispute {
+  id               String   @id @default(uuid()) @db.Uuid
+  bookingReference String
+  travelerName     String
+  item             String
+  requestedUsd     Decimal  @db.Decimal(18, 2)
+  policy           String
+  status           String   @default("OPEN")
+  decisionNote     String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("finance_disputes")
+}
+
+model FinancePayoutBatch {
+  id               String   @id @default(uuid()) @db.Uuid
+  ledgerFingerprint String   @unique
+  ledgerIds        Json
+  netAmountUsd     Decimal  @db.Decimal(18, 2)
+  status           String   @default("APPROVED")
+  approvedByUserId String   @db.Uuid
+  approvedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("finance_payout_batches")
+}
+
+model PaymentLedgers {
+  Id                    String   @id(map: "PK_PaymentLedgers") @db.Uuid
+  BookingId             String   @db.Uuid
+  GatewayProvider       String
+  GatewayTransactionRef String
+  EntryType             String
+  Amount                Decimal  @db.Decimal(18, 2)
+  Currency              String
+  GatewayFee            Decimal  @db.Decimal(18, 2)
+  IsSettled             Boolean
+  MaskedCardLast4       String?
+  CreatedAtUtc          DateTime @db.Timestamptz(6)
+  UpdatedAtUtc          DateTime @db.Timestamptz(6)
+  ItineraryItemId       String?  @db.Uuid
+  Bookings              Bookings @relation(fields: [BookingId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_PaymentLedgers_Bookings_BookingId")
+
+  @@unique([GatewayProvider, GatewayTransactionRef], map: "IX_PaymentLedgers_GatewayProvider_GatewayTransactionRef")
+  @@index([BookingId], map: "IX_PaymentLedgers_BookingId")
+}
+
+model Quotes {
+  Id                             String     @id(map: "PK_Quotes") @db.Uuid
+  TripDraftId                    String     @db.Uuid
+  Version                        Int
+  ItemsSubtotalUsd               Decimal    @db.Decimal(18, 2)
+  TaxesUsd                       Decimal    @db.Decimal(18, 2)
+  ServiceFeeUsd                  Decimal    @db.Decimal(18, 2)
+  PlatformCommissionDisclosedUsd Decimal    @db.Decimal(18, 2)
+  TotalUsd                       Decimal    @db.Decimal(18, 2)
+  EligibleDepositUsd             Decimal?   @db.Decimal(18, 2)
+  ExpiresAtUtc                   DateTime   @db.Timestamptz(6)
+  IsAccepted                     Boolean
+  CreatedAtUtc                   DateTime   @db.Timestamptz(6)
+  UpdatedAtUtc                   DateTime   @db.Timestamptz(6)
+  TripDrafts                     TripDrafts @relation(fields: [TripDraftId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Quotes_TripDrafts_TripDraftId")
+
+  @@index([TripDraftId], map: "IX_Quotes_TripDraftId")
+}
+
+model Suppliers {
+  Id                 String           @id(map: "PK_Suppliers") @db.Uuid
+  SupplierCode       String           @unique(map: "IX_Suppliers_SupplierCode")
+  OwnerUserId        String           @db.Uuid
+  BusinessName       String
+  PrimaryCategory    Int
+  CityDistrict       String
+  ContactEmail       String
+  ContactPhone       String
+  SltdaLicenseNumber String?
+  LicenseExpiryDate  DateTime?        @db.Date
+  VerificationStatus Int
+  AgreementStatus    String           @default("PENDING")
+  AgreementPdfUrl    String?
+  AgreementPdfData   Bytes?
+  CommissionRate     Decimal          @db.Decimal(18, 2)
+  BankAccountMasked  String?
+  CreatedAtUtc       DateTime         @db.Timestamptz(6)
+  UpdatedAtUtc       DateTime         @db.Timestamptz(6)
+  AgencyPackages     AgencyPackages[]
+  Listings           Listings[]
+}
+
+model TripDestinations {
+  Id           String     @id(map: "PK_TripDestinations") @db.Uuid
+  TripDraftId  String     @db.Uuid
+  CityId       String     @db.Uuid
+  StayNights   Int
+  StayPriority Int
+  SortOrder    Int
+  CreatedAtUtc DateTime   @db.Timestamptz(6)
+  UpdatedAtUtc DateTime   @db.Timestamptz(6)
+  Cities       Cities     @relation(fields: [CityId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_TripDestinations_Cities_CityId")
+  TripDrafts   TripDrafts @relation(fields: [TripDraftId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_TripDestinations_TripDrafts_TripDraftId")
+
+  @@unique([TripDraftId, CityId], map: "IX_TripDestinations_TripDraftId_CityId")
+  @@index([CityId], map: "IX_TripDestinations_CityId")
+}
+
+model TripDrafts {
+  Id                                  String             @id(map: "PK_TripDrafts") @db.Uuid
+  ReferenceCode                       String             @unique(map: "IX_TripDrafts_ReferenceCode")
+  TravelerUserId                      String?            @db.Uuid
+  LeadFullName                        String
+  LeadEmail                           String
+  LeadPhone                           String
+  LeadCountry                         String
+  DestinationsCsv                     String
+  StartDate                           DateTime?          @db.Date
+  Nights                              Int
+  DatesFlexible                       Boolean
+  Adults                              Int
+  Children                            Int
+  Pace                                String
+  InterestsJson                       String
+  ArrivalDayPreference                String             @default("decide_later")
+  ArrivalColomboActivitiesJson        String             @default("[]")
+  DepartureDayPreference              String             @default("decide_later")
+  DepartureTime                       String?
+  DepartureActivitiesJson             String             @default("[]")
+  SpecialRequests                     String?
+  SelectedPath                        Int
+  Status                              Int
+  AssignedStaffOrAgencyId             String?            @db.Uuid
+  Version                             Int
+  CreatedAtUtc                        DateTime           @db.Timestamptz(6)
+  UpdatedAtUtc                        DateTime           @db.Timestamptz(6)
+  AgencyHotelCheckAssistanceRequested Boolean            @default(false)
+  AgencyInquirySubmittedAtUtc         DateTime?          @db.Timestamptz(6)
+  Bookings                            Bookings[]
+  ItineraryItems                      ItineraryItems[]
+  Quotes                              Quotes[]
+  TripDestinations                    TripDestinations[]
+}
+
+model TripDraft {
+  id        String   @id @default(uuid()) @db.Uuid
+  fullName  String
+  country   String
+  email     String
+  model     String   @default("B")
+  stage     String   @default("PLAN_FULL_TRIP")
+  tripData  Json
+  /// sha256 of the private key given to the browser that saved it (guests open their trips with it).
+  accessKeyHash String  @default("")
+  /// Set when a signed-in traveller saved it: only they can list and open it.
+  ownerUserId   String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([email, updatedAt])
+  @@index([ownerUserId, updatedAt], map: "IX_trip_drafts_owner")
+  @@map("trip_drafts")
+}
+
+model GeneratedItinerary {
+  id             String   @id @default(uuid()) @db.Uuid
+  model          String
+  userId         String?  @db.Uuid
+  arrivalDate    String
+  departureDate  String
+  guestsSummary  Json
+  tier           String?
+  destinations   Json
+  itineraryData  Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@map("generated_itineraries")
+}
+
+model Vouchers {
+  Id                      String   @id(map: "PK_Vouchers") @db.Uuid
+  VoucherCode             String   @unique(map: "IX_Vouchers_VoucherCode")
+  BookingId               String   @db.Uuid
+  ItineraryItemId         String   @db.Uuid
+  SupplierConfirmationRef String
+  PdfStoragePath          String
+  IssuedAtUtc             DateTime @db.Timestamptz(6)
+  CreatedAtUtc            DateTime @db.Timestamptz(6)
+  UpdatedAtUtc            DateTime @db.Timestamptz(6)
+  Bookings                Bookings @relation(fields: [BookingId], references: [Id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Vouchers_Bookings_BookingId")
+
+  @@index([BookingId], map: "IX_Vouchers_BookingId")
+}
+
+model EFMigrationsHistory {
+  MigrationId    String @id(map: "PK___EFMigrationsHistory") @db.VarChar(150)
+  ProductVersion String @db.VarChar(32)
+
+  @@map("__EFMigrationsHistory")
+}
+
+model ConsultationBooking {
+  id               String   @id @default(uuid()) @db.Uuid
+  fullName         String
+  email            String
+  phone            String
+  arrivalDate      DateTime @db.Date
+  departureDate    DateTime @db.Date
+  timeZone         String
+  consultationDate String
+  slotStartUtc     DateTime @db.Timestamptz(6)
+  status           String   @default("CONFIRMED")
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([slotStartUtc], map: "consultation_bookings_active_slot_unique", where: { status: { not: "CANCELLED" } })
+  @@index([consultationDate, status])
+  @@map("consultation_bookings")
+}
+
+model BookingInquiry {
+  id               String           @id @default(uuid()) @db.Uuid
+  agencyId         String?
+  tripId           String?          @db.Uuid
+  fullName         String?
+  arrivalDate      DateTime         @db.Date
+  departureDate    DateTime         @db.Date
+  phone            String?
+  email            String?
+  travelExperience TravelExperience
+  preferredContactChannel String @default("whatsapp")
+  socialMediaPlatform String?
+  socialMediaHandle String?
+  planData         Json?
+  notes            String?
+  arrivalDayPreference String?          @default("decide_later")
+  arrivalColomboActivitiesJson String? @default("[]")
+  departureDayPreference String? @default("decide_later")
+  departureTime String?
+  departureActivitiesJson String? @default("[]")
+  status           String           @default("PENDING")
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@index([agencyId, createdAt])
+  @@index([tripId])
+  @@map("booking_inquiries")
+}
+
+/// Bookable experiences (GetYourGuide tours). Shown on the Activities pages.
+model Tour {
+  id            String    @id @db.Uuid
+  slug          String    @unique
+  title         String
+  summary       String    @default("")
+  description   String    @default("")
+  whySelected   String    @default("")
+  important     String    @default("")
+  interest      String    @default("")
+  tags          String[]  @default([])
+  duration      String    @default("")
+  rating        Float?
+  reviewCount   Int?
+  priceFromUsd  Decimal?  @db.Decimal(10, 2)
+  partnerKey    String    @default("getyourguide")
+  /// The plain partner page. The commission link is built from it when a visitor clicks (see /go).
+  partnerUrl    String    @default("")
+  images        String[]  @default([])
+  latitude      Float?
+  longitude     Float?
+  rank          Int       @default(0)
+  isVisible     Boolean   @default(true)
+  reviewNote    String    @default("")
+  source        String    @default("")
+  lastCheckedAt DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(6)
+  destinations  TourDestination[]
+
+  @@map("tours")
+}
+
+model TourDestination {
+  tourId   String @db.Uuid
+  cityId   String @db.Uuid
+  position Int    @default(0)
+  tour     Tour   @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  city     Cities @relation(fields: [cityId], references: [Id], onDelete: Cascade)
+
+  @@id([tourId, cityId])
+  @@index([cityId], map: "IX_tour_destinations_city")
+  @@map("tour_destinations")
+}
+
+model Hotel {
+  id             String    @id @db.Uuid
+  slug           String    @unique
+  name           String
+  area           String    @default("")
+  description    String    @default("")
+  whySelected    String    @default("")
+  stars          Int?
+  tier           String    @default("")
+  bookingScore   Float?
+  bookingReviews Int?
+  agodaScore     Float?
+  agodaReviews   Int?
+  bookingUrl     String    @default("")
+  agodaUrl       String    @default("")
+  /// Official website, for places not sold on Booking.com or Agoda. Not a commission link.
+  websiteUrl     String    @default("")
+  images         String[]  @default([])
+  /// Google Places match used for hotel photos: place ID, Google's name for it, and "matched" | "check" | "none".
+  googlePlaceId  String    @default("")
+  googleName     String    @default("")
+  googleStatus   String    @default("")
+  latitude       Float?
+  longitude      Float?
+  rank           Int       @default(0)
+  isVisible      Boolean   @default(true)
+  reviewNote     String    @default("")
+  source         String    @default("")
+  lastCheckedAt  DateTime? @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+  destinations   HotelDestination[]
+
+  @@map("hotels")
+}
+
+model HotelDestination {
+  hotelId  String @db.Uuid
+  cityId   String @db.Uuid
+  position Int    @default(0)
+  hotel    Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  city     Cities @relation(fields: [cityId], references: [Id], onDelete: Cascade)
+
+  @@id([hotelId, cityId])
+  @@index([cityId], map: "IX_hotel_destinations_city")
+  @@map("hotel_destinations")
+}
+
+/// CJ affiliate settings per partner. Admin only.
+model AffiliateProgram {
+  partnerKey   String   @id
+  name         String
+  advertiserId String   @default("")
+  aid          String   @default("")
+  enabled      Boolean  @default(true)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("affiliate_programs")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String   @default("")
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("app_settings")
+}
+
+/// One row per booking-button click. No personal data.
+model OutboundClick {
+  id         String   @id @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  itemType   String
+  itemId     String   @db.Uuid
+  itemName   String   @default("")
+  partnerKey String
+  tracked    Boolean  @default(false)
+  sid        String   @default("")
+  fromPage   String   @default("")
+  detail     String   @default("")
+
+  @@index([createdAt], map: "IX_outbound_clicks_created")
+  @@map("outbound_clicks")
+}
+
+/// Popular flight routes shown on /flights. A route is a shortcut to a live search, never a fare.
+model FlightRoute {
+  id              String   @id @db.Uuid
+  slug            String   @unique
+  originIata      String
+  destinationIata String
+  title           String   @default("")
+  summary         String   @default("")
+  description     String   @default("")
+  tips            String   @default("")
+  imageUrl        String   @default("")
+  rank            Int      @default(0)
+  isVisible       Boolean  @default(true)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([isVisible, rank], map: "IX_flight_routes_visible_rank")
+  @@map("flight_routes")
+}
+
+/// Rental cars shown on /car-rental and on each destination page. A listing is a shortcut to a live
+/// Booking.com car offer: the visitor's own dates are added at click time, never a stored price.
+model CarRental {
+  id             String   @id @db.Uuid
+  slug           String   @unique
+  cityId         String   @db.Uuid
+  name           String
+  category       String   @default("Car")
+  carClass       String   @default("")
+  seats          Int?
+  bags           Int?
+  transmission   String   @default("")
+  supplier       String   @default("")
+  pickupPoint    String   @default("")
+  imageUrl       String   @default("")
+  /// From the Booking.com car link: pick-up coordinates, the place name and the offer number.
+  pickupLat      Float
+  pickupLng      Float
+  pickupName     String
+  vehicleId      String   @default("")
+  note           String   @default("")
+  rank           Int      @default(0)
+  isVisible      Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  city           Cities   @relation(fields: [cityId], references: [Id], onDelete: Cascade)
+
+  @@index([cityId, isVisible, rank], map: "IX_car_rentals_city")
+  @@map("car_rentals")
+}
