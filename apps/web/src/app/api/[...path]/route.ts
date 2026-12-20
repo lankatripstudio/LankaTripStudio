@@ -15,6 +15,11 @@ const MAX_BODY = 8 * 1024 * 1024;
 async function forward(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
   if (!path?.length || path.some((part) => part === ".." || part.includes("\\"))) return Response.json({ message: "Not found." }, { status: 404 });
+  const joined = path.join("/");
+  // Avoid 401 console errors on every public page load when no session cookie exists.
+  if (request.method === "GET" && joined === "auth/me" && !(request.headers.get("cookie") || "").includes("lts_session=")) {
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  }
   const url = `${API}/api/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
 
   const headers = new Headers();
@@ -39,6 +44,13 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
   for (const name of RETURN) { const value = response.headers.get(name); if (value) out.set(name, value); }
   for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", cookie);
   if (!out.has("cache-control")) out.set("cache-control", "no-store");
+  if (request.method === "GET" && joined === "auth/me" && response.status === 401) {
+    return new Response(null, { status: 204, headers: out });
+  }
+  // Older backend deployments may not expose /catalog/interests or /catalog/partners yet; match client [] fallback without 404 console noise.
+  if (request.method === "GET" && response.status === 404 && (joined === "catalog/interests" || joined === "catalog/partners")) {
+    return Response.json([], { status: 200, headers: { "cache-control": "no-store" } });
+  }
   return new Response(response.body, { status: response.status, headers: out });
 }
 
