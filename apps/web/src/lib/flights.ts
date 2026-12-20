@@ -8,7 +8,10 @@ export * from "@/lib/flightsShared";
 import type { FlightRoute } from "@/lib/flightsShared";
 
 async function get<T>(path: string): Promise<T | null> {
-  const response = await fetch(`${API_SERVER}/api/travel${path}`, { headers: { Accept: "application/json" } });
+  const response = await fetch(`${API_SERVER}/api/travel${path}`, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`The travel service answered ${response.status} for ${path}`);
   return response.json() as Promise<T>;

@@ -20,7 +20,10 @@ export default function HotelsPage() {
 async function Hotels() {
   // Always rendered at request time (data comes from the API), then cached for a minute.
   await connection();
-  const [hotels, destinations] = await Promise.all([getHotels(), getDestinations()]);
+  const [hotels, destinations] = await Promise.all([
+    getHotels().catch(() => []),
+    getDestinations().catch(() => []),
+  ]);
   return (
     <>
       <ListIntro script={<T k="ho.script" />} title={<T k="ho.title" />}

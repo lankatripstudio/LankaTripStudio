@@ -63,13 +63,13 @@ export default function FlightsPage() {
 
 async function Search() {
   await connection();
-  const { maxDaysAhead } = await getFlightRoutes();
+  const { maxDaysAhead } = await getFlightRoutes().catch(() => ({ routes: [], maxDaysAhead: 360 }));
   return <FlightSearch maxDaysAhead={maxDaysAhead} />;
 }
 
 async function Routes() {
   await connection();
-  const { routes } = await getFlightRoutes();
+  const { routes } = await getFlightRoutes().catch(() => ({ routes: [], maxDaysAhead: 360 }));
   if (!routes.length) return null;
   return (
     <section className="container-page pb-20" aria-labelledby="popular-routes">

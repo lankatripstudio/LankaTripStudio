@@ -62,7 +62,10 @@ export default function CarRentalPage({ searchParams }: Props) {
 
 async function Cars({ searchParams }: Props) {
   await connection();
-  const [{ cars }, { destination }] = await Promise.all([getCars(), searchParams]);
+  const [{ cars }, { destination }] = await Promise.all([
+    getCars().catch(() => ({ cars: [], maxDaysAhead: 330, maxRentalDays: 90, categories: [] })),
+    searchParams,
+  ]);
   const start = destination && isSlug(destination) && cars.some((c) => c.destination.slug === destination) ? destination : undefined;
   return <CarExplorer cars={cars} destination={start} />;
 }

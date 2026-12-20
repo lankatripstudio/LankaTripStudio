@@ -48,7 +48,10 @@ export const API_PUBLIC = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:
 class NotFound extends Error {}
 
 async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_SERVER}/api/travel${path}`, { headers: { Accept: "application/json" } });
+  const response = await fetch(`${API_SERVER}/api/travel${path}`, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+  });
   if (response.status === 404) throw new NotFound(path);
   if (!response.ok) throw new Error(`The travel service answered ${response.status} for ${path}`);
   return response.json() as Promise<T>;

@@ -20,7 +20,10 @@ export default function ActivitiesPage() {
 async function Activities() {
   // Always rendered at request time (data comes from the API), then cached for a minute.
   await connection();
-  const [activities, destinations] = await Promise.all([getActivities(), getDestinations()]);
+  const [activities, destinations] = await Promise.all([
+    getActivities().catch(() => []),
+    getDestinations().catch(() => []),
+  ]);
   const rated = activities.filter((a) => a.rating != null);
   const avg = rated.length ? rated.reduce((n, a) => n + (a.rating ?? 0), 0) / rated.length : 0;
   return (

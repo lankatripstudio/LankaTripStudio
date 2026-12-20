@@ -24,7 +24,7 @@ export default function DestinationsPage() {
 async function Destinations() {
   // Always rendered at request time (data comes from the API), then cached for a minute.
   await connection();
-  const destinations = await getDestinations();
+  const destinations = await getDestinations().catch(() => []);
   const regions = new Set(destinations.map((d) => d.region)).size;
   return (
     <>
