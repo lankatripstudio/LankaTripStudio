@@ -78,7 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
-      if (res.ok) apply(toUser(await res.json()));
+      if (res.status === 204) apply(null);
+      else if (res.ok) apply(toUser(await res.json()));
       else if (res.status === 401 || res.status === 403 || res.status === 404) apply(null);
     } catch { /* offline: keep what we have */ }
     setChecked(true);
