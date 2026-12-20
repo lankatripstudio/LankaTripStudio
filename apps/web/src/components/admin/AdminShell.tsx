@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { BedDouble, Building2, ExternalLink, FileClock, Handshake, Heart, Inbox, LayoutDashboard, Link2, LogOut, MapPinned, Menu, Mountain, Store, Ticket, Type, X } from "lucide-react";
+import { BedDouble, Building2, CarFront, ExternalLink, FileClock, Handshake, Heart, Inbox, LayoutDashboard, Link2, LogOut, MapPinned, Menu, Mountain, Plane, Store, Ticket, Type, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Logo } from "@/components/site/Logo";
 import { Spinner } from "@/components/ui/Feedback";
+import { ConfirmDialog } from "@/components/ui/Dialog";
 import { cx } from "@/lib/cx";
 
 const NAV = [
@@ -15,6 +16,8 @@ const NAV = [
   { href: "/admin/destinations", label: "Destinations", icon: MapPinned },
   { href: "/admin/tours", label: "Activities", icon: Ticket },
   { href: "/admin/hotels", label: "Hotels", icon: BedDouble },
+  { href: "/admin/flights", label: "Flights", icon: Plane },
+  { href: "/admin/cars", label: "Car rental", icon: CarFront },
   { href: "/admin/activities", label: "Places to see", icon: Mountain },
   { href: "/admin/content", label: "Website text", icon: Type },
   { href: "/admin/partners", label: "Partner logos", icon: Handshake },
@@ -39,6 +42,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const isAdmin = Boolean(user?.roles.includes("Admin"));
 
   useEffect(() => { if (!isLoading && !isAdmin) router.replace("/admin/login"); }, [isLoading, isAdmin, router]);
+  // Any admin request that comes back "not signed in" opens a pop-up instead of failing quietly.
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    const show = () => setExpired(true);
+    window.addEventListener("lts:session-expired", show);
+    return () => window.removeEventListener("lts:session-expired", show);
+  }, []);
   // While the phone menu is open, the page behind it must not scroll.
   useEffect(() => {
     if (!open) return;
@@ -46,6 +56,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previous; };
   }, [open]);
+
+  const signInAgain = () => { setExpired(false); logout(); router.replace("/admin/login"); };
+  const expiredDialog = (
+    <ConfirmDialog open={expired} title="Please sign in again" confirmLabel="Sign in" cancelLabel="Stay on this page"
+      onConfirm={signInAgain} onCancel={() => setExpired(false)}>
+      For your security, admin sessions end after a while. Anything you typed in an open form stays here — copy it first if you need to, then sign in again.
+    </ConfirmDialog>
+  );
 
   if (isLoading || !isAdmin) {
     return <div className="grid min-h-screen place-items-center text-ink-soft"><span className="flex items-center gap-2"><Spinner /> Checking access…</span></div>;
@@ -83,6 +101,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-mist lg:grid lg:grid-cols-[16rem_1fr]">
+      {expiredDialog}
       {/* Desktop sidebar: fixed height, its own scroll, so every item is always reachable. */}
       <aside className="sticky top-0 hidden h-dvh flex-col bg-dusk lg:flex">
         <div className="shrink-0 px-5 pb-3 pt-5"><Logo light href="/admin" label="Admin overview" /></div>

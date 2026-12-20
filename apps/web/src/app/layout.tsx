@@ -3,6 +3,7 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { LanguageProvider } from "@/lib/i18n";
 import { BootMarker } from "@/components/site/BootMarker";
+import { Toaster } from "@/components/ui/Toast";
 import { getSiteConfig } from "@/lib/travel";
 
 // Marks the page so scroll-reveal styles only apply when JavaScript is running.
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteText>
           <AuthProvider>{children}</AuthProvider>
         </SiteText>
+        <Toaster />
         <BootMarker />
       </body>
     </html>

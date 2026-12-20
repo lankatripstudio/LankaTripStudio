@@ -25,7 +25,7 @@ export function ContactPhoneRow() {
   return (
     <div className="flex gap-4">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-lagoon-soft text-lagoon"><Phone size={19} /></span>
-      <div><h2 className="font-sans text-base font-bold">Phone &amp; WhatsApp</h2><div className="text-ink-soft"><ContactPhone className="text-lagoon" /></div></div>
+      <div><h2 className="font-sans text-base font-bold">{t("contact.phoneLabel")}</h2><div className="text-ink-soft"><ContactPhone className="text-lagoon" /></div></div>
     </div>
   );
 }

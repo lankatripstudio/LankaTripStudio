@@ -18,6 +18,9 @@ import { db } from "../src/db";
 import { id, now } from "../src/lib/core";
 import { GUIDE_CITIES, GUIDE_INTERESTS, GUIDE_PARTNERS } from "../prisma/data/sriLankaGuide";
 import { importCatalogV2, importImagesV3 } from "./catalog-v2-import";
+import { SEED_FLIGHT_ROUTES } from "../prisma/data/flightRoutes";
+import { SEED_CARS } from "../prisma/data/carRentals";
+import { slugify } from "../src/lib/slug";
 
 const MARKER = "CatalogGuideImported";
 const force = process.argv.includes("--force");
@@ -26,7 +29,7 @@ async function migrate() {
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   try {
-    for (const file of ["001_catalog_admin.sql", "002_hotels_tours_affiliate.sql", "003_google_places.sql"]) {
+    for (const file of ["001_catalog_admin.sql", "002_hotels_tours_affiliate.sql", "003_google_places.sql", "004_flight_routes.sql", "005_car_rentals.sql", "006_private_drafts.sql"]) {
       await client.query(readFileSync(path.resolve(__dirname, "../prisma/migrations-sql", file), "utf8"));
     }
   } finally { await client.end(); }
@@ -110,10 +113,47 @@ async function importGuide() {
   console.log(`✓ Activities: ${activitiesCreated} added, ${activitiesUpdated} updated, ${hiddenActivities.count} older ones hidden`);
 }
 
+/** Adds the 15 popular flight routes once. After that, the admin Flights page owns them (edit, hide, delete). */
+async function importFlightRoutes() {
+  const marker = "FlightRoutesImported";
+  if (await db.auditLogs.findFirst({ where: { Action: marker } })) { console.log("• Flight routes already added — manage them in admin → Flights"); return; }
+  let added = 0;
+  for (const [index, route] of SEED_FLIGHT_ROUTES.entries()) {
+    const exists = await db.flightRoute.findUnique({ where: { slug: route.slug } });
+    if (exists) continue;
+    await db.flightRoute.create({ data: { id: id(), ...route, rank: index + 1, isVisible: true } });
+    added++;
+  }
+  await db.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: "system", ActorRole: "System",
+    Action: marker, EntityName: "FlightRoute", EntityId: "guide", AfterJson: JSON.stringify({ added }), Source: "catalog:setup" } });
+  console.log(`✓ ${added} popular flight routes`);
+}
+
+/** Adds the destination car list once. After that, admin → Car rental owns it (edit, hide, delete). */
+async function importCars() {
+  const marker = "CarRentalsImported";
+  if (await db.auditLogs.findFirst({ where: { Action: marker } })) { console.log("• Rental cars already added — manage them in admin → Car rental"); return; }
+  const cities = await db.cities.findMany({ where: { Slug: { in: [...new Set(SEED_CARS.map((car) => car.destination))] } }, select: { Id: true, Slug: true } });
+  let added = 0; const missing = new Set<string>();
+  for (const { destination, ...car } of SEED_CARS) {
+    const city = cities.find((c) => c.Slug === destination);
+    if (!city) { missing.add(destination); continue; }
+    let slug = slugify(`${car.name} ${destination}`).slice(0, 70) || "car";
+    for (let n = 2; await db.carRental.findUnique({ where: { slug }, select: { id: true } }); n++) slug = `${slugify(`${car.name} ${destination}`).slice(0, 70)}-${n}`;
+    await db.carRental.create({ data: { id: id(), slug, cityId: city.Id, ...car, isVisible: true } });
+    added++;
+  }
+  await db.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: "system", ActorRole: "System",
+    Action: marker, EntityName: "CarRental", EntityId: "car-list", AfterJson: JSON.stringify({ added, missing: [...missing] }), Source: "catalog:setup" } });
+  console.log(`✓ ${added} rental cars${missing.size ? ` (destinations not found: ${[...missing].join(", ")})` : ""}`);
+}
+
 migrate()
   .then(importGuide)
   .then(importCatalogV2)
   .then(importImagesV3)
+  .then(importFlightRoutes)
+  .then(importCars)
   .then(() => console.log("Done. Open the admin console to review and edit the catalog."))
   .catch((error: unknown) => { console.error("Catalog setup failed:", error); process.exitCode = 1; })
   .finally(() => db.$disconnect());

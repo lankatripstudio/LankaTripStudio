@@ -1,0 +1,8 @@
+Language fonts used by Lanka Trip Studio (subsets, self-hosted). All are licensed under the SIL Open Font License 1.1
+(https://openfontlicense.org). Copyright remains with their authors:
+
+Pacifico (Vernon Adams, Jacques Le Bailly, Botjo Nikoltchev, Ani Petrova) · Montserrat (The Montserrat Project Authors)
+Yaldevi (The Yaldevi Project Authors) · Noto Sans Sinhala (Google LLC) · Kavivanar (Tharique Azeez) · Catamaran (Pria Ravichandran)
+Kalam (Indian Type Foundry) · Aref Ruqaa (Abdullah Aref, Khaled Hosny) · Cairo (Mohamed Gaber, Accademia di Belle Arti di Urbino)
+ZCOOL KuaiLe (Liu Bingke, Yang Kang, Wu Shaojie) · Yusei Magic (Tanukizamurai) · Gaegu (JIKJI SOFT)
+Kaushan Script (Pablo Impallari) · Poppins (Indian Type Foundry)

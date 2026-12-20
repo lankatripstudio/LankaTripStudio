@@ -3,18 +3,39 @@
 import { useEffect, useMemo, useState } from "react";
 import { RotateCcw, Search } from "lucide-react";
 import { en, type Dict } from "@/lib/i18n/en";
+import { enPages, type PagesDict } from "@/lib/i18n/pages/en";
 import { fetchSiteText, saveSiteText } from "@/lib/adminTravelApi";
 import { AdminHeader } from "@/components/admin/AdminUI";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Field";
 import { Alert, Skeleton, Spinner } from "@/components/ui/Feedback";
 import { cx } from "@/lib/cx";
+import { useNotice } from "@/components/ui/Toast";
 
-type Key = keyof Dict;
+type Key = keyof Dict | keyof PagesDict;
+
+/** The About page's text lives with the page texts; the admin can edit all of it here. */
+const ABOUT = Object.fromEntries(Object.entries(enPages).filter(([key]) => key.startsWith("about."))) as Record<string, string>;
+const DEFAULTS = { ...en, ...ABOUT } as Record<Key, string>;
+
+/** Plain names for the About page boxes. */
+const ABOUT_LABELS: Record<string, string> = {
+  "about.eyebrow": "Small line above the heading", "about.title": "Page heading", "about.intro": "Intro text",
+  "about.plan": "Main button", "about.seeDest": "Second button",
+  "about.story": "Story · small line", "about.story.title": "Story · heading", "about.story.p1": "Story · paragraph 1", "about.story.p2": "Story · paragraph 2",
+  "about.stat.dest": "Numbers · destinations label", "about.stat.exp": "Numbers · experiences label", "about.stat.stay": "Numbers · stays label", "about.stat.steps": "Numbers · steps label",
+  "about.how": "How it works · small line", "about.how.title": "How it works · heading",
+  "about.s1.t": "Step 1 · title", "about.s1.x": "Step 1 · text", "about.s2.t": "Step 2 · title", "about.s2.x": "Step 2 · text", "about.s3.t": "Step 3 · title", "about.s3.x": "Step 3 · text",
+  "about.care": "Promises · small line", "about.care.title": "Promises · heading",
+  "about.v1.t": "Promise 1 · title", "about.v1.x": "Promise 1 · text", "about.v2.t": "Promise 2 · title", "about.v2.x": "Promise 2 · text",
+  "about.v3.t": "Promise 3 · title", "about.v3.x": "Promise 3 · text", "about.v4.t": "Promise 4 · title", "about.v4.x": "Promise 4 · text",
+  "about.ready": "Closing box · small line", "about.ready.title": "Closing box · heading", "about.contact": "Closing box · contact button",
+};
 
 /** Sections in the order they appear on the website. Keys not listed here are not editable. */
 const SECTIONS: { id: string; title: string; where: string }[] = [
   { id: "contact", title: "Contact details", where: "Footer, Contact page and Privacy page" },
+  { id: "about", title: "About us page", where: "The About page. What you write here is shown in every language." },
   { id: "hero", title: "Home · Top banner", where: "The first thing visitors see on the home page" },
   { id: "steps", title: "Home · Easy steps", where: "The four planning steps" },
   { id: "band", title: "Home · Golden band", where: "The yellow strip with a button" },
@@ -40,6 +61,7 @@ const WORDS: Record<string, string> = {
   address: "Address", reply: "Reply time", about: "About text", rights: "Copyright line", tagline: "Tagline", more: "Link text", note: "Note",
 };
 function label(key: string) {
+  if (ABOUT_LABELS[key]) return ABOUT_LABELS[key];
   const [, ...rest] = key.split(".");
   const last = rest[rest.length - 1] ?? key;
   const prefix = rest.length > 1 ? `${rest.slice(0, -1).map((part) => /^\d+$/.test(part) ? `Step ${part}` : part.length === 1 ? `Card ${part.toUpperCase()}` : part).join(" · ")} · ` : "";
@@ -54,24 +76,24 @@ export default function WebsiteText() {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useNotice<string>();
 
   useEffect(() => {
     fetchSiteText().then(({ text }) => { setSaved(text); setDraft(text); }).catch((e: Error) => setError(e.message));
   }, []);
 
-  const keys = useMemo(() => (Object.keys(en) as Key[]).filter((key) => !HIDDEN.has(key)), []);
-  const value = (key: Key) => draft[key] ?? en[key];
+  const keys = useMemo(() => (Object.keys(DEFAULTS) as Key[]).filter((key) => !HIDDEN.has(key)), []);
+  const value = (key: Key) => draft[key] ?? DEFAULTS[key];
   const changes = saved ? keys.filter((key) => (draft[key] ?? "") !== (saved[key] ?? "")).length : 0;
-  const editedIn = (id: string) => keys.filter((key) => key.startsWith(`${id}.`) && draft[key] !== undefined && draft[key] !== en[key]).length;
+  const editedIn = (id: string) => keys.filter((key) => key.startsWith(`${id}.`) && draft[key] !== undefined && draft[key] !== DEFAULTS[key]).length;
 
   const visible = query.trim()
-    ? keys.filter((key) => `${key} ${en[key]} ${draft[key] ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()))
+    ? keys.filter((key) => `${key} ${DEFAULTS[key]} ${draft[key] ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()))
     : keys.filter((key) => key.startsWith(`${section}.`));
 
   const update = (key: Key, next: string) => setDraft((current) => {
     const copy = { ...current };
-    if (next === en[key]) delete copy[key]; else copy[key] = next;
+    if (next === DEFAULTS[key]) delete copy[key]; else copy[key] = next;
     return copy;
   });
 
@@ -88,7 +110,7 @@ export default function WebsiteText() {
 
   return (
     <>
-      <AdminHeader title="Website text" description="Change the words on the home page, menu, footer and contact details. Leave a box as it is to keep the original text." />
+      <AdminHeader title="Website text" description="Change the words on the home page, About page, menu, footer and contact details. Leave a box as it is to keep the original text." />
       {error && <Alert className="mb-4">{error}</Alert>}
       {notice && <Alert tone="ok" className="mb-4">{notice}</Alert>}
 
@@ -117,14 +139,14 @@ export default function WebsiteText() {
             <div className="mt-6 grid gap-5">
               {visible.length === 0 && <p className="text-sm text-ink-soft">Nothing matches that search.</p>}
               {visible.map((key) => {
-                const edited = draft[key] !== undefined && draft[key] !== en[key];
-                const long = en[key].length > 70 || value(key).length > 70;
+                const edited = draft[key] !== undefined && draft[key] !== DEFAULTS[key];
+                const long = DEFAULTS[key].length > 70 || value(key).length > 70;
                 return (
                   <div key={key}>
                     <div className="mb-1.5 flex items-center justify-between gap-3">
                       <label htmlFor={`t-${key}`} className="text-sm font-semibold">{label(key)}{query && <span className="ml-2 text-xs font-normal text-ink-faint">{SECTIONS.find((s) => key.startsWith(`${s.id}.`))?.title}</span>}</label>
                       {edited && (
-                        <button type="button" onClick={() => update(key, en[key])} className="inline-flex items-center gap-1 text-xs font-semibold text-lagoon hover:underline">
+                        <button type="button" onClick={() => update(key, DEFAULTS[key])} className="inline-flex items-center gap-1 text-xs font-semibold text-lagoon hover:underline">
                           <RotateCcw size={12} /> Use original
                         </button>
                       )}
@@ -132,8 +154,8 @@ export default function WebsiteText() {
                     {long
                       ? <Textarea id={`t-${key}`} rows={3} value={value(key)} onChange={(e) => update(key, e.target.value)} className={cx(edited && "border-sun bg-sand-soft")} />
                       : <Input id={`t-${key}`} value={value(key)} onChange={(e) => update(key, e.target.value)} className={cx(edited && "border-sun bg-sand-soft")} />}
-                    {edited && <p className="mt-1 text-xs text-ink-faint">Original: {en[key] || "(empty)"}</p>}
-                    {/\{\w+\}/.test(en[key]) && <p className="mt-1 text-xs text-ink-faint">Keep {en[key].match(/\{\w+\}/g)!.join(", ")} — it is filled in automatically.</p>}
+                    {edited && <p className="mt-1 text-xs text-ink-faint">Original: {DEFAULTS[key] || "(empty)"}</p>}
+                    {/\{\w+\}/.test(DEFAULTS[key]) && <p className="mt-1 text-xs text-ink-faint">Keep {DEFAULTS[key].match(/\{\w+\}/g)!.join(", ")} — it is filled in automatically.</p>}
                   </div>
                 );
               })}

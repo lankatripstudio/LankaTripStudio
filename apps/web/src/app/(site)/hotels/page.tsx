@@ -5,6 +5,7 @@ import { getDestinations, getHotels } from "@/lib/travel";
 import { ListIntro } from "@/components/travel/ListIntro";
 import { HotelsExplorer } from "@/components/travel/Explorers";
 import { Skeleton } from "@/components/ui/Feedback";
+import { T } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   title: "Hotels in Sri Lanka — hand-picked stays in every destination",
@@ -22,10 +23,10 @@ async function Hotels() {
   const [hotels, destinations] = await Promise.all([getHotels(), getDestinations()]);
   return (
     <>
-      <ListIntro script="Sleep well" title="Hand-picked stays across Sri Lanka"
-        stats={[{ value: String(hotels.length), label: "stays" }, { value: String(new Set(hotels.flatMap((h) => h.destinations.map((d) => d.slug))).size), label: "destinations" },
-          { value: String(hotels.filter((h) => h.partners.length > 1).length), label: "on both Booking.com & Agoda" }]}>
-        From jungle lodges to surf hostels, every stay is chosen for its location, guest scores and value. Compare prices on Booking.com and Agoda in one click.
+      <ListIntro script={<T k="ho.script" />} title={<T k="ho.title" />}
+        stats={[{ value: String(hotels.length), label: <T k="ho.st.stays" /> }, { value: String(new Set(hotels.flatMap((h) => h.destinations.map((d) => d.slug))).size), label: <T k="ho.st.dest" /> },
+          { value: String(hotels.filter((h) => h.partners.length > 1).length), label: <T k="ho.st.both" /> }]}>
+        <T k="ho.intro" />
       </ListIntro>
       <section className="container-page pb-24"><HotelsExplorer hotels={hotels} destinations={destinations.map((d) => ({ slug: d.slug, name: d.name }))} /></section>
     </>

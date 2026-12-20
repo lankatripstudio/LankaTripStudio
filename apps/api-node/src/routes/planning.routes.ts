@@ -120,6 +120,20 @@ async function draftRouteError(destinationsCsv: string, totalDays: number): Prom
   return assessment.errors.join(" ") || null;
 }
 
+/**
+ * Trip drafts belong to whoever created them. A signed-in traveller's draft can only be opened by
+ * that traveller (or an admin); a guest draft is opened by its unguessable id, as before.
+ */
+export async function draftAccess(req: import("express").Request, res: import("express").Response, next: import("express").NextFunction, draftId: string) {
+  try {
+    const draft = await db.tripDrafts.findUnique({ where: { Id: String(draftId) }, select: { TravelerUserId: true } });
+    if (draft?.TravelerUserId && draft.TravelerUserId !== req.user?.id && !req.user?.roles.includes("Admin")) {
+      res.status(404).json({ message: "Trip draft not found." }); return;
+    }
+    next();
+  } catch (err) { next(err); }
+}
+
 export async function draftResponse(draftId: string) {
   const draft = await db.tripDrafts.findUnique({ where: { Id: draftId }, include: {
     ItineraryItems: { include: { Listings: true }, orderBy: [{ DayNumber: "asc" }, { SortOrder: "asc" }] },
@@ -203,6 +217,9 @@ draftRoutes.post("/", route(async (req, res) => {
   });
   res.status(201).location(`/api/trip-drafts/${draftId}`).json(await draftResponse(draftId));
 }));
+
+draftRoutes.param("id", draftAccess);
+basketRoutes.param("id", draftAccess);
 
 draftRoutes.get("/:id", route(async (req, res) => {
   const draft = await draftResponse(param(req.params.id));

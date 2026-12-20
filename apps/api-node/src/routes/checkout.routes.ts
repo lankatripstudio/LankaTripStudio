@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { draftAccess } from "./planning.routes";
 import { db } from "../db";
 import { auditData } from "../lib/audit";
 import type { Prisma } from "../generated/prisma/client";
@@ -52,6 +53,8 @@ export async function bookingDto(bookingId: string) {
     cancellationRequestedItemIds: requested.map((item) => item.EntityId) };
 }
 
+quoteRoutes.param("tripDraftId", draftAccess);
+
 quoteRoutes.post("/generate/:tripDraftId", route(async (req, res) => {
   const draft = await db.tripDrafts.findUnique({ where: { Id: param(req.params.tripDraftId) }, include: {
     ItineraryItems: { include: { Listings: { include: { Suppliers: true } } } }, Quotes: true,
@@ -86,13 +89,15 @@ quoteRoutes.get("/by-draft/:tripDraftId", route(async (req, res) => {
   res.json(await quoteDto(quote.Id));
 }));
 
+const ownsDraft = (req: { user?: { id: string; roles: string[] } }, owner: string | null) =>
+  !owner || owner === req.user?.id || Boolean(req.user?.roles.includes("Admin"));
 const paymentProvider = (value: unknown) => String(value || "Stripe").trim();
 const transactionRef = (gateway: string) => `${gateway.toUpperCase()}-${id().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 const supplierRef = () => `SUP-${Math.floor(100000 + Math.random() * 899999)}`;
-async function checkoutData(req: { body: Record<string, unknown> }, requireItem: boolean) {
+async function checkoutData(req: { body: Record<string, unknown>; user?: { id: string; roles: string[] } }, requireItem: boolean) {
   const tripId = String(req.body.tripDraftId ?? ""), quoteId = String(req.body.quoteId ?? "");
   const draft = await db.tripDrafts.findUnique({ where: { Id: tripId }, include: { ItineraryItems: true } });
-  if (!draft) return { error: 404, message: "Trip draft not found." } as const;
+  if (!draft || !ownsDraft(req, draft.TravelerUserId)) return { error: 404, message: "Trip draft not found." } as const;
   const quote = await db.quotes.findFirst({ where: { Id: quoteId, TripDraftId: draft.Id } });
   if (!quote) return { error: 400, message: requireItem ? "The basket changed. Refresh the quote before paying." : "Invalid quote for this trip draft." } as const;
   if (!draft.ItineraryItems.length || money(quote.TotalUsd) !== totalFor(draft.ItineraryItems))
@@ -214,8 +219,18 @@ bookingRoutes.post("/:reference/items/:itemId/request-cancellation", requireAuth
   res.status(202).json({ message: "Cancellation request recorded. The booking team will review the item's policy and any refund." });
 }));
 
+/**
+ * Look up one booking. References are easy to guess, so the lead traveller's email must match too
+ * (unless you are signed in as that traveller, or an admin). The answer is the same "not found"
+ * whether the reference or the email is wrong, so it can't be used to test references.
+ */
 bookingRoutes.get("/:reference", route(async (req, res) => {
-  const booking = await db.bookings.findFirst({ where: { BookingReference: { equals: param(req.params.reference).trim(), mode: "insensitive" } } });
-  if (!booking) { res.status(404).json({ message: "Booking not found." }); return; }
+  const booking = await db.bookings.findFirst({ where: { BookingReference: { equals: param(req.params.reference).trim().slice(0, 40), mode: "insensitive" } },
+    include: { TripDrafts: { select: { TravelerUserId: true, LeadEmail: true } } } });
+  const email = String(req.query.email ?? "").trim().toLowerCase();
+  const allowed = booking && (
+    (req.user && (booking.TripDrafts.TravelerUserId === req.user.id || req.user.roles.includes("Admin"))) ||
+    (email.length > 3 && booking.TripDrafts.LeadEmail.trim().toLowerCase() === email));
+  if (!booking || !allowed) { res.status(404).json({ message: "We couldn't find a booking with that reference and email." }); return; }
   res.json(await bookingDto(booking.Id));
 }));

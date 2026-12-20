@@ -1,4 +1,5 @@
 import { API_BASE } from "@/lib/site";
+import { safeFetch } from "@/lib/net";
 
 export interface AgencySummary {
   id: string;
@@ -17,7 +18,7 @@ export interface ListingDetail {
 }
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
+  const response = await safeFetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.message || `Request failed (${response.status}).`);

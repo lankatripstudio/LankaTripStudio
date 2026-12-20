@@ -186,6 +186,7 @@ model Cities {
   CityActivities   CityActivities[]
   TourDestinations TourDestination[]
   HotelDestinations HotelDestination[]
+  CarRentals        CarRental[]
   TripDestinations TripDestinations[]
 }
 
@@ -483,10 +484,15 @@ model TripDraft {
   model     String   @default("B")
   stage     String   @default("PLAN_FULL_TRIP")
   tripData  Json
+  /// sha256 of the private key given to the browser that saved it (guests open their trips with it).
+  accessKeyHash String  @default("")
+  /// Set when a signed-in traveller saved it: only they can list and open it.
+  ownerUserId   String? @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([email, updatedAt])
+  @@index([ownerUserId, updatedAt], map: "IX_trip_drafts_owner")
   @@map("trip_drafts")
 }
 
@@ -698,7 +704,59 @@ model OutboundClick {
   tracked    Boolean  @default(false)
   sid        String   @default("")
   fromPage   String   @default("")
+  detail     String   @default("")
 
   @@index([createdAt], map: "IX_outbound_clicks_created")
   @@map("outbound_clicks")
+}
+
+/// Popular flight routes shown on /flights. A route is a shortcut to a live search, never a fare.
+model FlightRoute {
+  id              String   @id @db.Uuid
+  slug            String   @unique
+  originIata      String
+  destinationIata String
+  title           String   @default("")
+  summary         String   @default("")
+  description     String   @default("")
+  tips            String   @default("")
+  imageUrl        String   @default("")
+  rank            Int      @default(0)
+  isVisible       Boolean  @default(true)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([isVisible, rank], map: "IX_flight_routes_visible_rank")
+  @@map("flight_routes")
+}
+
+/// Rental cars shown on /car-rental and on each destination page. A listing is a shortcut to a live
+/// Booking.com car offer: the visitor's own dates are added at click time, never a stored price.
+model CarRental {
+  id             String   @id @db.Uuid
+  slug           String   @unique
+  cityId         String   @db.Uuid
+  name           String
+  category       String   @default("Car")
+  carClass       String   @default("")
+  seats          Int?
+  bags           Int?
+  transmission   String   @default("")
+  supplier       String   @default("")
+  pickupPoint    String   @default("")
+  imageUrl       String   @default("")
+  /// From the Booking.com car link: pick-up coordinates, the place name and the offer number.
+  pickupLat      Float
+  pickupLng      Float
+  pickupName     String
+  vehicleId      String   @default("")
+  note           String   @default("")
+  rank           Int      @default(0)
+  isVisible      Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  city           Cities   @relation(fields: [cityId], references: [Id], onDelete: Cascade)
+
+  @@index([cityId, isVisible, rank], map: "IX_car_rentals_city")
+  @@map("car_rentals")
 }

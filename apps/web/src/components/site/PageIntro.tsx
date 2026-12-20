@@ -7,7 +7,7 @@ import { SubHeroBackdrop } from "@/components/site/SubHeroBackdrop";
  * eyebrow, the title, a short line of text and optional actions.
  */
 export function PageIntro({ eyebrow, title, children, actions, className, compact = false }: {
-  eyebrow?: string; title: ReactNode; children?: ReactNode; actions?: ReactNode; className?: string; compact?: boolean;
+  eyebrow?: ReactNode; title: ReactNode; children?: ReactNode; actions?: ReactNode; className?: string; compact?: boolean;
 }) {
   return (
     <section className={cx("relative isolate overflow-hidden", className)}>

@@ -14,14 +14,39 @@ import { TripSummary } from "@/components/plan/TripSummary";
 import { ItineraryView } from "@/components/plan/ItineraryView";
 import { cx } from "@/lib/cx";
 import type { TourPreferences } from "@/types/travel";
+import { useT, type TKey } from "@/lib/i18n";
 
 const QUESTION_STEPS = STEPS.slice(0, 3);
+const STEP_KEYS: TKey[] = ["pw.s1", "pw.s2", "pw.s3"];
+
+/** The planner's checks are written in English; show them in the chosen language. */
+const PROBLEMS: Record<string, TKey> = {
+  "Choose an arrival date today or later.": "pw.e1",
+  "Choose a departure date on or after your arrival.": "pw.e2",
+  "Trips can be 3 to 31 days long. Please adjust your dates.": "pw.e3",
+  "Please include at least one adult.": "pw.e4",
+  "Enter each child's age as a whole number from 0 to 12.": "pw.e5",
+  "Destinations are still loading. Please wait a moment.": "pw.e6",
+  "Choose at least one thing you love.": "pw.e7",
+  "Choose at least one place you want to visit.": "pw.e8",
+  "Remove places that are no longer available.": "pw.e9",
+  "Choose at least one Colombo place for your arrival day.": "pw.e10",
+  "Add your flight time so we can plan the last morning.": "pw.e11",
+  "Choose at least one place for your last day, or go straight to the airport.": "pw.e12",
+};
+function localizeProblem(t: (key: TKey, vars?: Record<string, string | number>) => string, message: string): string {
+  if (PROBLEMS[message]) return t(PROBLEMS[message]);
+  const time = /^There isn't enough time before your flight for that many stops in (.+)\. Choose fewer, or go straight to the airport\.$/.exec(message);
+  return time ? t("pw.e13", { city: time[1] }) : message;
+}
+
 
 /**
  * The trip planner: one short question card at a time, with "your trip so far" alongside
  * (a side card on computers, a slim summary on phones) and the Back / Continue buttons always in reach.
  */
 export function PlannerWizard() {
+  const { t } = useT();
   const query = useSearchParams();
   const { cities, loading, error: catalogError } = usePublicCatalog();
   const [state, setState] = useState<PlannerState | null>(null);
@@ -48,7 +73,7 @@ export function PlannerWizard() {
   const goTo = (step: number) => { setError(null); setState((current) => current && { ...current, step }); scrollUp(); };
   const next = () => {
     const problem = validateStep(state.step, state, cities);
-    if (problem) { setError(problem); return; }
+    if (problem) { setError(localizeProblem(t, problem)); return; }
     setError(null);
     if (state.step < 2) { goTo(state.step + 1); return; }
     setBuilding(true);
@@ -59,7 +84,7 @@ export function PlannerWizard() {
         setState((current) => current && { ...current, itinerary, step: 3 });
         scrollUp();
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "We couldn't build that route. Try changing your places or dates.");
+        setError(caught instanceof Error ? localizeProblem(t, caught.message) : t("pw.fail"));
       } finally {
         setBuilding(false);
       }
@@ -87,8 +112,8 @@ export function PlannerWizard() {
           {/* Progress: three slim segments with the current question named */}
           <div className="border-b border-line px-5 pb-4 pt-5 md:px-8">
             <div className="flex items-center justify-between gap-3 text-xs font-semibold">
-              <span className="uppercase tracking-[0.14em] text-sun-deep">Step {step + 1} of 3</span>
-              <span className="text-ink-faint">{QUESTION_STEPS[step]}</span>
+              <span className="uppercase tracking-[0.14em] text-sun-deep">{t("pw.stepOf", { n: step + 1, total: 3 })}</span>
+              <span className="text-ink-faint">{t(STEP_KEYS[step])}</span>
             </div>
             <div className="mt-2.5 grid grid-cols-3 gap-1.5" aria-hidden>
               {QUESTION_STEPS.map((label, index) => (
@@ -112,9 +137,9 @@ export function PlannerWizard() {
           {/* Actions: pinned to the bottom of the screen on phones */}
           <div className="lts-bookbar fixed inset-x-0 bottom-0 z-[51] flex items-center justify-between gap-3 border-t border-line bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur
             lg:static lg:z-auto lg:bg-mist/60 lg:px-8 lg:py-4 lg:backdrop-blur-none">
-            <Button variant="ghost" onClick={() => goTo(Math.max(0, step - 1))} disabled={step === 0}><ArrowLeft size={17} /> Back</Button>
+            <Button variant="ghost" onClick={() => goTo(Math.max(0, step - 1))} disabled={step === 0}><ArrowLeft size={17} /> {t("pw.back")}</Button>
             <Button onClick={next} disabled={building || (step > 0 && loading)} className="min-w-[10rem]">
-              {building ? <><Spinner /> Building…</> : step === 2 ? <><Sparkles size={17} /> Build my route</> : <>Continue <ArrowRight size={17} /></>}
+              {building ? <><Spinner /> {t("pw.building")}</> : step === 2 ? <><Sparkles size={17} /> {t("qp.go")}</> : <>{t("pw.continue")} <ArrowRight size={17} /></>}
             </Button>
           </div>
         </section>

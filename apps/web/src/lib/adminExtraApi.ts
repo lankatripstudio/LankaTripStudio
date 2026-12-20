@@ -1,4 +1,5 @@
 import { API_BASE } from "@/lib/site";
+import { safeFetch } from "@/lib/net";
 
 export interface AdminInquiry {
   id: string; agencyId: string | null; fullName: string | null; email: string | null; phone: string | null;
@@ -13,7 +14,7 @@ function headers(): HeadersInit {
 }
 
 export async function fetchInquiries(): Promise<AdminInquiry[]> {
-  const response = await fetch(`${API_BASE}/api/inquiries`, { headers: headers(), cache: "no-store" });
+  const response = await safeFetch(`${API_BASE}/api/inquiries`, { headers: headers(), cache: "no-store" });
   if (!response.ok) throw new Error(`Could not load enquiries (${response.status}).`);
   return response.json();
 }

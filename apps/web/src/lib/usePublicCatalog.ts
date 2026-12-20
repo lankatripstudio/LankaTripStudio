@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { BusinessListing, CategoryType, CityData, InterestData, PartnerData } from "@/types/travel";
 import { API_BASE } from "@/lib/site";
+import { safeFetch } from "@/lib/net";
 
 const FRESH_MS = 5 * 60 * 1000; // re-check the catalog at most every 5 minutes
 
@@ -84,7 +85,7 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
 async function getJson<T>(path: string, fallback?: T): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, { cache: "no-store" });
+  const response = await safeFetch(`${API_BASE}${path}`, { cache: "no-store" });
   if (!response.ok) {
     if (fallback !== undefined) return fallback;
     throw new Error("Catalog unavailable");

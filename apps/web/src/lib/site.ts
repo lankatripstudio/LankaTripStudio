@@ -1,6 +1,7 @@
 import type { PaceType } from "@/types/travel";
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+/** Same-origin: browser calls go through the website's /api proxy (and /uploads), so the sign-in cookie is sent. */
+export const API_BASE = "";
 
 export const PACES: { id: PaceType; label: string; line: string; detail: string }[] = [
   { id: "Relaxed", label: "Relaxed", line: "Fewer places, longer stays",
@@ -61,7 +62,8 @@ export function money(value: number | null | undefined): string {
 }
 
 export const CONTACT = {
-  email: "hello@lankatripstudio.com",
+  email: "Info@lankatripstudio.com",
+  phone: "+94721980060",
   whatsappNote: "WhatsApp number coming soon",
   address: "Colombo, Sri Lanka",
 };

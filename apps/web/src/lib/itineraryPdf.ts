@@ -1,6 +1,7 @@
 import type { GeneratedPlanPayload } from "@/lib/generatedItinerary";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+// Same-origin: requests go through the website's /api proxy so the sign-in cookie is sent.
+const API_BASE = "";
 
 export async function downloadItineraryPdf(plan: GeneratedPlanPayload): Promise<void> {
   const response = await fetch(`${API_BASE}/api/planning/itinerary-pdf`, {

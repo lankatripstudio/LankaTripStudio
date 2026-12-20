@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BedDouble, Compass, Home, LayoutDashboard, LogIn, LogOut, Map, MapPinned, Sparkles, Ticket, UserPlus, UserRound, X } from "lucide-react";
+import { BedDouble, CarFront, ChevronRight, Compass, Home, LayoutDashboard, LayoutGrid, LogIn, LogOut, Map, MapPinned, Plane, Sparkles, Ticket, UserPlus, UserRound, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useT, type TKey } from "@/lib/i18n";
 import { cx } from "@/lib/cx";
@@ -17,6 +17,8 @@ const LINKS: { href: string; key: TKey; icon: typeof Home }[] = [
   { href: "/destinations", key: "nav.destinations", icon: MapPinned },
   { href: "/activities", key: "nav.activities", icon: Compass },
   { href: "/hotels", key: "nav.hotels", icon: BedDouble },
+  { href: "/flights", key: "nav.flights", icon: Plane },
+  { href: "/car-rental", key: "nav.cars", icon: CarFront },
 ];
 
 /**
@@ -32,6 +34,7 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   // Panels remember the page they were opened on, so they close by themselves after navigation.
   const [panelOn, setPanelOn] = useState<string | null>(null);
+  const [moreOn, setMoreOn] = useState<string | null>(null);
   const panelOpen = panelOn === pathname;
   const overHero = pathname === "/" && !scrolled;
 
@@ -59,23 +62,23 @@ export function SiteHeader() {
 
           {/* Desktop: the sections in one pill, centred */}
           <nav aria-label="Main" className="hidden flex-1 justify-center lg:flex">
-            <ul className={cx("flex items-center gap-0.5 rounded-full p-1", overHero ? "bg-white/10" : "bg-mist")}>
+            <ul className={cx("flex items-center gap-px rounded-full p-1", overHero ? "bg-white/10" : "bg-mist")}>
               {LINKS.map((link) => (
                 <li key={link.href}>
                   <Link href={link.href} aria-current={active(link.href) ? "page" : undefined}
-                    className={cx("flex h-9 items-center whitespace-nowrap rounded-full px-3 text-[0.85rem] font-semibold transition xl:px-4",
+                    className={cx("flex h-8 items-center whitespace-nowrap rounded-full px-2.5 text-[0.78rem] font-medium tracking-[0.01em] transition xl:px-3.5",
                       active(link.href)
-                        ? "bg-white text-lagoon-deep shadow-[0_2px_8px_-2px_rgb(22_58_56/0.25)]"
-                        : overHero ? "text-white/85 hover:text-white" : "text-ink-soft hover:text-lagoon")}>
-                    {t(link.key)}
+                        ? "bg-white font-semibold text-lagoon-deep shadow-[0_1px_4px_-1px_rgb(22_58_56/0.25)]"
+                        : overHero ? "text-white/80 hover:bg-white/10 hover:text-white" : "text-ink-soft hover:bg-white/70 hover:text-ink")}>
+                    {link.href === "/flights" ? <><span className="hidden 2xl:inline">{t("nav.bookFlight")}</span><span className="2xl:hidden">{t(link.key)}</span></> : t(link.key)}
                   </Link>
                 </li>
               ))}
               <li className="ml-1">
                 <Link href="/plan" aria-current={active("/plan") ? "page" : undefined}
-                  className={cx("group flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[0.85rem] font-bold transition xl:px-4",
+                  className={cx("group flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[0.78rem] font-bold transition xl:px-3.5",
                     active("/plan") ? "bg-lagoon text-white shadow-[0_6px_16px_-6px_rgb(19_89_85/0.7)]" : "bg-sun text-ink shadow-[0_6px_16px_-8px_rgb(217_139_6/0.8)] hover:bg-sun-deep hover:text-white")}>
-                  <Sparkles size={15} className="lts-twinkle" aria-hidden /> {t("nav.planMyTrip")}
+                  <Sparkles size={14} className="lts-twinkle" aria-hidden /> {t("nav.planMyTrip")}
                 </Link>
               </li>
             </ul>
@@ -99,21 +102,29 @@ export function SiteHeader() {
 
       {/* Phones: tab bar at the bottom, easy to reach with a thumb */}
       <nav aria-label="Main" className="lts-tabbar fixed inset-x-0 bottom-0 z-50 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-20px_rgb(22_58_56/0.45)] backdrop-blur-md lg:hidden">
-        <ul className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1">
+        <ul className="mx-auto grid h-16 max-w-lg grid-cols-[repeat(6,minmax(0,1fr))] items-center px-0.5">
           <TabLink href="/" icon={Home} label={t("nav.home")} active={active("/")} />
           <TabLink href="/destinations" icon={MapPinned} label={t("nav.destinations")} active={active("/destinations")} />
-          <li className="flex justify-center">
+          <li className="flex min-w-0 justify-center">
             <Link href="/plan" aria-current={active("/plan") ? "page" : undefined}
-              className="-mt-7 flex flex-col items-center gap-1 text-[0.68rem] font-semibold text-lagoon-deep">
+              className="-mt-7 flex w-full min-w-0 flex-col items-center gap-1 text-[0.68rem] font-semibold text-lagoon-deep">
               <span className={cx("grid size-14 place-items-center rounded-full shadow-[0_10px_24px_-8px_rgb(19_89_85/0.6)] ring-4 ring-white transition",
                 active("/plan") ? "bg-sun text-ink" : "bg-lagoon text-white")}><Sparkles size={22} className="lts-twinkle" /></span>
-              <span className="max-w-[5.5rem] truncate">{t("nav.plan")}</span>
+              <span className="max-w-full truncate px-0.5">{t("nav.plan")}</span>
             </Link>
           </li>
           <TabLink href="/activities" icon={Compass} label={t("nav.activities")} active={active("/activities")} />
           <TabLink href="/hotels" icon={BedDouble} label={t("nav.hotels")} active={active("/hotels")} />
+          <li>
+            <button type="button" onClick={() => setMoreOn(moreOn === pathname ? null : pathname)} aria-haspopup="dialog" aria-expanded={moreOn === pathname}
+              className={cx("flex w-full flex-col items-center gap-1 py-1 text-[0.68rem] font-semibold transition", active("/flights") || active("/car-rental") || moreOn === pathname ? "text-lagoon-deep" : "text-ink-faint")}>
+              <span className={cx("grid h-7 w-11 place-items-center rounded-full transition", (active("/flights") || active("/car-rental")) && "bg-lagoon-soft")}><LayoutGrid size={19} /></span>
+              <span className="max-w-full truncate px-0.5">{t("nav.more")}</span>
+            </button>
+          </li>
         </ul>
       </nav>
+      {moreOn === pathname && <MoreSheet onClose={() => setMoreOn(null)} />}
     </>
   );
 }
@@ -123,11 +134,47 @@ function TabLink({ href, icon: Icon, label, active }: { href: string; icon: type
     <li>
       <Link href={href} aria-current={active ? "page" : undefined}
         className={cx("flex flex-col items-center gap-1 py-1 text-[0.68rem] font-semibold transition", active ? "text-lagoon-deep" : "text-ink-faint")}>
-        <span className={cx("grid h-7 w-12 place-items-center rounded-full transition", active && "bg-lagoon-soft")}><Icon size={19} strokeWidth={active ? 2.4 : 2} /></span>
+        <span className={cx("grid h-7 w-11 place-items-center rounded-full transition", active && "bg-lagoon-soft")}><Icon size={19} strokeWidth={active ? 2.4 : 2} /></span>
         <span className="max-w-full truncate px-0.5">{label}</span>
       </Link>
     </li>
   );
+}
+
+/** Phones: the travel extras (flights, car rental) in a sheet from the bottom. */
+function MoreSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  useEffect(() => {
+    const esc = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+  const items = [
+    { href: "/flights", icon: Plane, title: t("nav.bookFlight"), text: t("nav.flightsHint") },
+    { href: "/car-rental", icon: CarFront, title: t("nav.cars"), text: t("nav.carsHint") },
+  ];
+  return createPortal(
+    <div className="lg:hidden">
+      <div aria-hidden className="fixed inset-0 z-[70] bg-ink/30 backdrop-blur-[2px]" onClick={onClose} />
+      <div role="dialog" aria-label={t("nav.more")}
+        className="fixed inset-x-0 bottom-0 z-[71] rounded-t-[1.75rem] bg-white p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-20px_50px_-20px_rgb(0_0_0/0.4)]">
+        <div className="relative mb-3 flex justify-center pt-1">
+          <span className="h-1.5 w-10 rounded-full bg-line" aria-hidden />
+          <button type="button" onClick={onClose} aria-label={t("nav.closeMenu")} className="absolute -top-1 right-0 grid size-9 place-items-center rounded-full bg-mist"><X size={18} /></button>
+        </div>
+        <ul className="grid gap-2">
+          {items.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} onClick={onClose} className="flex items-center gap-4 rounded-2xl bg-mist p-4 transition hover:bg-lagoon-soft">
+                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-lagoon text-white"><item.icon size={21} /></span>
+                <span className="min-w-0 flex-1"><span className="block font-bold text-ink">{item.title}</span><span className="block text-sm text-ink-soft">{item.text}</span></span>
+                <ChevronRight size={18} className="text-ink-faint" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>, document.body);
 }
 
 /** Account and language in one small panel: a dropdown on computers, a sheet from the bottom on phones. */

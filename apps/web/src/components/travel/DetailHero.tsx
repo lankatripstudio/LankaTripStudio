@@ -10,8 +10,10 @@ import { SubHeroBackdrop } from "@/components/site/SubHeroBackdrop";
  * a bold Poppins headline, a short intro, quick facts as pills, the main actions — and a photo
  * collage on a golden sun. Stacks cleanly on phones (photo first, then text).
  */
-export function DetailHero({ crumbs, script, title, intro, facts, actions, photos, alt, aside, credit, placeholder }: {
-  crumbs: { href: string; label: string }[]; script: string; title: string; intro?: string;
+export function DetailHero({ crumbs, script, title, titleNode, intro, facts, actions, photos, alt, aside, credit, placeholder }: {
+  crumbs: { href: string; label: ReactNode }[]; script: ReactNode; title: string; intro?: string;
+  /** Translated heading to show instead of `title` (which still sets the size). */
+  titleNode?: ReactNode;
   facts: ReactNode[]; actions?: ReactNode; photos: string[]; alt: string; aside?: ReactNode; credit?: ReactNode;
   /** Drawn stand-in shown when there are no photos (the aside then sits over its lower edge). */
   placeholder?: ReactNode;
@@ -65,7 +67,7 @@ export function DetailHero({ crumbs, script, title, intro, facts, actions, photo
             <p className="script doc-rise text-[1.7rem] leading-none sm:text-3xl">{script}</p>
             <h1 className={cx("doc-rise mt-3 text-balance font-extrabold leading-[1.06] tracking-tight text-ink",
               title.length > 60 ? "text-[clamp(1.9rem,4.6vw,2.9rem)]" : title.length > 28 ? "text-[clamp(2.1rem,5.4vw,3.5rem)]" : "text-[clamp(2.6rem,7vw,4.6rem)]")} style={{ ["--d" as string]: "80ms" }}>
-              {title}
+              {titleNode ?? title}
             </h1>
             {intro && <p className="doc-rise mt-5 max-w-xl text-[1.08rem] leading-relaxed text-ink-soft sm:text-lg" style={{ ["--d" as string]: "160ms" }}>{intro}</p>}
             {facts.length > 0 && (

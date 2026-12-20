@@ -130,8 +130,10 @@ supplierRoutes.put("/listings/:listingId", route(async (req, res) => {
 
 supplierRoutes.get("/availability-requests", route(async (req, res) => {
   const supplier = await db.suppliers.findFirst({ where: { OwnerUserId: req.user!.id } });
-  const items = await db.itineraryItems.findMany({ where: supplier && !req.user!.roles.includes("Admin")
-    ? { Listings: { SupplierId: supplier.Id } } : {},
+  const isAdmin = req.user!.roles.includes("Admin");
+  // Suppliers only ever see requests for their own listings; no profile means nothing to see.
+  if (!isAdmin && !supplier) { res.json([]); return; }
+  const items = await db.itineraryItems.findMany({ where: isAdmin ? {} : { Listings: { SupplierId: supplier!.Id } },
     include: { Listings: true, TripDrafts: true }, orderBy: { CreatedAtUtc: "desc" } });
   res.json(items.map((item) => ({ itineraryItemId: item.Id, tripReferenceCode: item.TripDrafts.ReferenceCode,
     leadFullName: item.TripDrafts.LeadFullName, listingTitle: item.Listings?.Title ?? item.CustomTitle,

@@ -1,4 +1,6 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+import { safeFetch } from "@/lib/net";
+// Same-origin: requests go through the website's /api proxy so the sign-in cookie is sent.
+const API_BASE = "";
 const TOKEN_KEY = "lts_jwt_token";
 
 export interface AdminSupplierItem {
@@ -109,7 +111,7 @@ function getAuthHeaders(): HeadersInit {
 }
 
 async function adminJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}/api/admin${path}`, { ...init, headers: getAuthHeaders(), cache: "no-store" });
+  const response = await safeFetch(`${API_BASE}/api/admin${path}`, { ...init, headers: getAuthHeaders(), cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.message || `Admin request failed (${response.status}).`);
@@ -139,7 +141,7 @@ export function assignAdminCatalogDomain(type: "destinations" | "activities" | "
     { method: "PATCH", body: JSON.stringify({ domainKey }) });
 }
 export async function downloadSupplierAgreementPdf(id: string): Promise<void> {
-  const response = await fetch(`${API_BASE}/api/admin/suppliers/${encodeURIComponent(id)}/agreement-pdf`, { headers: getAuthHeaders() });
+  const response = await safeFetch(`${API_BASE}/api/admin/suppliers/${encodeURIComponent(id)}/agreement-pdf`, { headers: getAuthHeaders() });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.message || "Could not download the Partner Agreement PDF.");
@@ -153,7 +155,7 @@ export async function downloadSupplierAgreementPdf(id: string): Promise<void> {
 export async function uploadAdminCatalogImage(file: File): Promise<string> {
   const token = localStorage.getItem(TOKEN_KEY);
   const body = new FormData(); body.append("file", file);
-  const response = await fetch(`${API_BASE}/api/catalog/upload-image`, { method: "POST", body,
+  const response = await safeFetch(`${API_BASE}/api/catalog/upload-image`, { method: "POST", body,
     headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!response.ok) throw new Error("Could not upload the image.");
   const result = await response.json() as { imageUrl: string };
@@ -163,7 +165,7 @@ export async function uploadAdminCatalogImage(file: File): Promise<string> {
 // --- Admin Operations ---
 
 export async function fetchAdminSuppliers(): Promise<AdminSupplierItem[]> {
-  const res = await fetch(`${API_BASE}/api/admin/suppliers`, {
+  const res = await safeFetch(`${API_BASE}/api/admin/suppliers`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -176,7 +178,7 @@ export async function updateSupplierVerification(
   verificationStatus: string,
   commissionRate?: number
 ): Promise<void> {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/admin/suppliers/${supplierId}/verification`,
     {
       method: "PATCH",
@@ -191,7 +193,7 @@ export async function updateSupplierVerification(
 }
 
 export async function fetchAuditLogs(take: number = 50): Promise<AuditLogItem[]> {
-  const res = await fetch(`${API_BASE}/api/admin/audit-logs?take=${take}`, {
+  const res = await safeFetch(`${API_BASE}/api/admin/audit-logs?take=${take}`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -202,7 +204,7 @@ export async function fetchAuditLogs(take: number = 50): Promise<AuditLogItem[]>
 // --- Finance & Settlement ---
 
 async function financeJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}/api/finance${path}`, { ...init, headers: getAuthHeaders(), cache: "no-store" });
+  const response = await safeFetch(`${API_BASE}/api/finance${path}`, { ...init, headers: getAuthHeaders(), cache: "no-store" });
   if (!response.ok) { const body = await response.json().catch(() => ({}));
     throw new Error(body.message || `Finance request failed (${response.status}).`); }
   return response.json() as Promise<T>;
@@ -217,7 +219,7 @@ export const fetchPayoutBatches = () => financeJson<FinancePayoutBatch[]>("/payo
 export const approvePayoutBatch = () => financeJson<FinancePayoutBatch>("/payout-batches", { method: "POST" });
 
 export async function fetchFinanceOverview(): Promise<FinanceOverview> {
-  const res = await fetch(`${API_BASE}/api/finance/overview`, {
+  const res = await safeFetch(`${API_BASE}/api/finance/overview`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -226,7 +228,7 @@ export async function fetchFinanceOverview(): Promise<FinanceOverview> {
 }
 
 export async function toggleLedgerSettled(ledgerId: string): Promise<void> {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/finance/ledger/${ledgerId}/toggle-settled`,
     {
       method: "POST",
@@ -241,7 +243,7 @@ export async function issueBookingRefund(
   refundAmountUsd: number,
   reason: string
 ): Promise<void> {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/finance/bookings/${bookingId}/refund`,
     {
       method: "POST",

@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { deleteCatalogItem, fetchFullCatalog, setCatalogVisibility, setDestinationFeatured, type AdminFullCatalog, type CatalogKind } from "@/lib/adminCatalogApi";
 import { useLoad } from "@/components/admin/useLoad";
+import { useNotice } from "@/components/ui/Toast";
 
 type Notice = { tone: "ok" | "bad"; text: string } | null;
 
 /** The whole admin catalog, with quick switches that update the list straight away. */
 export function useAdminCatalog() {
   const state = useLoad(fetchFullCatalog);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useNotice<NonNullable<Notice>>();
 
   const patch = (kind: CatalogKind, id: string, change: Record<string, unknown>) =>
     state.setData((current) => current && { ...current, [kind]: (current[kind] as { id: string }[]).map((item) => item.id === id ? { ...item, ...change } : item) } as AdminFullCatalog);

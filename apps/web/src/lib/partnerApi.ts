@@ -1,4 +1,6 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+import { safeFetch } from "@/lib/net";
+// Same-origin: requests go through the website's /api proxy so the sign-in cookie is sent.
+const API_BASE = "";
 const TOKEN_KEY = "lts_jwt_token";
 
 export interface SupplierProfile {
@@ -62,7 +64,7 @@ export async function uploadListingImage(file: File): Promise<string> {
     typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/catalog/upload-image`, {
+  const res = await safeFetch(`${API_BASE}/api/catalog/upload-image`, {
     method: "POST",
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: form,
@@ -137,7 +139,7 @@ function getAuthHeaders(): HeadersInit {
 // --- Supplier Portal Endpoints ---
 
 export async function fetchSupplierProfile(): Promise<SupplierProfile | null> {
-  const res = await fetch(`${API_BASE}/api/partner/supplier/profile`, {
+  const res = await safeFetch(`${API_BASE}/api/partner/supplier/profile`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -149,7 +151,7 @@ export async function fetchSupplierProfile(): Promise<SupplierProfile | null> {
 export async function upsertSupplierProfile(
   payload: UpsertSupplierProfilePayload
 ): Promise<SupplierProfile> {
-  const res = await fetch(`${API_BASE}/api/partner/supplier/profile`, {
+  const res = await safeFetch(`${API_BASE}/api/partner/supplier/profile`, {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
@@ -162,7 +164,7 @@ export async function upsertSupplierProfile(
 }
 
 export async function fetchPartnerListings(): Promise<PartnerListing[]> {
-  const res = await fetch(`${API_BASE}/api/partner/supplier/listings`, {
+  const res = await safeFetch(`${API_BASE}/api/partner/supplier/listings`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -173,7 +175,7 @@ export async function fetchPartnerListings(): Promise<PartnerListing[]> {
 export async function createSupplierListing(
   payload: CreatePartnerListingPayload
 ): Promise<PartnerListing> {
-  const res = await fetch(`${API_BASE}/api/partner/supplier/listings`, {
+  const res = await safeFetch(`${API_BASE}/api/partner/supplier/listings`, {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
@@ -188,7 +190,7 @@ export async function createSupplierListing(
 export async function fetchAvailabilityRequests(): Promise<
   SupplierAvailabilityRequest[]
 > {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/partner/supplier/availability-requests`,
     {
       headers: getAuthHeaders(),
@@ -204,7 +206,7 @@ export async function respondToAvailability(
   decision: "Confirmed" | "Declined" | "NeedsReplacement",
   confirmedPriceUsd?: number
 ): Promise<void> {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/partner/supplier/availability-requests/${itemId}/respond`,
     {
       method: "POST",
@@ -221,7 +223,7 @@ export async function respondToAvailability(
 // --- Planner & Agency Workspace Endpoints ---
 
 export async function fetchPlannerTrips(): Promise<PlannerTripSummary[]> {
-  const res = await fetch(`${API_BASE}/api/partner/planner/trips`, {
+  const res = await safeFetch(`${API_BASE}/api/partner/planner/trips`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -230,7 +232,7 @@ export async function fetchPlannerTrips(): Promise<PlannerTripSummary[]> {
 }
 
 export async function claimPlannerTrip(draftId: string): Promise<void> {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/partner/planner/trips/${draftId}/claim`,
     {
       method: "POST",
@@ -241,7 +243,7 @@ export async function claimPlannerTrip(draftId: string): Promise<void> {
 }
 
 export async function dispatchSlaChecks(draftId: string): Promise<void> {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/partner/planner/trips/${draftId}/dispatch-sla-checks`,
     {
       method: "POST",
@@ -256,7 +258,7 @@ export async function updatePlannerItem(
   confirmedPriceUsd: number,
   supplierStatus: string
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/partner/planner/items/${itemId}`, {
+  const res = await safeFetch(`${API_BASE}/api/partner/planner/items/${itemId}`, {
     method: "PATCH",
     headers: getAuthHeaders(),
     body: JSON.stringify({ confirmedPriceUsd, supplierStatus }),

@@ -5,6 +5,7 @@ import { getActivities, getDestinations } from "@/lib/travel";
 import { ListIntro } from "@/components/travel/ListIntro";
 import { ActivitiesExplorer } from "@/components/travel/Explorers";
 import { Skeleton } from "@/components/ui/Feedback";
+import { T } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   title: "Things to do in Sri Lanka — safaris, tours & experiences",
@@ -24,11 +25,11 @@ async function Activities() {
   const avg = rated.length ? rated.reduce((n, a) => n + (a.rating ?? 0), 0) / rated.length : 0;
   return (
     <>
-      <ListIntro script="Go do it" title="Experiences worth crossing the island for"
-        stats={[{ value: String(activities.length), label: "hand-picked activities" },
-          { value: String(new Set(activities.flatMap((a) => a.destinations.map((d) => d.slug))).size), label: "destinations" },
-          ...(avg ? [{ value: `${avg.toFixed(1)}★`, label: "average rating" }] : [])]}>
-        Safaris, whale watching, rafting, cooking classes and heritage walks — each one checked for reviews and value. Book instantly with our partner, or let us fit it into your plan.
+      <ListIntro script={<T k="ac.script" />} title={<T k="ac.title" />}
+        stats={[{ value: String(activities.length), label: <T k="ac.st.acts" /> },
+          { value: String(new Set(activities.flatMap((a) => a.destinations.map((d) => d.slug))).size), label: <T k="ho.st.dest" /> },
+          ...(avg ? [{ value: `${avg.toFixed(1)}★`, label: <T k="ac.st.avg" /> }] : [])]}>
+        <T k="ac.intro" />
       </ListIntro>
       <section className="container-page pb-24"><ActivitiesExplorer activities={activities} destinations={destinations.map((d) => ({ slug: d.slug, name: d.name }))} /></section>
     </>

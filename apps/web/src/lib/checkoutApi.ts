@@ -1,4 +1,6 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+import { safeFetch } from "@/lib/net";
+// Same-origin: requests go through the website's /api proxy so the sign-in cookie is sent.
+const API_BASE = "";
 const TOKEN_KEY = "lts_jwt_token";
 export const LAST_BOOKING_REF_KEY = "lts_last_booking_reference";
 
@@ -91,7 +93,7 @@ function getAuthHeaders(): HeadersInit {
 }
 
 export async function generateQuote(tripDraftId: string): Promise<Quote> {
-  const res = await fetch(`${API_BASE}/api/quotes/generate/${tripDraftId}`, {
+  const res = await safeFetch(`${API_BASE}/api/quotes/generate/${tripDraftId}`, {
     method: "POST",
     headers: getAuthHeaders(),
   });
@@ -105,7 +107,7 @@ export async function generateQuote(tripDraftId: string): Promise<Quote> {
 export async function fetchLatestQuote(
   tripDraftId: string
 ): Promise<Quote | null> {
-  const res = await fetch(`${API_BASE}/api/quotes/by-draft/${tripDraftId}`, {
+  const res = await safeFetch(`${API_BASE}/api/quotes/by-draft/${tripDraftId}`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -115,7 +117,7 @@ export async function fetchLatestQuote(
 }
 
 export async function submitCheckout(payload: CheckoutPayload): Promise<Booking> {
-  const res = await fetch(`${API_BASE}/api/bookings/checkout`, {
+  const res = await safeFetch(`${API_BASE}/api/bookings/checkout`, {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
@@ -132,7 +134,7 @@ export async function submitCheckout(payload: CheckoutPayload): Promise<Booking>
 }
 
 export async function submitItemCheckout(payload: ItemCheckoutPayload): Promise<Booking> {
-  const res = await fetch(`${API_BASE}/api/bookings/checkout-item`, {
+  const res = await safeFetch(`${API_BASE}/api/bookings/checkout-item`, {
     method: "POST", headers: getAuthHeaders(), body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -145,7 +147,7 @@ export async function submitItemCheckout(payload: ItemCheckoutPayload): Promise<
 }
 
 export async function requestItemCancellation(reference: string, itemId: string): Promise<string> {
-  const res = await fetch(`${API_BASE}/api/bookings/${encodeURIComponent(reference)}/items/${encodeURIComponent(itemId)}/request-cancellation`, {
+  const res = await safeFetch(`${API_BASE}/api/bookings/${encodeURIComponent(reference)}/items/${encodeURIComponent(itemId)}/request-cancellation`, {
     method: "POST", headers: getAuthHeaders(),
   });
   const result = await res.json().catch(() => ({}));
@@ -154,10 +156,11 @@ export async function requestItemCancellation(reference: string, itemId: string)
 }
 
 export async function fetchBookingByReference(
-  reference: string
+  reference: string,
+  email = ""
 ): Promise<Booking | null> {
-  const res = await fetch(
-    `${API_BASE}/api/bookings/${encodeURIComponent(reference)}`,
+  const res = await safeFetch(
+    `${API_BASE}/api/bookings/${encodeURIComponent(reference)}${email ? `?email=${encodeURIComponent(email)}` : ""}`,
     {
       headers: getAuthHeaders(),
       cache: "no-store",
@@ -169,7 +172,7 @@ export async function fetchBookingByReference(
 }
 
 export async function fetchMyBookings(): Promise<Booking[]> {
-  const res = await fetch(`${API_BASE}/api/bookings/my`, {
+  const res = await safeFetch(`${API_BASE}/api/bookings/my`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });

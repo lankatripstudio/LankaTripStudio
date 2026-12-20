@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { photo, photoSrcSet } from "@/lib/travelShared";
+import { useT } from "@/lib/i18n";
 
 /**
  * A photo, or — when there is none yet or the link is broken — a "title card" in the documentary style:
@@ -74,6 +75,7 @@ export function TitleCard({ label, kicker, className, monogram }: { label: strin
  * stock photo, so it can't be mistaken for the real place.
  */
 export function HotelPlaceholder({ name, where, className, large }: { name: string; where?: string; className?: string; large?: boolean }) {
+  const { t } = useT();
   const seed = [...name].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7);
   const sunX = 232 + (seed % 56);
   const tones = [
@@ -108,7 +110,7 @@ export function HotelPlaceholder({ name, where, className, large }: { name: stri
       </svg>
       <div className={cx("absolute inset-x-0 flex items-end justify-between gap-3", large ? "top-0 p-6" : "bottom-0 p-3.5")}>
         {where && <span className={cx("truncate font-semibold text-lagoon-deep/80", large ? "text-sm" : "text-[0.7rem]")}>{where}</span>}
-        <span className={cx("ml-auto shrink-0 rounded-full bg-white/80 font-semibold uppercase tracking-[0.14em] text-lagoon-deep/70 backdrop-blur", large ? "px-3 py-1.5 text-[0.68rem]" : "px-2 py-0.5 text-[0.58rem]")}>Photos soon</span>
+        <span className={cx("ml-auto shrink-0 rounded-full bg-white/80 font-semibold uppercase tracking-[0.14em] text-lagoon-deep/70 backdrop-blur", large ? "px-3 py-1.5 text-[0.68rem]" : "px-2 py-0.5 text-[0.58rem]")}>{t("media.soon")}</span>
       </div>
     </div>
   );

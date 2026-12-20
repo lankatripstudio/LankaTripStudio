@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/site/SiteHeader";
  * an illustration on the left, the form on the right. On phones the illustration becomes a short banner.
  */
 export function AuthShell({ title, subtitle, image, imageAlt, footer, children, nav = true }: {
-  title: string; subtitle?: ReactNode; image: "sigiriya" | "beach"; imageAlt: string; footer?: ReactNode; children: ReactNode; nav?: boolean;
+  title: ReactNode; subtitle?: ReactNode; image: "sigiriya" | "beach"; imageAlt: string; footer?: ReactNode; children: ReactNode; nav?: boolean;
 }) {
   const base = `/images/opt/auth-${image}`;
   return (

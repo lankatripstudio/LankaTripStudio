@@ -44,9 +44,15 @@ export async function adminJson<T>(path: string, init?: RequestInit): Promise<T>
     response = await fetch(`${API_BASE}/api/admin${path}`, { ...init, cache: "no-store",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   } catch {
-    throw new Error("The API is not reachable. Start it with `npm run dev` in apps/api-node.");
+    throw new Error("We can't reach the server right now. Check your connection and try again in a moment.");
   }
-  if (response.status === 401 || response.status === 403) throw new Error("Your admin session has ended. Sign in again.");
+  if (response.status === 401 || response.status === 403) {
+    // AdminShell shows a pop-up with a "Sign in again" button.
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("lts:session-expired"));
+    throw new Error("Your admin session has ended. Sign in again.");
+  }
+  if (response.status === 429) throw new Error("Too many requests at once. Please wait a moment and try again.");
+  if (response.status === 503) throw new Error("The service is briefly unavailable. Please try again in a moment.");
   if (response.status === 404) throw new Error("That item no longer exists. Reload the page.");
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

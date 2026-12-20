@@ -22,17 +22,22 @@ function limited(ip: string) {
   return ++entry.count > LIMIT;
 }
 
+/** Sends the visitor back to the page with a short code, shown there as a pop-up message. */
+function backTo(url: URL, notice: "unavailable" | "busy" | "check") {
+  url.searchParams.set("notice", notice);
+  return url;
+}
 const headers = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "strict-origin-when-cross-origin" };
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
   const [type, slug, partner] = path ?? [];
   const back = new URL(type === "activity" ? "/activities" : type === "hotel" ? "/hotels" : "/", request.url);
-  if (path?.length !== 3 || !ALLOWED[type]?.includes(partner) || !SLUG.test(slug)) return NextResponse.redirect(back, { status: 303, headers });
+  if (path?.length !== 3 || !ALLOWED[type]?.includes(partner) || !SLUG.test(slug)) return NextResponse.redirect(backTo(back, "unavailable"), { status: 303, headers });
 
   const itemPage = new URL(`/${type === "activity" ? "activities" : "hotels"}/${slug}`, request.url);
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "local";
-  if (limited(ip)) return new NextResponse("Too many requests. Please wait a minute and try again.", { status: 429, headers: { ...headers, "Retry-After": "60" } });
+  if (limited(ip)) return NextResponse.redirect(backTo(itemPage, "busy"), { status: 303, headers: { ...headers, "Retry-After": "60" } });
 
   const from = request.nextUrl.searchParams.get("from") ?? "";
   const query = /^\/[a-z0-9\-/]{0,150}$/i.test(from) ? `?from=${encodeURIComponent(from)}` : "";
@@ -42,12 +47,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       headers: { Accept: "application/json", "User-Agent": request.headers.get("user-agent") ?? "" },
       signal: AbortSignal.timeout(6000),
     });
-    if (!response.ok) return NextResponse.redirect(itemPage, { status: 303, headers });
+    if (!response.ok) return NextResponse.redirect(backTo(itemPage, "unavailable"), { status: 303, headers });
     const { url } = await response.json() as { url?: string };
     const target = url ? new URL(url) : null;
-    if (!target || target.protocol !== "https:") return NextResponse.redirect(itemPage, { status: 303, headers });
+    if (!target || target.protocol !== "https:") return NextResponse.redirect(backTo(itemPage, "unavailable"), { status: 303, headers });
     return NextResponse.redirect(target, { status: 302, headers });
   } catch {
-    return NextResponse.redirect(itemPage, { status: 303, headers });
+    return NextResponse.redirect(backTo(itemPage, "unavailable"), { status: 303, headers });
   }
 }

@@ -9,14 +9,15 @@ import { Alert, EmptyState, Skeleton } from "@/components/ui/Feedback";
 import { slugify } from "@/lib/site";
 import { cx } from "@/lib/cx";
 import type { BusinessListing } from "@/types/travel";
+import { useT, type TKey } from "@/lib/i18n";
 
 const GROUPS = [
-  { id: "all", label: "All" },
-  { id: "stays", label: "Stays" },
-  { id: "experiences", label: "Experiences" },
-  { id: "food", label: "Food & nights out" },
-  { id: "transport", label: "Transport" },
-  { id: "gems", label: "Gems & craft" },
+  { id: "all", label: "common.all" },
+  { id: "stays", label: "dd.stays" },
+  { id: "experiences", label: "eb.exps" },
+  { id: "food", label: "eb.food" },
+  { id: "transport", label: "eb.transport" },
+  { id: "gems", label: "eb.gems" },
 ] as const;
 type Group = (typeof GROUPS)[number]["id"];
 
@@ -31,9 +32,10 @@ function groupOf(item: BusinessListing, kind: Item["kind"]): Group {
   return "experiences";
 }
 
-const LABELS: Record<Group, string> = { all: "Place", stays: "Stay", experiences: "Experience", food: "Food", transport: "Transport", gems: "Gems" };
+const LABELS: Record<Group, TKey> = { all: "eb.l.place", stays: "cards.stay", experiences: "ad.experience", food: "eb.l.food", transport: "eb.transport", gems: "eb.l.gems" };
 
 export function ExploreBrowser() {
+  const { t } = useT();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -71,17 +73,17 @@ export function ExploreBrowser() {
     <div className="container-page py-10 md:py-14">
       <div className="card flex flex-col gap-3 p-3 md:flex-row md:items-center">
         <label className="relative flex-1">
-          <span className="sr-only">Search</span>
+          <span className="sr-only">{t("fs.search")}</span>
           <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
-          <input value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Search stays, tours, food…"
+          <input value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={t("eb.ph")}
             className="w-full rounded-xl bg-mist py-3 pl-11 pr-4 text-[0.95rem] focus:outline-none focus:ring-4 focus:ring-lagoon-soft" />
         </label>
         <label className="relative md:w-60">
-          <span className="sr-only">City</span>
+          <span className="sr-only">{t("eb.city")}</span>
           <SlidersHorizontal size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
           <select value={city} onChange={(event) => setParam("city", event.target.value)}
             className="w-full appearance-none rounded-xl bg-mist py-3 pl-11 pr-4 text-[0.95rem] font-semibold focus:outline-none focus:ring-4 focus:ring-lagoon-soft">
-            <option value="">All cities</option>
+            <option value="">{t("eb.allCities")}</option>
             {cities.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
           </select>
         </label>
@@ -92,32 +94,32 @@ export function ExploreBrowser() {
           <button key={item.id} onClick={() => setParam("type", item.id === "all" ? "" : item.id)}
             className={cx("shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition",
               group === item.id ? "bg-lagoon text-white" : "bg-shell text-ink-soft ring-1 ring-line hover:text-lagoon")}>
-            {item.label}
+            {t(item.label as TKey)}
           </button>
         ))}
       </div>
 
       {error && <Alert className="mt-8">{error}</Alert>}
       {!loading && !error && (
-        <p className="mt-6 text-sm text-ink-soft">{shown.length} {shown.length === 1 ? "result" : "results"}{city ? ` in ${city}` : ""}</p>
+        <p className="mt-6 text-sm text-ink-soft">{t(shown.length === 1 ? "eb.result" : "eb.results", { n: shown.length })}{city ? ` · ${city}` : ""}</p>
       )}
 
       <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {loading && [0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-96" />)}
         {!loading && shown.map(({ listing, kind, group: itemGroup }) => (
           <PlaceCard key={`${kind}-${listing.id}`} title={listing.name} city={listing.city}
-            category={kind === "activity" ? "Experience" : LABELS[itemGroup]} description={listing.description}
+            category={kind === "activity" ? t("ad.experience") : t(LABELS[itemGroup])} description={listing.description}
             image={listing.image} price={listing.basePrice} unit={kind === "activity" ? "person" : listing.pricingUnit}
             rating={listing.rating}
             href={kind === "listing" ? `/explore/${listing.id}` : `/destinations/${slugify(listing.city)}`}
-            cta={kind === "activity" ? "See in destination" : "View details"} />
+            cta={kind === "activity" ? t("eb.seeIn") : t("eb.details")} />
         ))}
       </div>
 
       {!loading && !error && shown.length === 0 && (
         <div className="mt-4">
-          <EmptyState title="Nothing found yet" action={<button onClick={() => { setTyped(""); router.replace(pathname); }} className="font-semibold text-lagoon">Clear filters</button>}>
-            {city ? `There is nothing in this category for ${city} yet.` : "Try another category or search word."}
+          <EmptyState title={t("eb.none")} action={<button onClick={() => { setTyped(""); router.replace(pathname); }} className="font-semibold text-lagoon">{t("ex.clearFilters")}</button>}>
+            {city ? t("eb.noneCity", { city }) : t("eb.tryOther")}
           </EmptyState>
         </div>
       )}

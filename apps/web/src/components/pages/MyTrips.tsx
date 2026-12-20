@@ -2,40 +2,29 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Map } from "lucide-react";
-import { listDrafts, SAVED_DRAFT_EMAIL_KEY, type SavedDraft } from "@/lib/savedDraftsApi";
+import { ArrowRight, CalendarDays, Lock, Map } from "lucide-react";
+import { listMyTrips, type SavedDraft } from "@/lib/savedDraftsApi";
 import { saveState } from "@/lib/planner";
 import { useAuth } from "@/context/AuthContext";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Field";
 import { Alert, EmptyState, Spinner } from "@/components/ui/Feedback";
+import { useT, dateLocale } from "@/lib/i18n";
 
 export function MyTrips() {
+  const { t, lang } = useT();
   const router = useRouter();
-  const { user } = useAuth();
-  const [email, setEmail] = useState("");
+  const { user, isLoading } = useAuth();
   const [drafts, setDrafts] = useState<SavedDraft[] | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async (value: string) => {
-    if (!/^\S+@\S+\.\S+$/.test(value)) { setError("Enter the email you used when saving your trip."); return; }
-    setLoading(true); setError(null);
-    try { setDrafts(await listDrafts(value.trim())); localStorage.setItem(SAVED_DRAFT_EMAIL_KEY, value.trim()); }
-    catch (caught) { setError((caught as Error).message); }
-    finally { setLoading(false); }
-  };
-
+  // Your trips are private: the ones saved with your account, plus the ones saved in this browser.
   useEffect(() => {
-    let stored = "";
-    try { stored = localStorage.getItem(SAVED_DRAFT_EMAIL_KEY) ?? ""; } catch { /* ignore */ }
-    const initial = user?.email || stored;
-    if (initial) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setEmail(initial);
-      void load(initial);
-    }
-  }, [user?.email]);
+    if (isLoading) return;
+    let live = true;
+    listMyTrips(Boolean(user)).then((list) => { if (live) { setDrafts(list); setError(null); } })
+      .catch((caught: Error) => { if (live) setError(caught.message); });
+    return () => { live = false; };
+  }, [user, isLoading]);
 
   const open = (draft: SavedDraft) => {
     saveState({ step: 3, model: "B", preferences: draft.tripData.preferences, departureDate: draft.tripData.departureDate,
@@ -45,16 +34,19 @@ export function MyTrips() {
 
   return (
     <div className="container-page py-12 md:py-16">
-      <form onSubmit={(event) => { event.preventDefault(); void load(email); }} className="card flex flex-col gap-3 p-4 sm:flex-row">
-        <label htmlFor="trips-email" className="sr-only">Email</label>
-        <Input id="trips-email" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />
-        <Button type="submit" disabled={loading} className="sm:w-48">{loading ? <Spinner /> : "Find my trips"}</Button>
-      </form>
+      {!user && !isLoading && (
+        <div className="card flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2.5 text-sm text-ink-soft"><Lock size={17} className="mt-0.5 shrink-0 text-lagoon" />
+            {t("my.private")}</p>
+          <ButtonLink href="/login" variant="secondary" className="shrink-0">{t("nav.signIn")}</ButtonLink>
+        </div>
+      )}
       {error && <Alert className="mt-6">{error}</Alert>}
+      {!drafts && !error && <div className="mt-8 flex items-center gap-2 text-ink-soft"><Spinner /> {t("my.loading")}</div>}
 
       {drafts && drafts.length === 0 && (
-        <div className="mt-8"><EmptyState title="No saved trips for this email" icon={<Map size={20} />} action={<ButtonLink href="/plan">Plan a trip</ButtonLink>}>
-          Build a route in the planner and choose “Save this trip”.
+        <div className="mt-8"><EmptyState title={t("my.none")} icon={<Map size={20} />} action={<ButtonLink href="/plan">{t("my.plan")}</ButtonLink>}>
+          {t("my.build")}
         </EmptyState></div>
       )}
 
@@ -65,10 +57,10 @@ export function MyTrips() {
           return (
             <article key={draft.id} className="card flex flex-col p-6">
               <p className="flex items-center gap-1.5 text-sm text-ink-faint"><CalendarDays size={15} />
-                {draft.tripData.preferences?.startDate} → {draft.tripData.departureDate} · {days.length} days</p>
-              <h2 className="mt-2 text-2xl">{route.join(" → ") || "Untitled trip"}</h2>
-              <p className="mt-2 text-sm text-ink-soft">Saved by {draft.fullName} · updated {new Date(draft.updatedAt).toLocaleDateString("en-GB")}</p>
-              <Button variant="secondary" onClick={() => open(draft)} className="mt-6 w-fit">Open in planner <ArrowRight size={16} /></Button>
+                {draft.tripData.preferences?.startDate} → {draft.tripData.departureDate} · {t("it.days", { n: days.length })}</p>
+              <h2 className="mt-2 text-2xl">{route.join(" → ") || t("my.untitled")}</h2>
+              <p className="mt-2 text-sm text-ink-soft">{t("my.savedBy", { name: draft.fullName, date: new Date(draft.updatedAt).toLocaleDateString(dateLocale(lang)) })}</p>
+              <Button variant="secondary" onClick={() => open(draft)} className="mt-6 w-fit">{t("my.open")} <ArrowRight size={16} /></Button>
             </article>
           );
         })}

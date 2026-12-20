@@ -44,7 +44,7 @@ export function LanguageSwitcher({ light = false }: { light?: boolean }) {
           </li>
         ))}
       </ul>
-      <p className="px-2 pb-1 pt-3 text-[0.7rem] leading-snug text-ink-faint">Menus and the home page are translated; place descriptions are in English.</p>
+      <p className="px-2 pb-1 pt-3 text-[0.7rem] leading-snug text-ink-faint">{t("ls.note")}</p>
     </>
   );
 

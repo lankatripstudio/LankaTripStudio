@@ -6,6 +6,7 @@ import { downloadSupplierAgreementPdf, fetchAdminSuppliers, updateSupplierVerifi
 import { useLoad } from "@/components/admin/useLoad";
 import { AdminHeader, DataList, SearchBox, Tabs } from "@/components/admin/AdminUI";
 import { Alert, Badge } from "@/components/ui/Feedback";
+import { useNotice } from "@/components/ui/Toast";
 
 const STATUSES = ["Pending", "InReview", "MissingDocuments", "Verified", "Suspended"] as const;
 const tone = (status: string) => status === "Verified" ? "ok" : status === "Suspended" ? "bad" : status === "MissingDocuments" ? "warn" : "neutral";
@@ -14,7 +15,7 @@ export default function AdminSuppliers() {
   const suppliers = useLoad(fetchAdminSuppliers);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"review" | "verified" | "all">("review");
-  const [notice, setNotice] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [notice, setNotice] = useNotice<{ tone: "ok" | "bad"; text: string }>();
   const all = suppliers.data ?? [];
   const waiting = (item: AdminSupplierItem) => item.verificationStatus !== "Verified" && item.verificationStatus !== "Suspended";
   const rows = all.filter((item) => (tab === "all" || (tab === "review" ? waiting(item) : item.verificationStatus === "Verified"))

@@ -1,7 +1,16 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { safeFetch } from "@/lib/net";
 
+/**
+ * Sign-in state.
+ *
+ * The session itself is an httpOnly, Secure cookie set by the server: page scripts can't read it,
+ * so it can't be stolen by injected code. The browser only keeps the non-secret profile (name,
+ * email, roles) to draw the page quickly, and confirms it with the server on load and when the
+ * tab comes back into focus.
+ */
 export interface AuthUser {
   userId: string;
   email: string;
@@ -13,10 +22,11 @@ export interface AuthUser {
 
 interface AuthContextType {
   user: AuthUser | null;
-  token: string | null;
+  /** Always null: the token lives only in the httpOnly cookie. Kept for older callers. */
+  token: null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, role?: string, fullName?: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  register: (email: string, password: string, role?: string, fullName?: string) => Promise<AuthUser>;
   logout: () => void;
   /** Change the signed-in user's username and/or password (current password required). */
   updateCredentials: (input: { currentPassword: string; username?: string; newPassword?: string }) => Promise<void>;
@@ -24,177 +34,103 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
-const TOKEN_KEY = "lts_jwt_token";
 const USER_KEY = "lts_user";
+const LEGACY_TOKEN_KEY = "lts_jwt_token";
 const GUEST_DRAFT_KEY = "lts_guest_trip_draft_id";
+const JSON_HEADERS = { "Content-Type": "application/json" };
 
-// A Suspense child can hydrate after the provider has restored localStorage.
-// Give each consumer the same auth snapshot used by the server for its hydration render.
 const subscribeToHydration = () => () => {};
 const getClientHydration = () => true;
 const getServerHydration = () => false;
 
-/** When the sign-in token stops working (ms since 1970), or null if it can't be read. */
-function tokenExpiry(token: string): number | null {
+function readProfile(): AuthUser | null {
+  if (typeof window === "undefined") return null;
   try {
-    const part = token.split(".")[1];
-    if (!part) return null;
-    const payload = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
-  } catch {
-    return null;
-  }
+    // Tokens were kept in the browser before: remove any that are left.
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+    const saved = localStorage.getItem(USER_KEY);
+    if (!saved) return null;
+    const user = JSON.parse(saved) as AuthUser;
+    return typeof user.userId === "string" && Array.isArray(user.roles) ? user : null;
+  } catch { return null; }
 }
-
-function clearStoredSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-}
-
-function readStoredSession(): { user: AuthUser | null; token: string | null } {
-  if (typeof window === "undefined") return { user: null, token: null };
-  const token = localStorage.getItem(TOKEN_KEY);
-  const savedUser = localStorage.getItem(USER_KEY);
-  if (!token || !savedUser) return { user: null, token: null };
-  // An expired token only produces 401s: forget it so the admin sends you to sign in.
-  const expires = tokenExpiry(token);
-  if (expires !== null && expires <= Date.now()) {
-    clearStoredSession();
-    return { user: null, token: null };
-  }
+function storeProfile(user: AuthUser | null) {
   try {
-    const user = JSON.parse(savedUser) as AuthUser;
-    if (typeof user.userId !== "string" || !Array.isArray(user.roles)) {
-      return { user: null, token: null };
-    }
-    return { user, token };
-  } catch {
-    return { user: null, token: null };
-  }
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user)); else localStorage.removeItem(USER_KEY);
+  } catch { /* private mode: the cookie still works */ }
+}
+const toUser = (data: { userId?: string; id?: string; email?: string | null; username?: string | null; fullName?: string | null; roles?: string[] }): AuthUser => ({
+  userId: String(data.userId ?? data.id ?? ""), email: data.email ?? "", username: data.username ?? data.email ?? null,
+  fullName: data.fullName ?? null, roles: Array.isArray(data.roles) ? data.roles : [],
+});
+async function messageFrom(res: Response, fallback: string) {
+  const body = await res.json().catch(() => ({})) as { message?: string; errors?: string[] };
+  return Array.isArray(body.errors) ? body.errors.join(" ") : body.message || fallback;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState(readStoredSession);
-  const { user, token } = session;
-  const isLoading = false;
+  const [user, setUser] = useState<AuthUser | null>(readProfile);
+  const [checked, setChecked] = useState(false);
 
-  const persistSession = (data: {
-    token: string;
-    userId: string;
-    email: string;
-    username?: string | null;
-    fullName?: string | null;
-    roles: string[];
-  }) => {
-    const authUser: AuthUser = {
-      userId: data.userId,
-      email: data.email ?? "",
-      username: data.username ?? data.email,
-      fullName: data.fullName,
-      roles: data.roles,
-    };
-    localStorage.setItem(TOKEN_KEY, data.token);
-    localStorage.setItem(USER_KEY, JSON.stringify(authUser));
-    localStorage.removeItem(GUEST_DRAFT_KEY);
-    setSession({ user: authUser, token: data.token });
-  };
+  const apply = useCallback((next: AuthUser | null) => { storeProfile(next); setUser(next); }, []);
+
+  /** Ask the server who is signed in (the cookie decides). */
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (res.ok) apply(toUser(await res.json()));
+      else if (res.status === 401 || res.status === 403 || res.status === 404) apply(null);
+    } catch { /* offline: keep what we have */ }
+    setChecked(true);
+  }, [apply]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing with the server session on load
+    void refresh();
+    const onFocus = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => document.removeEventListener("visibilitychange", onFocus);
+  }, [refresh]);
 
   const login = async (email: string, password: string) => {
     const guestTripDraftId = localStorage.getItem(GUEST_DRAFT_KEY);
-    const res = await fetch(`${API_BASE}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email,
-        password,
-        guestTripDraftId: guestTripDraftId || null,
-      }),
-    }).catch(() => {
-      throw new Error(`Can't reach the server at ${API_BASE}. Start the backend (start-backend.ps1) and try again.`);
+    const res = await safeFetch("/api/auth/login", {
+      method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ email, password, guestTripDraftId: guestTripDraftId || null }),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Invalid username/email or password.");
-    }
-
-    const data = await res.json();
-    persistSession(data);
+    if (!res.ok) throw new Error(await messageFrom(res, "Invalid username/email or password."));
+    const next = toUser(await res.json());
+    localStorage.removeItem(GUEST_DRAFT_KEY);
+    apply(next);
+    return next;
   };
 
-  const register = async (
-    email: string,
-    password: string,
-    role: string = "Traveler",
-    fullName?: string
-  ) => {
+  const register = async (email: string, password: string, role = "Traveler", fullName?: string) => {
     const guestTripDraftId = localStorage.getItem(GUEST_DRAFT_KEY);
-    const res = await fetch(`${API_BASE}/api/auth/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email,
-        password,
-        role,
-        fullName,
-        guestTripDraftId: guestTripDraftId || null,
-      }),
+    const res = await safeFetch("/api/auth/register", {
+      method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ email, password, role, fullName, guestTripDraftId: guestTripDraftId || null }),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const msg = Array.isArray(err.errors)
-        ? err.errors.join(" ")
-        : err.message || "Registration failed.";
-      throw new Error(msg);
-    }
-
-    const data = await res.json();
-    persistSession(data);
+    if (!res.ok) throw new Error(await messageFrom(res, "Registration failed."));
+    const next = toUser(await res.json());
+    localStorage.removeItem(GUEST_DRAFT_KEY);
+    apply(next);
+    return next;
   };
 
   const updateCredentials = async (input: { currentPassword: string; username?: string; newPassword?: string }) => {
-    const res = await fetch(`${API_BASE}/api/auth/me/credentials`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(input),
-    }).catch(() => null);
-    if (!res) throw new Error("The API is not reachable.");
-    if (res.status === 401) throw new Error("Your session has ended. Sign in again.");
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Could not save the changes.");
-    }
+    const res = await safeFetch("/api/auth/me/credentials", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(input) });
+    if (res.status === 401) { apply(null); throw new Error("Your session has ended. Sign in again."); }
+    if (!res.ok) throw new Error(await messageFrom(res, "Could not save the changes."));
     const data = await res.json() as { username: string | null };
-    if (user) {
-      const next = { ...user, username: data.username };
-      localStorage.setItem(USER_KEY, JSON.stringify(next));
-      setSession({ user: next, token });
-    }
+    if (user) apply({ ...user, username: data.username });
   };
 
   const logout = () => {
-    clearStoredSession();
-    setSession({ user: null, token: null });
+    apply(null);
+    void fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
   };
 
-  // Sign out the moment the token expires, instead of leaving pages that only get 401s.
-  useEffect(() => {
-    if (!token) return;
-    const expires = tokenExpiry(token);
-    if (expires === null) return;
-    const end = () => { clearStoredSession(); setSession({ user: null, token: null }); };
-    const wait = expires - Date.now();
-    if (wait <= 0) { end(); return; }
-    const timer = window.setTimeout(end, Math.min(wait, 2_147_000_000));
-    return () => window.clearTimeout(timer);
-  }, [token]);
-
   return (
-    <AuthContext.Provider
-      value={{ user, token, isLoading, login, register, logout, updateCredentials }}
-    >
+    <AuthContext.Provider value={{ user, token: null, isLoading: !checked && !user, login, register, logout, updateCredentials }}>
       {children}
     </AuthContext.Provider>
   );
@@ -202,15 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  const hydrated = useSyncExternalStore(
-    subscribeToHydration,
-    getClientHydration,
-    getServerHydration
-  );
-  if (!ctx) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return hydrated
-    ? ctx
-    : { ...ctx, user: null, token: null, isLoading: true };
+  const hydrated = useSyncExternalStore(subscribeToHydration, getClientHydration, getServerHydration);
+  if (!ctx) throw new Error("useAuth must be used within an AuthProvider");
+  return hydrated ? ctx : { ...ctx, user: null, token: null, isLoading: true };
 }

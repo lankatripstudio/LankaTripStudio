@@ -9,6 +9,7 @@ import { normalizeImageUrl } from "@/lib/imageUrl";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Feedback";
 import { cx } from "@/lib/cx";
+import { useNotice } from "@/components/ui/Toast";
 
 /* ---------------- data hook ---------------- */
 
@@ -16,13 +17,13 @@ export function useTravelCatalog() {
   const [data, setData] = useState<TravelCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [notice, setNotice] = useNotice<{ tone: "ok" | "bad"; text: string }>();
   const reload = useCallback(async () => {
     try { setData(await fetchTravelCatalog()); setError(null); } catch (caught) { setError((caught as Error).message); } finally { setLoading(false); }
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { if (!notice) return; const t = window.setTimeout(() => setNotice(null), 5000); return () => window.clearTimeout(t); }, [notice]);
+  useEffect(() => { if (!notice) return; const t = window.setTimeout(() => setNotice(null), 5000); return () => window.clearTimeout(t); }, [notice, setNotice]);
   return { data, error, loading, notice, setNotice, reload, setData };
 }
 

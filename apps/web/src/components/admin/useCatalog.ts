@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { fetchAdminCatalog, updateAdminVisibility, assignAdminCatalogDomain, type AdminCatalog } from "@/lib/adminFinanceApi";
 import { useLoad } from "@/components/admin/useLoad";
+import { useNotice } from "@/components/ui/Toast";
 
 export type CatalogType = "destinations" | "activities" | "packages" | "listings";
 
 /** Admin catalog with optimistic show/hide and category changes. */
 export function useCatalog() {
   const state = useLoad(fetchAdminCatalog);
-  const [notice, setNotice] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [notice, setNotice] = useNotice<{ tone: "ok" | "bad"; text: string }>();
 
   const patch = (type: CatalogType, id: string, change: Partial<AdminCatalog["destinations"][number]>) =>
     state.setData((current) => current && { ...current, [type]: current[type].map((item) => item.id === id ? { ...item, ...change } : item) });

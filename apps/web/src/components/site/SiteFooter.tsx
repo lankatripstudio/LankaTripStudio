@@ -11,7 +11,7 @@ import { ButtonLink } from "@/components/ui/Button";
 const COLUMNS: { title: TKey; links: { href: string; key: TKey }[] }[] = [
   { title: "footer.plan", links: [
     { href: "/plan", key: "nav.plan" }, { href: "/destinations", key: "nav.destinations" }, { href: "/activities", key: "nav.activities" },
-    { href: "/hotels", key: "nav.hotels" } ] },
+    { href: "/hotels", key: "nav.hotels" }, { href: "/flights", key: "nav.flights" }, { href: "/car-rental", key: "nav.cars" } ] },
   { title: "footer.trip", links: [
     { href: "/my-trips", key: "footer.saved" }, { href: "/bookings", key: "footer.findBooking" },
     { href: "/login", key: "nav.signIn" }, { href: "/register", key: "footer.create" } ] },

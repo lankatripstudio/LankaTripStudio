@@ -1,7 +1,9 @@
 import { readArrivalDayChoice, type ArrivalDayChoice } from "@/lib/arrivalDay";
 import { readDepartureDayChoice, type DepartureDayChoice } from "@/lib/departureDay";
+import { safeFetch } from "@/lib/net";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5158";
+// Same-origin: requests go through the website's /api proxy so the sign-in cookie is sent.
+const API_BASE = "";
 export const GUEST_DRAFT_KEY = "lts_guest_trip_draft_id";
 const TOKEN_KEY = "lts_jwt_token";
 
@@ -115,7 +117,7 @@ export async function fetchListings(params?: {
   }
 
   const query = search.toString();
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/listings${query ? `?${query}` : ""}`,
     { cache: "no-store" }
   );
@@ -126,7 +128,7 @@ export async function fetchListings(params?: {
 export async function createTripDraft(
   payload: CreateTripDraftPayload
 ): Promise<TripDraft> {
-  const res = await fetch(`${API_BASE}/api/trip-drafts`, {
+  const res = await safeFetch(`${API_BASE}/api/trip-drafts`, {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify({ ...readArrivalDayChoice(), ...readDepartureDayChoice(), ...payload }),
@@ -141,7 +143,7 @@ export async function createTripDraft(
 }
 
 export async function fetchTripDraft(id: string): Promise<TripDraft | null> {
-  const res = await fetch(`${API_BASE}/api/trip-drafts/${id}`, {
+  const res = await safeFetch(`${API_BASE}/api/trip-drafts/${id}`, {
     headers: getAuthHeaders(),
     cache: "no-store",
   });
@@ -158,7 +160,7 @@ export function updateSavedTripArrival(choice: ArrivalDayChoice): Promise<TripDr
   const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
   if (!draftId) return Promise.resolve(null);
   const request = arrivalSync.catch(() => null).then(async () => {
-    const response = await fetch(`${API_BASE}/api/trip-drafts/${draftId}`, {
+    const response = await safeFetch(`${API_BASE}/api/trip-drafts/${draftId}`, {
       method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify(choice),
     });
     if (!response.ok) throw new Error("Could not sync the arrival-day choice to your saved trip.");
@@ -173,7 +175,7 @@ export function updateSavedTripDeparture(choice: DepartureDayChoice): Promise<Tr
   const draftId = localStorage.getItem(GUEST_DRAFT_KEY);
   if (!draftId) return Promise.resolve(null);
   const request = departureSync.catch(() => null).then(async () => {
-    const response = await fetch(`${API_BASE}/api/trip-drafts/${draftId}`, {
+    const response = await safeFetch(`${API_BASE}/api/trip-drafts/${draftId}`, {
       method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify(choice),
     });
     if (!response.ok) throw new Error("Could not sync the departure-day choice to your saved trip.");
@@ -190,7 +192,7 @@ export async function addItineraryItem(
   quantity: number = 1,
   serviceDate?: string
 ): Promise<TripDraft> {
-  const res = await fetch(`${API_BASE}/api/trip-drafts/${draftId}/items`, {
+  const res = await safeFetch(`${API_BASE}/api/trip-drafts/${draftId}/items`, {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify({ listingId, dayNumber, quantity, serviceDate }),
@@ -203,7 +205,7 @@ export async function removeItineraryItem(
   draftId: string,
   itemId: string
 ): Promise<TripDraft> {
-  const res = await fetch(
+  const res = await safeFetch(
     `${API_BASE}/api/trip-drafts/${draftId}/items/${itemId}`,
     {
       method: "DELETE",

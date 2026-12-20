@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, MapPin, Compass, BedDouble, CornerDownLeft, X, Loader2 } from "lucide-react";
 import { cx } from "@/lib/cx";
+import { useT } from "@/lib/i18n";
 
 interface Entry { type: "destination" | "activity" | "hotel"; slug: string; title: string; subtitle: string; keywords: string }
 
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5158").replace(/\/+$/, "");
 const HREF = { destination: "/destinations/", activity: "/activities/", hotel: "/hotels/" } as const;
-const LABEL = { destination: "Destinations", activity: "Activities", hotel: "Hotels" } as const;
+const LABEL = { destination: "nav.destinations", activity: "nav.activities", hotel: "nav.hotels" } as const;
 const ICON = { destination: MapPin, activity: Compass, hotel: BedDouble } as const;
 
 let cache: Promise<Entry[]> | null = null;
@@ -37,6 +38,7 @@ function score(entry: Entry, words: string[]) {
 }
 
 export function SearchButton({ light }: { light?: boolean }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -49,7 +51,7 @@ export function SearchButton({ light }: { light?: boolean }) {
   }, []);
   return (
     <>
-      <button onClick={() => setOpen(true)} aria-label="Search destinations, activities and hotels" aria-keyshortcuts="Control+K /" title="Search  ( / )"
+      <button onClick={() => setOpen(true)} aria-label={t("sp.aria")} aria-keyshortcuts="Control+K /" title={`${t("fs.search")}  ( / )`}
         className={cx("grid size-10 place-items-center rounded-full transition",
           light ? "text-white hover:bg-white/15" : "text-ink hover:bg-lagoon-soft hover:text-lagoon")}>
         <Search size={19} strokeWidth={2.2} aria-hidden />
@@ -60,6 +62,7 @@ export function SearchButton({ light }: { light?: boolean }) {
 }
 
 function Palette({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
   const router = useRouter();
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,23 +103,23 @@ function Palette({ onClose }: { onClose: () => void }) {
   let index = -1;
   return (
     <div className="fixed inset-0 z-[90] flex items-start justify-center bg-[#041514]/60 px-4 pt-[10vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Search" onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}
+      <div role="dialog" aria-modal="true" aria-label={t("fs.search")} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}
         className="doc-rise w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl" style={{ ["--d" as string]: "0ms" }}>
         <div className="flex items-center gap-3 border-b border-line px-5">
           <Search size={20} className="text-lagoon" aria-hidden />
           <input ref={input} value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }}
-            placeholder="Search Sigiriya, whale watching, a hotel…" aria-label="Search" role="combobox" aria-expanded="true"
+            placeholder={t("sp.ph")} aria-label={t("fs.search")} role="combobox" aria-expanded="true"
             aria-controls="search-results" aria-activedescendant={flat[active] ? `sr-${active}` : undefined}
             className="h-16 flex-1 bg-transparent text-lg outline-none placeholder:text-ink-faint" />
-          <button onClick={onClose} aria-label="Close search" className="grid size-9 place-items-center rounded-full text-ink-faint hover:bg-mist hover:text-ink"><X size={18} /></button>
+          <button onClick={onClose} aria-label={t("sp.close")} className="grid size-9 place-items-center rounded-full text-ink-faint hover:bg-mist hover:text-ink"><X size={18} /></button>
         </div>
         <ul id="search-results" ref={listRef} role="listbox" className="max-h-[60vh] overflow-y-auto p-2">
-          {!entries && !failed && <li className="flex items-center gap-2 px-4 py-6 text-sm text-ink-faint"><Loader2 size={16} className="animate-spin" /> Loading…</li>}
-          {failed && <li className="px-4 py-6 text-sm text-bad">Search is not available right now. Please try again shortly.</li>}
+          {!entries && !failed && <li className="flex items-center gap-2 px-4 py-6 text-sm text-ink-faint"><Loader2 size={16} className="animate-spin" /> {t("common.loading")}</li>}
+          {failed && <li className="px-4 py-6 text-sm text-bad">{t("sp.fail")}</li>}
           {entries && !flat.length && <li className="px-4 py-8 text-center text-sm text-ink-faint">No matches for “{query}”. Try a town, an activity or a hotel name.</li>}
           {grouped.map((group) => (
             <li key={group.type} role="presentation">
-              <p className="px-3 pb-1 pt-3 text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-ink-faint">{query ? LABEL[group.type] : "Popular destinations"}</p>
+              <p className="px-3 pb-1 pt-3 text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-ink-faint">{query ? t(LABEL[group.type]) : t("sp.popular")}</p>
               <ul role="presentation">
                 {group.items.map((entry) => {
                   index++;
@@ -139,7 +142,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ul>
-        <p className="border-t border-line px-5 py-2.5 text-xs text-ink-faint">↑ ↓ to move · Enter to open · Esc to close</p>
+        <p className="border-t border-line px-5 py-2.5 text-xs text-ink-faint">{t("sp.keys")}</p>
       </div>
     </div>
   );

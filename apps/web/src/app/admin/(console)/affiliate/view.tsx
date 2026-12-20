@@ -10,15 +10,16 @@ import { GooglePhotosSettings } from "@/components/admin/GooglePhotos";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Alert, Skeleton, Spinner } from "@/components/ui/Feedback";
+import { useNotice } from "@/components/ui/Toast";
 
-const PARTNER_NAME: Record<string, string> = { booking: "Booking.com", agoda: "Agoda", getyourguide: "GetYourGuide", mytrip: "Mytrip", website: "Official websites" };
+const PARTNER_NAME: Record<string, string> = { booking: "Booking.com", agoda: "Agoda", getyourguide: "GetYourGuide", mytrip: "Mytrip", website: "Official websites", "booking-flights": "Booking.com flights", "booking-cars": "Booking.com car rental" };
 
 export default function AffiliatePage() {
   const [settings, setSettings] = useState<AffiliateSettings | null>(null);
   const [report, setReport] = useState<ClickReport | null>(null);
   const [days, setDays] = useState<"7" | "30" | "90">("30");
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useNotice<string>();
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState("");
 
