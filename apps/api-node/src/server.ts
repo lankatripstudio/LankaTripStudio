@@ -1,5 +1,5 @@
 import "dotenv/config";
-import express, { type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler, type Express } from "express";
 import cors from "cors";
 import path from "node:path";
 import { db, databaseReady, isDatabaseDown } from "./db";
@@ -26,7 +26,7 @@ import { adminTravelRoutes } from "./routes/adminTravel.routes";
 import swaggerUi from "swagger-ui-express";
 import swaggerDocument from "./swagger-output.json";
 
-const app = express();
+const app: Express = express();
 app.disable("x-powered-by");
 // Behind one proxy (e.g. the hosting platform) so req.ip is the visitor, used only for rate limits.
 app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
