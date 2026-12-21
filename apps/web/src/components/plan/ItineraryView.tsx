@@ -94,7 +94,7 @@ export function ItineraryView({ state, days, cities, onEdit, onRestart, onSaved 
                   <h3 className="flex items-center gap-1.5 text-lg font-bold"><MapPin size={16} className="text-lagoon" /> {segment.city}</h3>
                   <p className="text-xs text-ink-faint">{t("it.dayN", { n: `${segment.days[0].dayNumber}${segment.days.length > 1 ? `–${segment.days.at(-1)!.dayNumber}` : ""}` })} · {t(segment.days.length === 1 ? "it.day" : "it.days", { n: segment.days.length })}</p>
                 </div>
-                <Link href={`/destinations/${slugify(segment.city)}#stays`} className="hidden items-center gap-1.5 rounded-full bg-mist px-3 py-1.5 text-xs font-semibold text-lagoon-deep hover:bg-lagoon-soft sm:flex">
+                <Link href={`/destinations/${slugify(segment.city)}#stays`} className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-mist px-3 py-2 text-xs font-semibold text-lagoon-deep hover:bg-lagoon-soft sm:min-h-7 sm:py-1.5">
                   <BedDouble size={14} /> {t("it.staysHere")}
                 </Link>
               </header>

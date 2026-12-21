@@ -12565,7 +12565,7 @@
         "Colombo"
       ],
       "area": null,
-      "description": "",
+      "description": "A historic hotel on Colombo's seafront, facing Galle Face Green.",
       "whySelected": "",
       "stars": 5.0,
       "tier": "Luxury",
@@ -12574,9 +12574,9 @@
       "bookingReviews": 1836,
       "agodaScore": 8.7,
       "agodaReviews": 48484,
-      "bookingUrl": "https://www.booking.com/hotel/lk/prince-of-galle.html",
-      "agodaUrl": "https://www.agoda.com/prince-of-galle-inside-the-fort/hotel/galle-lk.html",
-      "websiteUrl": null,
+      "bookingUrl": "https://www.booking.com/hotel/lk/galle-face.html",
+      "agodaUrl": "https://www.agoda.com/galle-face-hotel/hotel/colombo-lk.html",
+      "websiteUrl": "https://gallefacehotel.com",
       "reviewNotes": "",
       "isVisible": true,
       "source": "Lanka_Trip_Link.pdf p.70",
@@ -14882,8 +14882,8 @@
       "rank": 1
     },
     {
-      "slug": "sheraton-colombo-hotelopens-in-new-window",
-      "name": "Sheraton Colombo HotelOpens in new window",
+      "slug": "sheraton-colombo-hotel",
+      "name": "Sheraton Colombo Hotel",
       "destinations": [
         "Colombo"
       ],
@@ -15153,8 +15153,8 @@
       "rank": 27
     },
     {
-      "slug": "grand-rovinka-hotelopens-in-new-window",
-      "name": "Grand Rovinka HotelOpens in new window",
+      "slug": "grand-rovinka-hotel",
+      "name": "Grand Rovinka Hotel",
       "destinations": [
         "Colombo"
       ],

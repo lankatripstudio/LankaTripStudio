@@ -1,4 +1,5 @@
 import type { PaceType } from "@/types/travel";
+import { SRI_LANKA_PLACES } from "@/lib/sriLankaLocations";
 
 /** Same-origin: browser calls go through the website's /api proxy (and /uploads), so the sign-in cookie is sent. */
 export const API_BASE = "";
@@ -16,6 +17,15 @@ export const TIERS = [
   { id: "Budget", label: "Budget", line: "Guesthouses and simple stays" },
   { id: "Medium", label: "Comfort", line: "3–4 star hotels with character" },
   { id: "Luxury", label: "Luxury", line: "5-star resorts and villas" },
+] as const;
+
+export const INTERESTS = [
+  { id: "History & Culture" },
+  { id: "Nature & Scenery" },
+  { id: "Beach & Relaxation" },
+  { id: "Wildlife" },
+  { id: "Adventure" },
+  { id: "Food" },
 ] as const;
 
 /** Optimised local photo (WebP). Hero photos have 640/1280/1920 widths, others 480/960. */
@@ -51,6 +61,11 @@ export function cityImage(_name: string, apiImage?: string | null): string {
   if (local && HERO_PHOTOS.has(local)) return photo(local, 1280);
   return apiImage;
 }
+
+export const FEATURED_FALLBACK = ["ella", "mirissa", "sigiriya", "kandy", "galle", "yala"].map((key) => {
+  const place = SRI_LANKA_PLACES[key];
+  return { name: place.name, region: place.region, image: cityImage(place.name, place.imageUrl), line: place.tagline };
+});
 
 export function slugify(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

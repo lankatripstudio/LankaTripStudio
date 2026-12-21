@@ -2,7 +2,7 @@
  * Loads prisma/data/catalog-v2.json (from "Lanka_Trip_Link.pdf" + the GoVisly supplement) once:
  * destination stories, bookable activities (GetYourGuide) and hotels (Booking.com / Agoda).
  * Runs as part of `npm run catalog:setup`. Use `-- --force-v2` to load it again (existing items are
- * matched by their partner link and updated; nothing an admin added is deleted).
+ * matched by partner link or stable slug and updated; nothing an admin added is deleted).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -99,8 +99,9 @@ export async function importCatalogV2() {
       tier: h.tier ?? "", bookingScore: h.bookingScore, bookingReviews: h.bookingReviews, agodaScore: h.agodaScore, agodaReviews: h.agodaReviews,
       bookingUrl, agodaUrl, websiteUrl, reviewNote: h.reviewNotes, isVisible, rank: h.rank, source: h.source, lastCheckedAt: new Date("2026-12-01") };
     const match = [bookingUrl && { bookingUrl }, agodaUrl && { agodaUrl }].filter(Boolean) as ({ bookingUrl: string } | { agodaUrl: string })[];
-    const found = match.length ? await db.hotel.findFirst({ where: { OR: match } })
-      : await db.hotel.findFirst({ where: { name: h.name, destinations: { some: { cityId: places[0] } } } });
+    let found = match.length ? await db.hotel.findFirst({ where: { OR: match } }) : null;
+    if (!found) found = await db.hotel.findUnique({ where: { slug: h.slug } });
+    if (!found) found = await db.hotel.findFirst({ where: { name: h.name, destinations: { some: { cityId: places[0] } } } });
     if (found) {
       await db.$transaction([db.hotelDestination.deleteMany({ where: { hotelId: found.id } }),
         db.hotel.update({ where: { id: found.id }, data: { ...fields, destinations: { create: rows(places) } } })]);
@@ -126,7 +127,9 @@ export async function importImagesV3() {
   const MARK = "CatalogImagesV5";
   if (await db.auditLogs.findFirst({ where: { Action: MARK } })) { console.log("• Photos were already updated — nothing changed."); return; }
   const data = JSON.parse(readFileSync(path.resolve(__dirname, "../prisma/data/catalog-v2.json"), "utf8")) as
-    { destinations: { name: string; slug: string; images: string[] }[]; activities: { partnerUrl: string; slug: string; images?: string[] }[] };
+    { destinations: { name: string; slug: string; images: string[] }[];
+      activities: { partnerUrl: string; slug: string; images?: string[] }[];
+      hotels: { slug: string; bookingUrl?: string | null; agodaUrl?: string | null; images?: string[] }[] };
   const isOld = (url: string) => !url.trim() || url.startsWith("/images/");
   let places = 0, tours = 0;
   for (const dest of data.destinations) {
@@ -149,9 +152,13 @@ export async function importImagesV3() {
   await db.auditLogs.create({ data: { Id: id(), TimestampUtc: now(), ActorUserId: "system", ActorRole: "System", Action: MARK,
     EntityName: "Catalog", EntityId: "images-v3", AfterJson: JSON.stringify({ places, tours }), Source: "catalog:setup" } });
   let hotelPhotos = 0;
-  for (const h of (data as unknown as { hotels: { slug: string; images?: string[] }[] }).hotels ?? []) {
+  for (const h of data.hotels ?? []) {
     if (!h.images?.length) continue;
-    const hotel = await db.hotel.findUnique({ where: { slug: h.slug } });
+    const match = [h.bookingUrl && { bookingUrl: cleanPartnerUrl(h.bookingUrl) ?? "" },
+      h.agodaUrl && { agodaUrl: cleanPartnerUrl(h.agodaUrl) ?? "" }].filter(Boolean) as
+      ({ bookingUrl: string } | { agodaUrl: string })[];
+    const hotel = (match.length ? await db.hotel.findFirst({ where: { OR: match } }) : null)
+      ?? await db.hotel.findUnique({ where: { slug: h.slug } });
     if (!hotel || hotel.images.length) continue;
     await db.hotel.update({ where: { id: hotel.id }, data: { images: h.images } });
     hotelPhotos++;
