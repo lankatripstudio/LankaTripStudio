@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { ArrowRight, BedDouble, CalendarDays, Compass, Moon, Sparkles, Trophy } from "lucide-react";
 import type { DestinationDetail } from "@/lib/travel";
 import type { CarCatalog } from "@/lib/cars";
@@ -28,6 +29,14 @@ export function DestinationDetailView({ place, cars }: { place: DestinationDetai
       .map((h, i) => ({ id: `h-${i}`, lat: h.latitude!, lng: h.longitude!, title: h.name, subtitle: h.interest, kind: "activity" as const })),
   ];
 
+  useEffect(() => {
+    if (window.location.hash !== "#stays") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("stays")?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [place.slug]);
+
   return (
     <article className="bg-mist">
       <DetailHero
@@ -44,7 +53,20 @@ export function DestinationDetailView({ place, cars }: { place: DestinationDetai
         ]}
         actions={<>
           <ButtonLink href={plan} variant="sun" size="lg"><Sparkles size={18} aria-hidden /> {t("dd.planHere")}</ButtonLink>
-          {place.hotels.length > 0 && <ButtonLink href="#stays" variant="secondary" size="lg">{t("dd.seeStays")}</ButtonLink>}
+          {place.hotels.length > 0 && (
+            <ButtonLink
+              href="#stays"
+              variant="secondary"
+              size="lg"
+              onClick={(event) => {
+                if (window.location.hash !== "#stays") return;
+                event.preventDefault();
+                document.getElementById("stays")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            >
+              {t("dd.seeStays")}
+            </ButtonLink>
+          )}
         </>}
         photos={[h1, h2, h3].filter(Boolean)} alt={`${place.name}, Sri Lanka`}
       />

@@ -61,13 +61,21 @@ async function getOrNull<T>(path: string): Promise<T | null> {
   try { return await get<T>(path); } catch (error) { if (error instanceof NotFound) return null; throw error; }
 }
 
+function cleanHotelName(name: string) {
+  return name.replace(/\s*Opens in new window\s*$/i, "").trim();
+}
+function cleanHotelCard(hotel: HotelCard): HotelCard {
+  return { ...hotel, name: cleanHotelName(hotel.name) };
+}
+
 export async function getDestinations() {
   "use cache"; cacheLife("minutes"); cacheTag("travel");
   return get<DestinationCard[]>("/destinations");
 }
 export async function getDestination(slug: string) {
   "use cache"; cacheLife("minutes"); cacheTag("travel");
-  return getOrNull<DestinationDetail>(`/destinations/${encodeURIComponent(slug)}`);
+  const destination = await getOrNull<DestinationDetail>(`/destinations/${encodeURIComponent(slug)}`);
+  return destination ? { ...destination, hotels: destination.hotels.map(cleanHotelCard) } : null;
 }
 export async function getActivities() {
   "use cache"; cacheLife("minutes"); cacheTag("travel");
@@ -75,15 +83,22 @@ export async function getActivities() {
 }
 export async function getActivity(slug: string) {
   "use cache"; cacheLife("minutes"); cacheTag("travel");
-  return getOrNull<ActivityDetail>(`/activities/${encodeURIComponent(slug)}`);
+  const activity = await getOrNull<ActivityDetail>(`/activities/${encodeURIComponent(slug)}`);
+  return activity ? { ...activity, nearbyHotels: activity.nearbyHotels.map(cleanHotelCard) } : null;
 }
 export async function getHotels() {
   "use cache"; cacheLife("minutes"); cacheTag("travel");
-  return get<HotelCard[]>("/hotels");
+  const hotels = await get<HotelCard[]>("/hotels");
+  return hotels.map(cleanHotelCard);
 }
 export async function getHotel(slug: string) {
   "use cache"; cacheLife("minutes"); cacheTag("travel");
-  return getOrNull<HotelDetail>(`/hotels/${encodeURIComponent(slug)}`);
+  const hotel = await getOrNull<HotelDetail>(`/hotels/${encodeURIComponent(slug)}`);
+  return hotel ? {
+    ...hotel,
+    name: cleanHotelName(hotel.name),
+    nearbyHotels: hotel.nearbyHotels.map(cleanHotelCard),
+  } : null;
 }
 
 export const isSlug = (value: string) => /^[a-z0-9][a-z0-9-]{0,119}$/.test(value);
