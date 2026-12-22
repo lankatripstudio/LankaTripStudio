@@ -58,7 +58,7 @@ export function TripSectionLink({ section, city, state, onSaved, onContinue, chi
   };
 
   return <>
-    <a href={href} className={className} aria-haspopup="dialog" onClick={(event) => {
+    <a href={href} data-trip-section={section} className={className} aria-haspopup="dialog" onClick={(event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
       const draft = state ?? loadState();

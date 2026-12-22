@@ -286,7 +286,7 @@ function OrderedResults<T extends { slug: string; destinations: RouteLocation[] 
       const shown = entries.slice(0, Math.max(0, limit - offset));
       return <section key={location.slug} aria-label={location.name} data-result-destination={location.slug}>
         <h3 className="mb-4 text-2xl">{location.name}</h3>
-        {shown.length ? <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{shown.map((item) => <div key={item.slug}>{render(item)}</div>)}</div>
+        {shown.length ? <div className="grid min-w-0 gap-6 sm:grid-cols-2 lg:grid-cols-3">{shown.map((item) => <div key={item.slug} className="min-w-0">{render(item)}</div>)}</div>
           : <p className="rounded-2xl bg-white p-5 text-sm text-ink-soft">{entries.length ? "Show more to see these results." : `No matching results in ${location.name}.`}</p>}
       </section>;
     })}
