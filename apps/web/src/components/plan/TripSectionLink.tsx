@@ -20,7 +20,8 @@ export function TripSectionLink({ section, city, state, onSaved, onContinue, chi
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const selectionVersion = useRef(0);
-  const href = `/destinations${city ? `?destination=${encodeURIComponent(slugify(city))}` : ""}#${section}`;
+  // Builder links open the shared page at its top; only the page's section navigation scrolls.
+  const href = `/destinations${city ? `?destination=${encodeURIComponent(slugify(city))}` : ""}`;
   const open = selection !== null;
   const dismiss = () => { selectionVersion.current++; setSelection(null); };
 

@@ -24,6 +24,10 @@ dist/
 # Logs
 *.log
 
+# Local Codex task notes (keep local, never commit)
+/CODEX_WORKLOG.md
+/CODEX_LANKA_TRIP_STUDIO_TASK.md
+
 # IDE
 .vscode/
 !/.vscode/
