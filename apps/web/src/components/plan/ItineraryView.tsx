@@ -1,20 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, BedDouble, CalendarDays, Car, Check, Clock3, Download, Info, MapPin, Pencil, RotateCcw, Save, Users } from "lucide-react";
+import { ArrowRight, BedDouble, CalendarDays, Car, Clock3, Download, Info, MapPin, Pencil, RotateCcw, Save, Users } from "lucide-react";
 import type { PlannerState } from "@/lib/planner";
 import { tripLength } from "@/lib/planner";
 import { buildGeneratedPlan } from "@/lib/generatedItinerary";
 import { downloadItineraryPdf } from "@/lib/itineraryPdf";
-import { saveDraft } from "@/lib/savedDraftsApi";
-import { useAuth } from "@/context/AuthContext";
 import { cityImage, slugify } from "@/lib/site";
-import { useT, TRich, dateLocale, paceLabel } from "@/lib/i18n";
+import { useT, dateLocale, paceLabel } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Field";
-import { Alert, Spinner } from "@/components/ui/Feedback";
+import { Spinner } from "@/components/ui/Feedback";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { SavePanel } from "@/components/plan/SavePanel";
+import { TripSectionLink } from "@/components/plan/TripSectionLink";
 import { cx } from "@/lib/cx";
 import type { CityData, ItineraryDayPlan } from "@/types/travel";
 
@@ -94,9 +92,9 @@ export function ItineraryView({ state, days, cities, onEdit, onRestart, onSaved 
                   <h3 className="flex items-center gap-1.5 text-lg font-bold"><MapPin size={16} className="text-lagoon" /> {segment.city}</h3>
                   <p className="text-xs text-ink-faint">{t("it.dayN", { n: `${segment.days[0].dayNumber}${segment.days.length > 1 ? `–${segment.days.at(-1)!.dayNumber}` : ""}` })} · {t(segment.days.length === 1 ? "it.day" : "it.days", { n: segment.days.length })}</p>
                 </div>
-                <Link href={`/destinations/${slugify(segment.city)}#stays`} className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-mist px-3 py-2 text-xs font-semibold text-lagoon-deep hover:bg-lagoon-soft sm:min-h-7 sm:py-1.5">
+                <TripSectionLink section="stays" city={segment.city} state={state} onSaved={onSaved} className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-mist px-3 py-2 text-xs font-semibold text-lagoon-deep hover:bg-lagoon-soft sm:min-h-7 sm:py-1.5">
                   <BedDouble size={14} /> {t("it.staysHere")}
-                </Link>
+                </TripSectionLink>
               </header>
               <ol className="divide-y divide-line">
                 {segment.days.map((day) => (
@@ -132,10 +130,10 @@ export function ItineraryView({ state, days, cities, onEdit, onRestart, onSaved 
             <ul className="mt-3 space-y-1">
               {route.map((city) => (
                 <li key={city}>
-                  <Link href={`/destinations/${slugify(city)}#stays`} className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-mist">
+                  <TripSectionLink section="stays" city={city} state={state} onSaved={onSaved} className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-mist">
                     <span className="flex items-center gap-2"><BedDouble size={16} className="text-lagoon" /> {city}</span>
                     <ArrowRight size={15} className="text-ink-faint" />
-                  </Link>
+                  </TripSectionLink>
                 </li>
               ))}
             </ul>
@@ -143,7 +141,7 @@ export function ItineraryView({ state, days, cities, onEdit, onRestart, onSaved 
           <section className="rounded-[1.5rem] bg-sand-soft p-5 ring-1 ring-sun/30">
             <h3 className="text-lg font-bold">{t("nav.things")}</h3>
             <p className="mt-1 text-sm text-ink-soft">{t("it.things.x")}</p>
-            <Link href="/activities" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-lagoon hover:underline">{t("it.browse")} <ArrowRight size={15} /></Link>
+            <TripSectionLink section="things-to-do" state={state} onSaved={onSaved} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-lagoon hover:underline">{t("it.browse")} <ArrowRight size={15} /></TripSectionLink>
           </section>
         </aside>
       </div>
@@ -173,55 +171,6 @@ function PdfButton({ state, days }: { state: PlannerState; days: ItineraryDayPla
   );
 }
 
-function SavePanel({ state, days, onSaved, onClose }: { state: PlannerState; days: ItineraryDayPlan[]; onSaved: (id: string) => void; onClose: () => void }) {
-  const { t } = useT();
-  const { user } = useAuth();
-  const [form, setForm] = useState({ fullName: user?.fullName ?? "", email: user?.email ?? "", country: "" });
-  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    if (!form.fullName.trim() || !form.country.trim() || !/^\S+@\S+\.\S+$/.test(form.email)) {
-      setError(t("it.saveErr")); return;
-    }
-    setStatus("saving");
-    try {
-      const draft = await saveDraft({ fullName: form.fullName.trim(), email: form.email.trim(), country: form.country.trim(),
-        model: "B", stage: "PLAN_FULL_TRIP",
-        tripData: { preferences: state.preferences, departureDate: state.departureDate, dailyPlan: days, cartItems: [] } }, state.savedDraftId);
-      onSaved(draft.id);
-      setStatus("saved");
-    } catch (caught) {
-      setError((caught as Error).message); setStatus("idle");
-    }
-  };
-  if (status === "saved") {
-    return (
-      <div className="flex items-center gap-3 rounded-[1.5rem] bg-ok-soft p-5 text-sm ring-1 ring-ok/20">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok text-white"><Check size={18} /></span>
-        <p><TRich k={user ? "it.savedUser" : "it.saved"} nodes={{ link: <Link href="/my-trips" className="font-semibold underline">{t("nav.myTrips")}</Link> }} /></p>
-        <button type="button" onClick={onClose} className="ml-auto text-xs font-semibold text-ink-soft hover:text-ink">{t("it.close")}</button>
-      </div>
-    );
-  }
-  return (
-    <form onSubmit={submit} className="rounded-[1.5rem] bg-white p-5 ring-1 ring-line md:p-6" noValidate>
-      <h3 className="text-lg font-bold">{t("it.saveTitle")}</h3>
-      <p className="mt-1 text-sm text-ink-soft">{t("it.save.x")}</p>
-      <div className="mt-4 grid gap-3 md:grid-cols-3">
-        <Field label={t("iq.name")} htmlFor="sv-name"><Input id="sv-name" autoComplete="name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></Field>
-        <Field label={t("iq.email")} htmlFor="sv-email"><Input id="sv-email" type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-        <Field label={t("it.country")} htmlFor="sv-country"><Input id="sv-country" autoComplete="country-name" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></Field>
-      </div>
-      {error && <Alert className="mt-4">{error}</Alert>}
-      <div className="mt-4 flex gap-2">
-        <Button type="submit" disabled={status === "saving"}>{status === "saving" ? <Spinner /> : <Save size={17} />} {t("it.saveTrip")}</Button>
-        <Button type="button" variant="ghost" onClick={onClose}>{t("it.cancel")}</Button>
-      </div>
-    </form>
-  );
-}
 
 function formatDate(value: string, locale: string, withDay = false) {
   const date = new Date(`${value}T00:00:00Z`);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BedDouble, CarFront, ChevronRight, Compass, Home, LayoutDashboard, LayoutGrid, LogIn, LogOut, Map, MapPinned, Plane, Sparkles, Ticket, UserPlus, UserRound, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -21,6 +21,10 @@ const LINKS: { href: string; key: TKey; icon: typeof Home }[] = [
   { href: "/car-rental", key: "nav.cars", icon: CarFront },
 ];
 
+const subscribeToHydration = () => () => {};
+const clientHydrated = () => true;
+const serverHydrated = () => false;
+
 /**
  * Site navigation.
  * Desktop: one floating bar — logo, the sections and "Plan my trip" (with a twinkling star) in a single pill,
@@ -28,7 +32,10 @@ const LINKS: { href: string; key: TKey; icon: typeof Home }[] = [
  * Phones: a slim top bar (logo, search, account) and an app-style tab bar at the bottom with "Plan" in the middle.
  */
 export function SiteHeader() {
-  const pathname = usePathname();
+  const routePathname = usePathname();
+  // Shared layouts may be prefetched on a different route. Keep initial HTML stable.
+  const hydrated = useSyncExternalStore(subscribeToHydration, clientHydrated, serverHydrated);
+  const pathname = hydrated ? routePathname : "";
   const { user } = useAuth();
   const { t } = useT();
   const [scrolled, setScrolled] = useState(false);
