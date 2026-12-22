@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getDestinations } from "@/lib/travel";
+import { getActivities, getDestinations, getHotels } from "@/lib/travel";
+import { getCars } from "@/lib/cars";
 import { ListIntro } from "@/components/travel/ListIntro";
-import { DestinationsExplorer } from "@/components/travel/Explorers";
+import { DestinationsExperience } from "@/components/travel/DestinationsExperience";
 import { Skeleton } from "@/components/ui/Feedback";
 import { T } from "@/lib/i18n";
 
@@ -15,16 +16,26 @@ export const metadata: Metadata = {
 
 export default function DestinationsPage() {
   return (
-    <Suspense fallback={<ListSkeleton />}>
-      <Destinations />
-    </Suspense>
+    <div id="destinations-top" className="min-h-screen">
+      <Suspense fallback={<ListSkeleton />}>
+        <Destinations />
+      </Suspense>
+    </div>
   );
 }
 
 async function Destinations() {
   // Always rendered at request time (data comes from the API), then cached for a minute.
   await connection();
-  const destinations = await getDestinations().catch(() => []);
+  const [places, stays, things, vehicles] = await Promise.allSettled([getDestinations(), getHotels(), getActivities(), getCars()]);
+  const destinations = places.status === "fulfilled" ? places.value : [];
+  const errors: Partial<Record<"destinations" | "stays" | "activities" | "vehicles", string>> = {};
+  for (const [key, result] of [["destinations", places], ["stays", stays], ["activities", things], ["vehicles", vehicles]] as const) {
+    if (result.status === "rejected") {
+      console.error(`Destinations page: could not load ${key}`, result.reason);
+      errors[key] = `We couldn't load ${key}. Please try again.`;
+    }
+  }
   const regions = new Set(destinations.map((d) => d.region)).size;
   return (
     <>
@@ -33,7 +44,8 @@ async function Destinations() {
           { value: String(destinations.reduce((n, d) => n + d.hotelCount, 0)), label: <T k="de.st.stays" /> }]}>
         <T k="de.intro" />
       </ListIntro>
-      <section className="container-page pb-24"><DestinationsExplorer destinations={destinations} /></section>
+      <DestinationsExperience destinations={destinations} hotels={stays.status === "fulfilled" ? stays.value : []}
+        activities={things.status === "fulfilled" ? things.value : []} cars={vehicles.status === "fulfilled" ? vehicles.value.cars : []} errors={errors} />
     </>
   );
 }

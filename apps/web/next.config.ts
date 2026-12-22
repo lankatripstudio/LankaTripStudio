@@ -32,6 +32,8 @@ const nextConfig: NextConfig = {
     ];
   },
   turbopack: {
+    // Allow local worktrees to resolve dependencies linked outside the checkout.
+    ...(process.env.TURBOPACK_ROOT ? { root: process.env.TURBOPACK_ROOT } : {}),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

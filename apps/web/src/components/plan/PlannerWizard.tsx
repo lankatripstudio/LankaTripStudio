@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 import { usePublicCatalog } from "@/lib/usePublicCatalog";
@@ -51,8 +51,9 @@ export function PlannerWizard() {
   const { cities, loading, error: catalogError } = usePublicCatalog();
   const [state, setState] = useState<PlannerState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [building, setBuilding] = useState(false);
+  const [building, startBuilding] = useTransition();
   const top = useRef<HTMLDivElement>(null);
+  const scrollRequested = useRef(false);
 
   // Restore an unfinished plan, unless the visitor arrived with new choices from another page.
   useEffect(() => {
@@ -63,34 +64,35 @@ export function PlannerWizard() {
 
   useEffect(() => { if (state) saveState(state); }, [state]);
 
+  useLayoutEffect(() => {
+    if (!scrollRequested.current) return;
+    scrollRequested.current = false;
+    top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [state?.step, state?.itinerary]);
+
   if (!state) return <div className="container-page pb-16"><Skeleton className="h-[30rem] rounded-[1.75rem]" /></div>;
 
   const update = (patch: Partial<TourPreferences>, extra: Partial<PlannerState> = {}) => {
     setError(null);
     setState((current) => current && ({ ...current, ...extra, itinerary: null, preferences: { ...current.preferences, ...patch } }));
   };
-  const scrollUp = () => top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  const goTo = (step: number) => { setError(null); setState((current) => current && { ...current, step }); scrollUp(); };
+  const goTo = (step: number) => { setError(null); scrollRequested.current = true; setState((current) => current && { ...current, step }); };
   const next = () => {
     const problem = validateStep(state.step, state, cities);
     if (problem) { setError(localizeProblem(t, problem)); return; }
     setError(null);
     if (state.step < 2) { goTo(state.step + 1); return; }
-    setBuilding(true);
-    // Let the "building" state paint before the planner runs.
-    window.setTimeout(() => {
+    startBuilding(() => {
       try {
         const itinerary = buildItinerary(state, cities);
+        scrollRequested.current = true;
         setState((current) => current && { ...current, itinerary, step: 3 });
-        scrollUp();
       } catch (caught) {
         setError(caught instanceof Error ? localizeProblem(t, caught.message) : t("pw.fail"));
-      } finally {
-        setBuilding(false);
       }
-    }, 350);
+    });
   };
-  const restart = () => { clearState(); setError(null); setState(initialState(new URLSearchParams())); scrollUp(); };
+  const restart = () => { clearState(); setError(null); scrollRequested.current = true; setState(initialState(new URLSearchParams())); };
 
   if (state.step === 3 && state.itinerary) {
     return (

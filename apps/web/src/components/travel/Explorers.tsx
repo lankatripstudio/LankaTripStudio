@@ -4,13 +4,19 @@ import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, X, Map as MapIcon, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { cx } from "@/lib/cx";
-import type { ActivityCard, DestinationCard, HotelCard } from "@/lib/travel";
+import type { ActivityCard, DestinationCard, HotelCard, PlaceRef } from "@/lib/travel";
 import { ActivityTile, DestinationTile, HotelTile } from "@/components/travel/Cards";
 import { Reveal } from "@/components/site/Reveal";
 import { IslandMap } from "@/components/site/IslandMap";
 import { useT, interestLabel, tierLabel, type TKey } from "@/lib/i18n";
+import { groupByDestination, type RouteLocation } from "@/lib/destinationOrder";
 
 /* ---------------- shared bits ---------------- */
+
+// Older/partial catalog records may have empty location entries. Never pass those to cards.
+function usableReferences(value: PlaceRef[] | null | undefined): PlaceRef[] {
+  return Array.isArray(value) ? value.filter((place) => place && typeof place.name === "string").map((place) => ({ ...place, slug: place.slug ?? "" })) : [];
+}
 
 function useQueryState() {
   const params = useSearchParams();
@@ -21,7 +27,7 @@ function useQueryState() {
     const next = new URLSearchParams(params.toString());
     for (const [key, value] of Object.entries(patch)) { if (value) next.set(key, value); else next.delete(key); }
     const query = next.toString();
-    startTransition(() => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }));
+    startTransition(() => router.replace(`${query ? `${pathname}?${query}` : pathname}${window.location.hash}`, { scroll: false }));
   };
   return { params, set };
 }
@@ -161,7 +167,7 @@ const ACTIVITY_SORTS: { value: string; label: TKey }[] = [
   { value: "price", label: "ex.priceLow" }, { value: "reviews", label: "ex.mostReviewed" },
 ];
 
-export function ActivitiesExplorer({ activities, destinations }: { activities: ActivityCard[]; destinations: { slug: string; name: string }[] }) {
+export function ActivitiesExplorer({ activities: allActivities, destinations, destinationOrder }: { activities: ActivityCard[]; destinations: { slug: string; name: string }[]; destinationOrder?: RouteLocation[] }) {
   const { t } = useT();
   const { params, set } = useQueryState();
   const interest = params.get("interest") ?? "";
@@ -169,24 +175,28 @@ export function ActivitiesExplorer({ activities, destinations }: { activities: A
   const sort = params.get("sort") ?? "";
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [limit, setLimit] = useState(24);
+  const activities = useMemo(() => {
+    const available = allActivities.filter((item) => item?.slug && item.title).map((item) => ({ ...item, tags: item.tags ?? [], destinations: usableReferences(item.destinations) }));
+    return destinationOrder ? groupByDestination(available, destinationOrder, (item) => item.destinations).filter((group) => !destination || group.location.slug === destination).flatMap((group) => group.items) : available;
+  }, [allActivities, destinationOrder, destination]);
 
   const interests = useMemo(() => {
     const counts = new Map<string, number>();
     for (const a of activities) if (a.interest) counts.set(a.interest, (counts.get(a.interest) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: interestLabel(t, value), count }));
   }, [activities, t]);
-  const usedPlaces = useMemo(() => destinations.filter((d) => activities.some((a) => a.destinations.some((p) => p.slug === d.slug))), [activities, destinations]);
+  const usedPlaces = useMemo(() => destinationOrder ?? destinations.filter((d) => activities.some((a) => a.destinations.some((p) => p.slug === d.slug))), [activities, destinations, destinationOrder]);
 
   const list = useMemo(() => {
-    const filtered = activities.filter((a) => (!interest || a.interest === interest || a.tags.includes(interest))
-      && (!destination || a.destinations.some((d) => d.slug === destination))
+    const filtered = activities.filter((a) => (!interest || a.interest === interest || (a.tags ?? []).includes(interest))
+      && (!destination || destinationOrder || a.destinations.some((d) => d.slug === destination))
       && (!query || matches(query, a.title, a.summary, a.interest, a.tags.join(" "), a.destinations.map((d) => d.name).join(" "))));
     const sorted = [...filtered];
     if (sort === "rating") sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.reviewCount ?? 0) - (a.reviewCount ?? 0));
     if (sort === "price") sorted.sort((a, b) => (a.priceFromUsd ?? Infinity) - (b.priceFromUsd ?? Infinity));
     if (sort === "reviews") sorted.sort((a, b) => (b.reviewCount ?? 0) - (a.reviewCount ?? 0));
     return sorted;
-  }, [activities, interest, destination, query, sort]);
+  }, [activities, interest, destination, destinationOrder, query, sort]);
 
   const reset = () => { setQuery(""); set({ interest: null, destination: null, sort: null, q: null }); };
   return (
@@ -199,7 +209,7 @@ export function ActivitiesExplorer({ activities, destinations }: { activities: A
       </div>
       <div className="mt-8 border-b border-line"><Chips label={t("ex.interest")} all={t("ex.allInterests")} options={interests} value={interest} onChange={(v) => { set({ interest: v }); setLimit(24); }} /></div>
       <p className="mb-6 mt-6 text-sm text-ink-faint" aria-live="polite">{t(list.length === 1 ? "dd.activity" : "dd.activities", { n: list.length })}</p>
-      {list.length ? (
+      {destinationOrder ? <OrderedResults items={list} locations={destinationOrder} destination={destination} limit={limit} render={(item) => <ActivityTile item={item} />} /> : list.length ? (
         <div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
           {list.slice(0, limit).map((a, i) => <Reveal key={a.slug} delay={(i % 3) * 70}><ActivityTile item={a} /></Reveal>)}
         </div>
@@ -216,7 +226,7 @@ const HOTEL_SORTS: { value: string; label: TKey }[] = [
 ];
 const TIERS = ["Luxury", "Boutique", "Mid-range", "Budget"];
 
-export function HotelsExplorer({ hotels, destinations }: { hotels: HotelCard[]; destinations: { slug: string; name: string }[] }) {
+export function HotelsExplorer({ hotels: allHotels, destinations, destinationOrder }: { hotels: HotelCard[]; destinations: { slug: string; name: string }[]; destinationOrder?: RouteLocation[] }) {
   const { t } = useT();
   const { params, set } = useQueryState();
   const tier = params.get("tier") ?? "";
@@ -224,10 +234,14 @@ export function HotelsExplorer({ hotels, destinations }: { hotels: HotelCard[]; 
   const sort = params.get("sort") ?? "";
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [limit, setLimit] = useState(24);
+  const hotels = useMemo(() => {
+    const available = allHotels.filter((item) => item?.slug && item.name).map((item) => ({ ...item, partners: item.partners ?? [], destinations: usableReferences(item.destinations) }));
+    return destinationOrder ? groupByDestination(available, destinationOrder, (item) => item.destinations).filter((group) => !destination || group.location.slug === destination).flatMap((group) => group.items) : available;
+  }, [allHotels, destinationOrder, destination]);
 
-  const scope = useMemo(() => hotels.filter((h) => !destination || h.destinations.some((d) => d.slug === destination)), [hotels, destination]);
+  const scope = useMemo(() => hotels.filter((h) => !destination || destinationOrder || h.destinations.some((d) => d.slug === destination)), [hotels, destination, destinationOrder]);
   const tiers = TIERS.map((value) => ({ value, label: tierLabel(t, value), count: scope.filter((h) => h.tier === value).length })).filter((x) => x.count > 0);
-  const usedPlaces = useMemo(() => destinations.filter((d) => hotels.some((h) => h.destinations.some((p) => p.slug === d.slug))), [hotels, destinations]);
+  const usedPlaces = useMemo(() => destinationOrder ?? destinations.filter((d) => hotels.some((h) => h.destinations.some((p) => p.slug === d.slug))), [hotels, destinations, destinationOrder]);
   const score = (h: HotelCard) => h.bookingScore ?? h.agodaScore ?? 0;
 
   const list = useMemo(() => {
@@ -252,7 +266,7 @@ export function HotelsExplorer({ hotels, destinations }: { hotels: HotelCard[]; 
       </div>
       <div className="mt-8 border-b border-line"><Chips label={t("ex.style")} all={t("ex.allStyles")} options={tiers} value={tier} onChange={(v) => { set({ tier: v }); setLimit(24); }} /></div>
       <p className="mb-6 mt-6 text-sm text-ink-faint" aria-live="polite">{t(list.length === 1 ? "dd.stay" : "dd.staysN", { n: list.length })}{place ? ` · ${place.name}` : ""}</p>
-      {list.length ? (
+      {destinationOrder ? <OrderedResults items={list} locations={destinationOrder} destination={destination} limit={limit} render={(item) => <HotelTile item={item} />} /> : list.length ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {list.slice(0, limit).map((h, i) => <Reveal key={h.slug} delay={(i % 3) * 70}><HotelTile item={h} /></Reveal>)}
         </div>
@@ -260,4 +274,21 @@ export function HotelsExplorer({ hotels, destinations }: { hotels: HotelCard[]; 
       <ShowMore shown={Math.min(limit, list.length)} total={list.length} onMore={() => setLimit((n) => n + 24)} />
     </>
   );
+}
+
+function OrderedResults<T extends { slug: string; destinations: RouteLocation[] }>({ items, locations, destination, limit, render }: {
+  items: T[]; locations: RouteLocation[]; destination: string; limit: number; render: (item: T) => ReactNode;
+}) {
+  const groups = groupByDestination(items, locations, (item) => item.destinations).filter((group) => !destination || group.location.slug === destination);
+  return <div className="space-y-10">
+    {groups.map(({ location, items: entries }, index) => {
+      const offset = groups.slice(0, index).reduce((total, group) => total + group.items.length, 0);
+      const shown = entries.slice(0, Math.max(0, limit - offset));
+      return <section key={location.slug} aria-label={location.name} data-result-destination={location.slug}>
+        <h3 className="mb-4 text-2xl">{location.name}</h3>
+        {shown.length ? <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{shown.map((item) => <div key={item.slug}>{render(item)}</div>)}</div>
+          : <p className="rounded-2xl bg-white p-5 text-sm text-ink-soft">{entries.length ? "Show more to see these results." : `No matching results in ${location.name}.`}</p>}
+      </section>;
+    })}
+  </div>;
 }
