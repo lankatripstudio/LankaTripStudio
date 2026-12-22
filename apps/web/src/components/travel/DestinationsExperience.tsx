@@ -13,7 +13,7 @@ import { TripSectionLink } from "@/components/plan/TripSectionLink";
 const subscribe = () => () => {};
 const clientReady = () => true;
 const serverReady = () => false;
-const SECTIONS = [["plan-your-trip", "Plan your trip"], ["stays", "Stays"], ["vehicles", "Vehicles / Cars"], ["things-to-do", "Activities / Things to Do"]] as const;
+const SECTIONS = [["stays", "Book your stays"], ["things-to-do", "Activities"], ["vehicles", "Vehicles"], ["plan-your-trip", "Guides"]] as const;
 
 export function DestinationsExperience({ destinations, hotels, activities, cars, errors }: {
   destinations: DestinationCard[]; hotels: HotelCard[]; activities: ActivityCard[]; cars: CarCard[];
@@ -40,9 +40,9 @@ export function DestinationsExperience({ destinations, hotels, activities, cars,
     <div className="container-page space-y-16 pb-24">
       <nav aria-label="Destination sections" className="flex flex-wrap gap-2 rounded-2xl bg-white p-3 ring-1 ring-line">
         {SECTIONS.map(([id, label]) => id === "stays" || id === "things-to-do" ?
-          <TripSectionLink key={id} section={id} onContinue={() => navigate(id)} className="inline-flex min-h-11 items-center rounded-full bg-mist px-4 py-2 text-sm font-semibold text-lagoon-deep hover:bg-lagoon-soft">{label}</TripSectionLink>
+          <TripSectionLink key={id} section={id} onContinue={() => navigate(id)} className="destination-nav-link inline-flex min-h-12 items-center rounded-full bg-mist px-5 py-2 text-base font-bold text-lagoon-deep hover:bg-lagoon-soft">{label}</TripSectionLink>
           : <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); navigate(id); }}
-            className="inline-flex min-h-11 items-center rounded-full bg-mist px-4 py-2 text-sm font-semibold text-lagoon-deep hover:bg-lagoon-soft">{label}</a>)}
+            className="destination-nav-link inline-flex min-h-12 items-center rounded-full bg-mist px-5 py-2 text-base font-bold text-lagoon-deep hover:bg-lagoon-soft">{label}</a>)}
       </nav>
       {locations.length > 0 && <p className="text-sm text-ink-soft">Your trip, in order: {locations.map((place) => place.name).join(" → ")}</p>}
       <section id="plan-your-trip" aria-labelledby="plan-section-title" className="scroll-mt-28">
