@@ -60,7 +60,13 @@ export function TripSectionLink({ section, city, state, onSaved, onContinue, chi
     <a href={href} className={className} aria-haspopup="dialog" onClick={(event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
-      setSelection({ phase: "recommend", draft: state ?? loadState(), version: ++selectionVersion.current });
+      const draft = state ?? loadState();
+      if (draft?.savedDraftId) {
+        if (onContinue) onContinue();
+        else router.push(href);
+        return;
+      }
+      setSelection({ phase: "recommend", draft, version: ++selectionVersion.current });
     }}>{children}</a>
     {selection && createPortal(<dialog ref={dialog} aria-labelledby={title}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}

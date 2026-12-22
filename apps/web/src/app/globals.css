@@ -208,6 +208,19 @@ body:has(.lts-bookbar) .lts-tabbar { display: none; }
 
 /* Pop-up messages */
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+.destination-nav-link {
+  position: relative;
+  isolation: isolate;
+  box-shadow: 0 0 0 1px rgb(18 58 74 / 12%), 0 5px 18px rgb(18 58 74 / 10%);
+  animation: destination-glow 2.8s ease-in-out infinite;
+}
+.destination-nav-link:hover { animation-play-state: paused; box-shadow: 0 0 0 2px rgb(18 58 74 / 24%), 0 0 24px rgb(182 252 225 / 90%); }
+@keyframes destination-glow {
+  0%, 100% { box-shadow: 0 0 0 1px rgb(18 58 74 / 12%), 0 5px 18px rgb(18 58 74 / 10%); }
+  50% { box-shadow: 0 0 0 2px rgb(18 58 74 / 24%), 0 0 22px rgb(182 252 225 / 75%); }
+}
+@media (prefers-reduced-motion: reduce) { .destination-nav-link { animation: none; } }
 .toast-in { animation: toast-in 0.25s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } }
 

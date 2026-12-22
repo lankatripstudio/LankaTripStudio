@@ -123,16 +123,16 @@ export function ItineraryView({ state, days, cities, onEdit, onRestart, onSaved 
         </div>
 
         {/* Next steps */}
-        <aside className="space-y-4 lg:sticky lg:top-24">
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-24">
           <section className="rounded-[1.5rem] bg-white p-5 ring-1 ring-line">
             <h3 className="text-lg font-bold">{t("it.book")}</h3>
             <p className="mt-1 text-sm text-ink-soft">{t("it.book.x")}</p>
             <ul className="mt-3 space-y-1">
               {route.map((city) => (
                 <li key={city}>
-                  <TripSectionLink section="stays" city={city} state={state} onSaved={onSaved} className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-mist">
-                    <span className="flex items-center gap-2"><BedDouble size={16} className="text-lagoon" /> {city}</span>
-                    <ArrowRight size={15} className="text-ink-faint" />
+                  <TripSectionLink section="stays" city={city} state={state} onSaved={onSaved} className="flex min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-mist">
+                    <span className="flex min-w-0 items-center gap-2"><BedDouble size={16} className="shrink-0 text-lagoon" /> <span className="truncate">{city}</span></span>
+                    <ArrowRight size={15} className="shrink-0 text-ink-faint" />
                   </TripSectionLink>
                 </li>
               ))}
