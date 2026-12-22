@@ -91,7 +91,7 @@ export function HotelTile({ item, className }: { item: HotelCard; className?: st
   const why = pickedBecause(item.whySelected) || item.description;
   return (
     <Link href={`/hotels/${item.slug}`}
-      className={cx("group flex h-full flex-col overflow-hidden rounded-[1.1rem] border border-line bg-white transition duration-300 hover:-translate-y-0.5 hover:border-lagoon/40 hover:shadow-[var(--shadow-lift)]", className)}>
+      className={cx("group flex h-full min-w-0 flex-col overflow-hidden rounded-[1.1rem] border border-line bg-white transition duration-300 hover:-translate-y-0.5 hover:border-lagoon/40 hover:shadow-[var(--shadow-lift)]", className)}>
       <div className="relative overflow-hidden">
         {item.image
           ? <Photo src={item.image} alt={item.name} className="aspect-[16/10] w-full" imgClassName="transition duration-700 group-hover:scale-[1.04]"
@@ -99,7 +99,7 @@ export function HotelTile({ item, className }: { item: HotelCard; className?: st
           : <HotelPlaceholder name={item.name} className="aspect-[16/10] w-full" />}
         {item.image && item.imageSource === "google" && <span className="absolute bottom-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-[0.62rem] font-medium text-white backdrop-blur">{t("cards.photoGoogle")}</span>}
       </div>
-      <div className="flex flex-1 flex-col p-6">
+      <div className="flex min-w-0 flex-1 flex-col p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <span className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-sun-deep">{item.tier ? tierLabel(t, item.tier) : t("cards.stay")}</span>
           <Stars count={item.stars} />
@@ -107,7 +107,7 @@ export function HotelTile({ item, className }: { item: HotelCard; className?: st
         <h3 className="mt-3 text-xl font-bold leading-snug text-ink transition group-hover:text-lagoon">{item.name}</h3>
         <p className="mt-1.5 flex items-center gap-1 text-sm text-ink-faint"><MapPin size={13} aria-hidden /> <span className="truncate">{where}</span></p>
         {why && <p className="mb-6 mt-4 line-clamp-3 text-[0.95rem] leading-relaxed text-ink-soft">{why}</p>}
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-line pt-5">
+        <div className="mt-auto flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-line pt-5">
           {score != null ? <ScoreBadge score={score} reviews={reviews} source={item.bookingScore != null ? "Booking.com" : "Agoda"} /> : <span className="text-sm text-ink-faint">{t("cards.new")}</span>}
           <span className="text-xs font-semibold text-lagoon">{item.partners.length > 1 ? t("cards.compare2") : t("cards.view")}</span>
         </div>
